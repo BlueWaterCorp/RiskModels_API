@@ -80,7 +80,7 @@ The P1/DD waterfall uses **geometric (sequential compounding) attribution** — 
 ## PeerGroupProxy (Intermediary Object)
 **Location:** `sdk/riskmodels/peer_group.py`
 
-Bridges a single stock to a synthetic portfolio of its **subsector** peers. Today it reads the frozen Supabase `ticker_metadata` table (last_teo 2026-01-21, pre-ERM3-41 taxonomy) via `client.get_ticker_metadata()`; PRs #500/#506 move it to `symbols`. Do not use `ticker_metadata` for cohorts in new work — use `symbols.sector_etf/subsector_etf` or the cohort zarr (`ds_erm3_cohorts_*`).
+Bridges a single stock to a synthetic portfolio of its **subsector** peers. Reads the Supabase `symbols` registry (BW taxonomy labels, the model's hedge ETFs) and `security_history_latest` market caps directly (via `client.get_ticker_metadata()`) — zero extra API calls for peer discovery and cap-weighting. The frozen legacy `ticker_metadata` table is no longer read (ERM3-41). For cohorts in new work use `symbols.sector_etf/subsector_etf` or the cohort zarr (`ds_erm3_cohorts_*`).
 
 ```python
 from riskmodels.peer_group import PeerGroupProxy
@@ -91,7 +91,8 @@ comparison.selection_spread                        # → target - peer avg resid
 ```
 
 **Key details:**
-- `from_ticker()` resolves the target's subsector_etf and peers. Source of truth for sector/subsector labels is `symbols` (nightly), mirrored from `security_master`; `ticker_metadata` is frozen and being retired. `sector_etf_override` is fallback only.
+- `from_ticker()` reads the target's subsector_etf from `symbols`, then all matching peers ordered by latest market_cap. Same source as `GET /peers`; no batch-analyze needed.
+- Source of truth for sector/subsector labels is `symbols` (nightly), mirrored from `security_master`; `sector_etf_override` is fallback only.
 - Falls back from subsector_etf → sector_etf if too few peers.
 - Vol derived from `stock_var` when `vol_23d` unavailable: `sqrt(stock_var × 252)`.
 - `compare()` calls `analyze_portfolio()` on peers → `PeerComparison` dataclass (the fetch/render boundary).
@@ -112,7 +113,7 @@ render_XX_to_pdf(data, path)    → Path         # pure Matplotlib, no network
 When the Supabase schema changes, only `get_data` is touched. Renderers stay stable. The JSON file is the boundary between them.
 
 ## Data Contract (V3)
-- **`ticker_metadata`** — STALE: FROZEN 2026-01-21, 877 rows with no sector, old taxonomy. Do not read. Being retired (ERM3 taxonomy spec §8.5; SDK migration in PRs #500/#506).
+- **`ticker_metadata`** — STALE: FROZEN 2026-01-21, 877 rows with no sector, old taxonomy. Do not read; the SDK no longer reads it (ERM3-41). Being retired (ERM3 taxonomy spec §8.5).
 - **`symbols`** — identity registry and the authoritative sector/subsector labels (symbol PK, ticker, name, sector_etf, subsector_etf); nightly sync.
 - **`security_history`** — STALE: FROZEN 2026-04-14 (~204M rows); all history is served from zarr (`lib/dal/zarr-reader.ts`). Do not read.
 - **`security_history_latest`** — materialized latest metrics per symbol
@@ -133,7 +134,7 @@ Before building any API client or adding new HTTP/SDK calls:
 ## Key Directories
 ```
 sdk/riskmodels/
-├── client.py              # RiskModelsClient + get_ticker_metadata()  (reads frozen ticker_metadata until #500 merges)
+├── client.py              # RiskModelsClient + get_ticker_metadata()  (reads symbols + security_history_latest)
 ├── peer_group.py          # PeerGroupProxy + PeerComparison
 ├── portfolio_math.py      # Portfolio aggregation (weights, HR/ER)
 ├── snapshots/

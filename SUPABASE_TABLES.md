@@ -117,7 +117,7 @@ The following tables were used prior to V3 and may still exist for backward comp
 
 | Table | Superseded by |
 |-------|---------------|
-| `ticker_metadata` | `symbols` / `security_master` — STALE: frozen 2026-01-21; still read by SDK PeerGroupProxy and the ERM3 name overlay until migrated (PRs #500/#506). Do not use. |
+| `ticker_metadata` | `symbols` (sector / subsector ETF labels), `security_history_latest` (market cap) — STALE: frozen 2026-01-21; the SDK no longer reads it (ERM3-41); the ERM3 name overlay still does until migrated. Do not use. |
 | `etf_metadata` | `ds_etf.zarr`, `lib/dal/etf-register.ts` — STALE: frozen 2026-03-28, nothing reads it. |
 | `ticker_change_history` (1 row), `ticker_history` (0 rows) | `security_aliases`, `security_events`, `security_name_history` — STALE, do not use. |
 | `erm3_landing_chart_cache_old` | `ds_erm3_returns_*.zarr` — STALE (to 2026-04-08). |
