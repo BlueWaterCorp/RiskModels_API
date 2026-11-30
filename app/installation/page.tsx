@@ -1,3 +1,4 @@
+import { publicAlternates } from '@/lib/public-content';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CodeExhibit } from '@/components/site/CodeExhibit';
@@ -16,7 +17,7 @@ import {
 } from '@/lib/site/examples';
 
 export const metadata: Metadata = {
-  alternates: { canonical: '/installation' },
+  alternates: publicAlternates('/installation'),
   title: 'Quickstart',
   description: 'Make a first RiskModels API request with curl, Python, the command line or an AI assistant.',
 };

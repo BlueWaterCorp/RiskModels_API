@@ -7,6 +7,7 @@ const contentDirectory = path.join(process.cwd(), 'content/docs');
 export interface DocMeta {
   title: string;
   description?: string;
+  updated?: unknown;
   slug: string;
 }
 
@@ -25,6 +26,7 @@ export async function getDocBySlug(slug: string): Promise<DocContent | null> {
       meta: {
         title: data.title || slug,
         description: data.description,
+        updated: data.updated,
         slug,
       },
       content,

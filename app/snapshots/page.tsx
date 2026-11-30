@@ -1,9 +1,11 @@
+import { publicAlternates } from '@/lib/public-content';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight, ExternalLink } from 'lucide-react';
 import SnapshotProof from '@/components/landing/SnapshotProof';
 
 export const metadata: Metadata = {
+  alternates: publicAlternates('/snapshots'),
   title: 'Snapshots — RiskModels',
   description:
     'Institutional risk artifacts rendered from a single ERM3 API call. NVDA single-stock due diligence and AGTHX fund-fit examples.',

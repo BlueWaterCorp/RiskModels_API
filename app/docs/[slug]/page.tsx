@@ -1,3 +1,4 @@
+import { publicAlternates } from '@/lib/public-content';
 import { getDocBySlug, getAllDocSlugs } from '@/lib/mdx';
 import CopyPythonSnippet from '@/components/docs/CopyPythonSnippet';
 import CopyInline from '@/components/docs/CopyInline';
@@ -35,7 +36,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     // L* rule maps onto API surfaces) — canonicalling it to .org would ask
     // Google to drop a page that is not a duplicate. The .org relationship is
     // expressed in prose and a link, which is the correct signal here.
-    alternates: { canonical: `/docs/${slug}` },
+    alternates: publicAlternates(`/docs/${slug}`),
   };
 }
 

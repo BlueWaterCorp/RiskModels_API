@@ -1,3 +1,4 @@
+import { publicAlternates } from '@/lib/public-content';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CodeExhibit } from '@/components/site/CodeExhibit';
@@ -5,7 +6,7 @@ import { SectionHead } from '@/components/site/SectionHead';
 import { CLI_INSTALL, EXECUTED_ON } from '@/lib/site/examples';
 
 export const metadata: Metadata = {
-  alternates: { canonical: '/cli' },
+  alternates: publicAlternates('/cli'),
   title: 'Command line',
   description: 'Install the RiskModels command line and run a decomposition, a batch and a cost estimate.',
 };

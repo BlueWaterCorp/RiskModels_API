@@ -71,12 +71,13 @@ export interface CohortDisclosures {
   thin_cohorts: string;
 }
 
+export const COHORT_COVERAGE = "Cohorts cover approximately 88% of eligible universe names. The shortfall is names whose sector code maps to no ETF proxy — a real, bounded gap, not a data error. Full factor richness begins around 2006; earlier history leans on proxy or synthetic backfill, flagged per-day by factor_source.";
+
 function buildDisclosures(meta: CohortStoreMeta | null): CohortDisclosures {
   return {
     no_intercept_contract: meta?.no_intercept_contract ?? null,
     return_source_legend: meta?.return_source_legend ?? null,
-    coverage:
-      "Cohorts cover approximately 88% of eligible universe names. The shortfall is names whose sector code maps to no ETF proxy — a real, bounded gap, not a data error. Full factor richness begins around 2006; earlier history leans on proxy or synthetic backfill, flagged per-day by factor_source.",
+    coverage: COHORT_COVERAGE,
     dispersion_use:
       "residual_sd measures how much cross-sectional opportunity exists within a cohort. It is a conditioning and allocation variable, not an alpha source — it multiplies skill and cannot create it. Read it alongside mean_pairwise_corr, which separates idiosyncratic dispersion from common movement.",
     link_fit_resid_sd:

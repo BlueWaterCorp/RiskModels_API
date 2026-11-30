@@ -1,3 +1,4 @@
+import { publicAlternates } from '@/lib/public-content';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { FEED_TERMS_VERSION } from '@/lib/feed-waitlist';
@@ -11,7 +12,7 @@ export const metadata: Metadata = {
   title: 'Event Ledger free edition terms',
   description:
     'Terms for the free edition of the RiskModels Event Ledger: internal use within your firm and quoting with attribution; no bulk redistribution, resale or competing feeds.',
-  alternates: { canonical: '/legal/feed-terms' },
+  alternates: publicAlternates('/legal/feed-terms'),
 };
 
 const sections: { title: string; body: string[] }[] = [

@@ -1,3 +1,4 @@
+import { publicAlternates } from '@/lib/public-content';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getHealth } from '@/lib/site/live';
@@ -6,7 +7,7 @@ export const metadata: Metadata = {
   title: 'Status',
   description:
     'Current state of the RiskModels API: service health, the latest trading day in the data, and 24-hour latency and success rate for each endpoint group.',
-  alternates: { canonical: '/status' },
+  alternates: publicAlternates('/status'),
 };
 
 export const revalidate = 60;

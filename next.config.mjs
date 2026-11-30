@@ -1,4 +1,5 @@
 import createMDX from '@next/mdx';
+import { CONTENT_SIGNAL } from './lib/ai-use-policy.mjs';
 
 // Full policy, sent as Report-Only until the sign-in, checkout and connector
 // flows have run against it with zero reports. 'unsafe-inline' covers the tag
@@ -23,6 +24,14 @@ const nextConfig = {
   pageExtensions: ['js', 'jsx', 'md', 'mdx', 'ts', 'tsx'],
   reactStrictMode: true,
   transpilePackages: ['@riskmodels/web'],
+  outputFileTracingIncludes: {
+    '/markdown-export/**': ['./content/public-markdown/**/*', './content/docs/**/*'],
+    '/llms-full.txt': ['./content/public-markdown/**/*', './content/docs/**/*'],
+    '/pricing': ['./content/public-markdown/pricing.md'],
+    '/docs{,/**}': ['./content/docs/**/*'],
+    '/llms.txt': ['./content/docs/**/*'],
+    '/sitemap.xml': ['./content/docs/**/*'],
+  },
   /** Avoid broken vendor-chunk references for Supabase in server/prerender workers (Navbar pulls auth into every layout). */
   serverExternalPackages: ['@supabase/supabase-js', '@supabase/ssr', 'playwright-core'],
   async headers() {
@@ -30,6 +39,7 @@ const nextConfig = {
       {
         source: '/:path*',
         headers: [
+          { key: 'Content-Signal', value: CONTENT_SIGNAL },
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), browsing-topics=()' },

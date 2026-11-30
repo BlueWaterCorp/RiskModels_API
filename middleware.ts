@@ -2,8 +2,12 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { openbbCors } from '@/app/openbb/_lib/cors';
 import { checkDataGatewayRateLimit } from '@/lib/ratelimit/data-gateway-rate-limit';
+import { prefersMarkdown } from '@/lib/markdown-negotiation';
+import { isPublicPage, MARKDOWN_HANDLER_PATH, markdownRoutePath } from '@/lib/public-content';
 
 export async function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
   // OpenBB Workspace adapter: API-key auth, not cookies. Answer CORS
   // preflight here so OPTIONS never waits on Supabase session refresh (a
   // timeout there looks like a CORS failure in pro.openbb.co / .dev).
@@ -70,12 +74,44 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(dest);
   }
 
-  let supabaseResponse = NextResponse.next({ request });
+  if (pathname === MARKDOWN_HANDLER_PATH || pathname.startsWith(`${MARKDOWN_HANDLER_PATH}/`)) {
+    return new NextResponse(null, { status: 404 });
+  }
+
+  const explicitMarkdown = pathname.endsWith('.md');
+  const publicPath = explicitMarkdown ? pathname.slice(0, -3) || '/' : pathname;
+  const accountPath = publicPath === '/account' || publicPath.startsWith('/account/');
+  if (accountPath && explicitMarkdown) return new NextResponse(null, { status: 404 });
+
+  const varyByAccept = isPublicPage(publicPath) && (request.method === 'GET' || request.method === 'HEAD');
+
+  if (varyByAccept && (explicitMarkdown || prefersMarkdown(request.headers.get('accept')))) {
+    const destination = request.nextUrl.clone();
+    destination.pathname = markdownRoutePath(publicPath);
+    destination.search = '';
+    return NextResponse.rewrite(destination, { headers: { Vary: 'Accept' } });
+  }
+
+  function continueRequest() {
+    const response = NextResponse.next({ request });
+    if (varyByAccept) response.headers.append('Vary', 'Accept');
+    return response;
+  }
+
+  let supabaseResponse = continueRequest();
+
+  function redirectToSignIn() {
+    const dest = new URL('/get-key', request.url);
+    dest.searchParams.set('next', `${pathname}${request.nextUrl.search}`);
+    const response = NextResponse.redirect(dest, { headers: { 'Cache-Control': 'private, no-store' } });
+    supabaseResponse.cookies.getAll().forEach((cookie) => response.cookies.set(cookie));
+    return response;
+  }
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!supabaseUrl || !supabaseAnonKey) {
-    return supabaseResponse;
+    return accountPath ? redirectToSignIn() : supabaseResponse;
   }
 
   const supabase = createServerClient(
@@ -88,7 +124,7 @@ export async function middleware(request: NextRequest) {
         },
         setAll(cookiesToSet) {
           cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-          supabaseResponse = NextResponse.next({ request });
+          supabaseResponse = continueRequest();
           cookiesToSet.forEach(({ name, value, options }) =>
             supabaseResponse.cookies.set(name, value, options),
           );
@@ -98,7 +134,8 @@ export async function middleware(request: NextRequest) {
   );
 
   // Refresh session — do not remove
-  await supabase.auth.getUser();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (accountPath && !user) return redirectToSignIn();
 
   return supabaseResponse;
 }

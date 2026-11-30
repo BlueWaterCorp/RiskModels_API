@@ -8,6 +8,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { CANONICAL_SITE_URL } from "@/lib/constants";
 import Stripe from "stripe";
+import { STARTER_CREDIT_USD } from "./billing-terms";
 import {
   Capability,
   PRICE_BOOK,
@@ -17,7 +18,6 @@ import {
 
 // Token conversion constant: $20 = 1M tokens
 const TOKEN_PRICE_USD = 0.00002;
-const STARTER_CREDIT_USD = 20;
 /**
  * Two-sided affiliate referral bonus: when a user signs up with a valid
  * referral_code, they get this much added on top of STARTER_CREDIT_USD,

@@ -1,7 +1,9 @@
+import { publicAlternates } from '@/lib/public-content';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
 export const metadata: Metadata = {
+  alternates: publicAlternates('/legal'),
   title: 'Legal / Disclosures',
   description:
     'Legal disclosures for RiskModels API, including no-investment-advice and no-warranty statements.',
