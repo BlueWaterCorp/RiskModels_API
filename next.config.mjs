@@ -1,4 +1,5 @@
 import createMDX from '@next/mdx';
+import { CONTENT_SIGNAL } from './lib/ai-use-policy.mjs';
 
 // Full policy, sent as Report-Only until the sign-in, checkout and connector
 // flows have run against it with zero reports. 'unsafe-inline' covers the tag
@@ -30,6 +31,7 @@ const nextConfig = {
       {
         source: '/:path*',
         headers: [
+          { key: 'Content-Signal', value: CONTENT_SIGNAL },
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), browsing-topics=()' },

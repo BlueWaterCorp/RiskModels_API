@@ -8,6 +8,7 @@
  * PATCH /api/balance - Update auto-refill settings
  */
 
+import { DEFAULT_REFILL_THRESHOLD_USD, REFILL_AMOUNTS_USD } from "@/lib/agent/billing-terms";
 import { PROVISION_AUTH_HINT } from "@/lib/agent/provision-hints";
 import { NextResponse } from "next/server";
 import { authenticateRequest } from "@/lib/supabase/auth-helper";
@@ -279,8 +280,6 @@ export async function PATCH(request: Request) {
       );
     }
 
-    const allowedRefillUsd = [20, 50, 100] as const;
-
     const supabase = createAdminClient();
 
     const updatePayload: Record<string, unknown> = {
@@ -289,9 +288,9 @@ export async function PATCH(request: Request) {
     };
 
     if (typeof refill_amount_usd === "number") {
-      if (!allowedRefillUsd.includes(refill_amount_usd as (typeof allowedRefillUsd)[number])) {
+      if (!REFILL_AMOUNTS_USD.includes(refill_amount_usd as (typeof REFILL_AMOUNTS_USD)[number])) {
         return createAgentErrorResponse(
-          `refill_amount_usd must be one of: ${allowedRefillUsd.join(", ")}`,
+          `refill_amount_usd must be one of: ${REFILL_AMOUNTS_USD.join(", ")}`,
           "INVALID_PARAMS",
           400,
           "balance-update",
@@ -309,7 +308,7 @@ export async function PATCH(request: Request) {
       );
     }
 
-    let thresholdUsd = 5.0;
+    let thresholdUsd = DEFAULT_REFILL_THRESHOLD_USD;
     if (min_threshold_tokens !== undefined && min_threshold_tokens !== null) {
       thresholdUsd = Number(min_threshold_tokens) * TOKEN_PRICE_USD;
       if (thresholdUsd < 5 || thresholdUsd > 50) {
@@ -356,7 +355,7 @@ export async function PATCH(request: Request) {
       .maybeSingle();
 
     const finalAmount = Number(updatedAccount?.auto_top_up_amount ?? 50);
-    const finalThresholdUsd = Number(updatedAccount?.auto_top_up_threshold ?? 5);
+    const finalThresholdUsd = Number(updatedAccount?.auto_top_up_threshold ?? DEFAULT_REFILL_THRESHOLD_USD);
 
     console.log(`[Balance API] Updated auto-refill for user ${user.id}: enabled=${enabled}`);
 

@@ -1,3 +1,5 @@
+import { PRODUCTS } from '@/lib/site/products';
+import { publicAlternates } from '@/lib/public-content';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { SectionHead } from '@/components/site/SectionHead';
@@ -7,14 +9,14 @@ import { CodeExhibit } from '@/components/site/CodeExhibit';
 import { ConnectorSteps } from '@/components/site/ConnectorSteps';
 import { FeedTable } from '@/components/site/FeedTable';
 import { getCapabilityById } from '@/lib/agent/capabilities';
-import { CLI_FIRST_CALL, CURL_FIRST_CALL, EXECUTED_ON, PYTHON_FIRST_CALL, SDK_PIP_SPEC } from '@/lib/site/examples';
+import { CLI_FIRST_CALL, CURL_FIRST_CALL, PYTHON_FIRST_CALL, SDK_PIP_SPEC, UNIVERSE_CALL, UNIVERSE_EXAMPLE_NOTE } from '@/lib/site/examples';
 import { getFeedSample, getHealth, getMetricsExhibit, type MetricsExhibit } from '@/lib/site/live';
 
 export const metadata: Metadata = {
   title: 'RiskModels API — US equity risk decomposition and ETF hedge ratios',
   description:
     'Daily risk decomposition and ETF hedge ratios for a 3,000-stock US universe, by REST API, Python SDK, command line and a hosted connector for AI assistants. End-of-day data.',
-  alternates: { canonical: '/' },
+  alternates: publicAlternates('/'),
 };
 
 // Live figures are re-read at most once a minute; the page never blocks on them.
@@ -23,25 +25,11 @@ export const revalidate = 60;
 const ORG_UTM = 'utm_source=riskmodels-app&utm_medium=site&utm_campaign=cross-site';
 
 const CURL = CURL_FIRST_CALL;
-const UNIVERSE_CALL = `curl "https://riskmodels.app/api/universe/uni_mc_3000/members?teo=2016-06-15" \\
-  -H "Authorization: Bearer $RISKMODELS_API_KEY"`;
 const PYTHON = `# pip install "${SDK_PIP_SPEC}"\n${PYTHON_FIRST_CALL}`;
 const CLI = `npm install -g riskmodels@latest\n${CLI_FIRST_CALL}`;
 
 /** ETFs the model hedges with, counted from GET /api/data/etf/universe on the date given. */
 const HEDGE_ETFS = { market: 1, sector: 11, subsector: 44, countedOn: '2026-11-24' } as const;
-
-const PRODUCTS: { what: string; capability: string }[] = [
-  { what: 'Latest risk decomposition and hedge ratios for one stock', capability: 'metrics' },
-  { what: 'Daily returns with factor and residual series', capability: 'ticker-returns' },
-  { what: 'Cross-sectional rank of one stock', capability: 'rankings' },
-  { what: 'Decomposition of a single position in dollars', capability: 'decompose-position' },
-  { what: 'Exposure of a long or long/short book', capability: 'portfolio-exposure' },
-  { what: 'Mutual fund holdings and risk metrics', capability: 'fund-metrics' },
-  { what: '13F filer holdings and risk metrics', capability: 'filer-metrics' },
-  { what: 'Universe membership on a given date', capability: 'universe-members' },
-  { what: 'Security identity at a past date', capability: 'identity-resolve' },
-];
 
 const METHOD: { title: string; note: string; href: string }[] = [
   {
@@ -367,7 +355,7 @@ export default async function HomePage() {
                   id: 'curl',
                   label: 'curl',
                   code: UNIVERSE_CALL,
-                  note: `Run on ${EXECUTED_ON}: returned 2,858 members with the list dated 2016-05-31; 1,188 of them had left the list by 2026-11-23.`,
+                  note: UNIVERSE_EXAMPLE_NOTE,
                 },
               ]}
             />

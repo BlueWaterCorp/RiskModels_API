@@ -1,14 +1,13 @@
+import { publicAlternates } from '@/lib/public-content';
+import { DEMO_LONGS, DEMO_SHORTS, DEMO_DURATION, DEMO_SHARE_URL, DEMO_VIDEO_SRC } from '@/lib/site/examples';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
+  alternates: publicAlternates('/demo/chatgpt'),
   title: 'RiskModels in ChatGPT — Demo',
   description:
     'Screen recording of the RiskModels ChatGPT app reading a sample long/short brokerage book and decomposing its risk.',
 };
-
-const VIDEO_SRC =
-  'https://storage.googleapis.com/rm_api_public/demo/riskmodels-chatgpt-demo.mp4';
-const SHARE_URL = 'https://chatgpt.com/share/6acd4f36-303c-83e8-b177-71c94b0b51ba';
 
 const PROMPTS = [
   'Show my linked sample brokerage positions, including longs and shorts.',
@@ -32,7 +31,7 @@ export default function ChatGptDemoPage() {
             A long/short book, decomposed in ChatGPT
           </h1>
           <p className="mt-4 text-base leading-relaxed text-zinc-400 sm:text-lg">
-            The RiskModels app reads a linked sample brokerage book of 8 longs and 6 shorts, then
+            The RiskModels app reads a linked sample brokerage book of {DEMO_LONGS} longs and {DEMO_SHORTS} shorts, then
             breaks its risk into market, sector, subsector and stock-specific parts and lists the
             ETF trades that would neutralize the modeled exposures.
           </p>
@@ -43,15 +42,15 @@ export default function ChatGptDemoPage() {
         <div className="mx-auto max-w-5xl">
           <video
             className="w-full rounded-lg border border-zinc-800"
-            src={VIDEO_SRC}
+            src={DEMO_VIDEO_SRC}
             controls
             playsInline
             preload="metadata"
           />
           <p className="mt-3 text-sm text-zinc-500">
-            Unedited screen recording (4 min 55 s). Sample portfolio data; no personal account
+            Unedited screen recording ({DEMO_DURATION}). Sample portfolio data; no personal account
             information.{' '}
-            <a href={SHARE_URL} className="text-zinc-300 underline hover:text-white">
+            <a href={DEMO_SHARE_URL} className="text-zinc-300 underline hover:text-white">
               Read a shared ChatGPT conversation with the same prompts
             </a>
             .

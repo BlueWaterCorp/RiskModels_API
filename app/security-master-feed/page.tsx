@@ -1,3 +1,4 @@
+import { publicAlternates } from '@/lib/public-content';
 // app/security-master-feed/page.tsx
 // Landing page + early-access signup for the security master change feed.
 // A printed flyer links to /security-master-feed: keep this path stable.
@@ -24,7 +25,7 @@ const DESCRIPTION =
 export const metadata: Metadata = {
   title: TITLE,
   description: DESCRIPTION,
-  alternates: { canonical: "/security-master-feed" },
+  alternates: publicAlternates('/security-master-feed'),
   openGraph: {
     title: TITLE,
     description: DESCRIPTION,

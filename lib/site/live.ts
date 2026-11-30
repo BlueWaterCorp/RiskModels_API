@@ -108,8 +108,8 @@ export interface FeedSample {
 }
 
 /** The public sample of the event feed (/security-master-feed/latest.json). */
-export async function getFeedSample(): Promise<FeedSample | null> {
-  const d = await readJson<FeedSample>('/security-master-feed/latest.json', 300);
+export async function getFeedSample(revalidate = 300): Promise<FeedSample | null> {
+  const d = await readJson<FeedSample>('/security-master-feed/latest.json', revalidate);
   return d && Array.isArray(d.events) && d.events.length > 0 ? d : null;
 }
 
@@ -141,7 +141,23 @@ export interface Health {
 }
 
 /** GET /api/health. */
-export async function getHealth(): Promise<Health | null> {
-  const d = await readJson<Health>('/api/health', 60);
+export async function getHealth(revalidate = 60): Promise<Health | null> {
+  const d = await readJson<Health>('/api/health', revalidate);
   return d && typeof d.status === 'string' && d.capabilities ? d : null;
+}
+
+export async function getHedgeEtfCoverage(revalidate = 300) {
+  const data = await readJson<{
+    built_at: string;
+    results: { capabilities: { factor_role: string } }[];
+  }>('/api/data/etf/universe?cascade=true', revalidate);
+  if (!data?.results?.length || !data.built_at) return null;
+  const roles = data.results.map(({ capabilities }) => capabilities.factor_role);
+  return {
+    total: roles.length,
+    market: roles.filter((role) => role === 'market').length,
+    sector: roles.filter((role) => role === 'sector').length,
+    subsector: roles.filter((role) => role === 'subsector').length,
+    builtOn: data.built_at.slice(0, 10),
+  };
 }

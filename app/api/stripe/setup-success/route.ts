@@ -11,13 +11,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { DEFAULT_REFILL_THRESHOLD_USD, STARTER_CREDIT_USD } from "@/lib/agent/billing-terms";
 import { getAppUrl } from '@/lib/app-url';
 import { stampAttributionEvent } from '@/lib/agent/signup-attribution';
 import { chargeFactsForPaymentIntent, resolveAccountName, sendPrepaidReceipt } from '@/lib/agent/prepaid-receipt';
 
-const FREE_CREDIT_USD = 20;
-/** When the user enables auto-refill later, charges run when balance is below this (USD). */
-const DEFAULT_REFILL_THRESHOLD = 5.0;
 /** Preferred refill size (USD) — stored for when they opt in; auto-refill is off at signup. */
 const DEFAULT_REFILL_AMOUNT = 50.0;
 
@@ -146,7 +144,7 @@ export async function GET(req: NextRequest) {
       .in('capability_id', ['free_credit', 'starter_credit'])
       .limit(1)
       .maybeSingle();
-    const grantFree = !priorFree && currentBalance < FREE_CREDIT_USD;
+    const grantFree = !priorFree && currentBalance < STARTER_CREDIT_USD;
 
     // Prepaid amount: at most once per PaymentIntent.
     let grantPrepaid = 0;
@@ -161,7 +159,7 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const creditTotal = (grantFree ? FREE_CREDIT_USD : 0) + grantPrepaid;
+    const creditTotal = (grantFree ? STARTER_CREDIT_USD : 0) + grantPrepaid;
     const newBalance = currentBalance + creditTotal;
 
     // ── Upsert the account ────────────────────────────────────────────────────────
@@ -199,7 +197,7 @@ export async function GET(req: NextRequest) {
         stripe_customer_id: session.customer as string,
         stripe_payment_method_id: paymentMethodId ?? null,
         auto_top_up: false,
-        auto_top_up_threshold: DEFAULT_REFILL_THRESHOLD,
+        auto_top_up_threshold: DEFAULT_REFILL_THRESHOLD_USD,
         auto_top_up_amount: DEFAULT_REFILL_AMOUNT,
         status: 'active',
       });
@@ -221,7 +219,7 @@ export async function GET(req: NextRequest) {
         user_id: userId,
         request_id: `free_${session.id}`,
         capability_id: 'free_credit',
-        cost_usd: -FREE_CREDIT_USD,
+        cost_usd: -STARTER_CREDIT_USD,
         balance_after_usd: newBalance,
         type: 'credit',
         description: 'One-time $20 free API credit',

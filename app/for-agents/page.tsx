@@ -1,3 +1,4 @@
+import { publicAlternates } from '@/lib/public-content';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CodeExhibit } from '@/components/site/CodeExhibit';
@@ -5,7 +6,7 @@ import { SectionHead } from '@/components/site/SectionHead';
 import { EXECUTED_ON } from '@/lib/site/examples';
 
 export const metadata: Metadata = {
-  alternates: { canonical: '/for-agents' },
+  alternates: publicAlternates('/for-agents'),
   title: 'For AI agents',
   description:
     'What an agent, or the team approving one, needs to find and call RiskModels: machine-readable manifests, the price of each call in the response headers, and the model version and data date on every answer.',

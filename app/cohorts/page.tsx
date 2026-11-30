@@ -1,3 +1,4 @@
+import { publicAlternates } from '@/lib/public-content';
 /**
  * /cohorts — Dispersion & Opportunity
  *
@@ -30,6 +31,7 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 export const metadata: Metadata = {
+  alternates: publicAlternates('/cohorts'),
   title: "Cohort Dispersion — RiskModels",
   description:
     "Where cross-sectional selection opportunity sits across the market and GICS sector cohorts: residual dispersion, mean pairwise correlation, and effective breadth.",

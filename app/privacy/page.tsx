@@ -1,7 +1,10 @@
 import type { Metadata } from 'next';
+import { AI_USE_PRIVACY, DATA_LICENSING_EMAIL } from '@/lib/ai-use-policy.mjs';
+import { publicAlternates } from '@/lib/public-content';
 
 export const metadata: Metadata = {
   title: 'Privacy Policy',
+  alternates: publicAlternates('/privacy'),
   description:
     'What data RiskModels (Blue Water Macro Corp.) collects through riskmodels.app, the API and the MCP connector, and how it is used, shared, kept and protected.',
 };
@@ -11,7 +14,7 @@ export const metadata: Metadata = {
 // Every statement here should match what the code does; check the code before
 // changing a sentence, and update "Last updated".
 
-const LAST_UPDATED = 'November 27, 2026';
+const LAST_UPDATED = 'November 30, 2026';
 
 type Item = { label: string; text: string; href?: string };
 type Section = { title: string; intro?: string; items?: Item[]; paragraphs?: string[] };
@@ -220,6 +223,16 @@ export default function PrivacyPage() {
             ))}
           </section>
         ))}
+
+        <section className="space-y-3">
+          <h2 className="text-2xl font-semibold tracking-tight text-white">AI use</h2>
+          <p>
+            {AI_USE_PRIVACY} Licensing requests:{' '}
+            <a className="underline" href={`mailto:${DATA_LICENSING_EMAIL}`}>
+              {DATA_LICENSING_EMAIL}
+            </a>.
+          </p>
+        </section>
 
         <div className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-6">
           <h2 className="text-lg font-semibold text-white">Contact</h2>
