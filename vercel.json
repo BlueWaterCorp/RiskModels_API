@@ -2,6 +2,16 @@
   "regions": [
     "pdx1"
   ],
+  "routes": [
+    {
+      "src": "^/(?:api-docs\\.html|api-reference|cli|cohorts|compare/barra-axioma|demo/chatgpt|docs(?:/[a-z0-9-]+)?|for-agents|installation|legal(?:/feed-terms)?|pricing|privacy|security-master-feed|snapshots|status)?(?:\\.md)?$",
+      "methods": ["GET", "HEAD"],
+      "continue": true,
+      "transforms": [
+        { "type": "response.headers", "op": "append", "target": { "key": "Vary" }, "args": "Accept" }
+      ]
+    }
+  ],
   "crons": [
     {
       "path": "/api/cron/notify-expiring-keys",

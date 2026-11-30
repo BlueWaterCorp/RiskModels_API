@@ -80,6 +80,9 @@ export async function middleware(request: NextRequest) {
 
   const explicitMarkdown = pathname.endsWith('.md');
   const publicPath = explicitMarkdown ? pathname.slice(0, -3) || '/' : pathname;
+  const accountPath = publicPath === '/account' || publicPath.startsWith('/account/');
+  if (accountPath && explicitMarkdown) return new NextResponse(null, { status: 404 });
+
   const varyByAccept = isPublicPage(publicPath) && (request.method === 'GET' || request.method === 'HEAD');
 
   if (varyByAccept && (explicitMarkdown || prefersMarkdown(request.headers.get('accept')))) {
@@ -97,10 +100,18 @@ export async function middleware(request: NextRequest) {
 
   let supabaseResponse = continueRequest();
 
+  function redirectToSignIn() {
+    const dest = new URL('/get-key', request.url);
+    dest.searchParams.set('next', `${pathname}${request.nextUrl.search}`);
+    const response = NextResponse.redirect(dest, { headers: { 'Cache-Control': 'private, no-store' } });
+    supabaseResponse.cookies.getAll().forEach((cookie) => response.cookies.set(cookie));
+    return response;
+  }
+
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!supabaseUrl || !supabaseAnonKey) {
-    return supabaseResponse;
+    return accountPath ? redirectToSignIn() : supabaseResponse;
   }
 
   const supabase = createServerClient(
@@ -123,7 +134,8 @@ export async function middleware(request: NextRequest) {
   );
 
   // Refresh session — do not remove
-  await supabase.auth.getUser();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (accountPath && !user) return redirectToSignIn();
 
   return supabaseResponse;
 }

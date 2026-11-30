@@ -24,6 +24,14 @@ const nextConfig = {
   pageExtensions: ['js', 'jsx', 'md', 'mdx', 'ts', 'tsx'],
   reactStrictMode: true,
   transpilePackages: ['@riskmodels/web'],
+  outputFileTracingIncludes: {
+    '/markdown-export/**': ['./content/public-markdown/**/*', './content/docs/**/*'],
+    '/llms-full.txt': ['./content/public-markdown/**/*', './content/docs/**/*'],
+    '/pricing': ['./content/public-markdown/pricing.md'],
+    '/docs{,/**}': ['./content/docs/**/*'],
+    '/llms.txt': ['./content/docs/**/*'],
+    '/sitemap.xml': ['./content/docs/**/*'],
+  },
   /** Avoid broken vendor-chunk references for Supabase in server/prerender workers (Navbar pulls auth into every layout). */
   serverExternalPackages: ['@supabase/supabase-js', '@supabase/ssr', 'playwright-core'],
   async headers() {

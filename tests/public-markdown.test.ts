@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import matter from "gray-matter";
 import { unstable_getResponseFromNextConfig } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
@@ -10,6 +10,7 @@ import { GET as getPricing } from "@/app/api/pricing/route";
 import { GET as getRobots } from "@/app/robots.txt/route";
 import sitemap from "@/app/sitemap";
 import nextConfig from "@/next.config.mjs";
+import vercelConfig from "@/vercel.json";
 import { STARTER_CREDIT_USD, DEFAULT_REFILL_THRESHOLD_USD, REFILL_AMOUNTS_USD } from "@/lib/agent/billing-terms";
 import { ANNUAL_LICENSE_PRICES, baselineRows, premiumRows, PROOF_OF_CONCEPT_USD, TRADING_DAYS } from "@/lib/site/pricing";
 import { CONTENT_SIGNAL } from "@/lib/ai-use-policy.mjs";
@@ -26,9 +27,8 @@ vi.mock("@/lib/site/live", async (importOriginal) => ({
   getHedgeEtfCoverage: vi.fn(async () => null),
   getFeedSample: vi.fn(async () => null),
 }));
-vi.mock("@supabase/ssr", () => ({
-  createServerClient: () => ({ auth: { getUser: async () => null } }),
-}));
+const { createServerClient, getUser } = vi.hoisted(() => ({ createServerClient: vi.fn(), getUser: vi.fn() }));
+vi.mock("@supabase/ssr", () => ({ createServerClient }));
 
 const ORIGIN = CANONICAL_SITE_URL;
 const privatePaths = [
@@ -47,7 +47,12 @@ async function routeResponse(path: string) {
 }
 
 describe("public Markdown", () => {
-  beforeEach(() => vi.stubEnv("LLMS_TXT_PUBLIC_AGENT_KEY", ""));
+  beforeEach(() => {
+    vi.stubEnv("LLMS_TXT_PUBLIC_AGENT_KEY", "");
+    createServerClient.mockReset().mockReturnValue({ auth: { getUser } });
+    getUser.mockReset().mockResolvedValue({ data: { user: null } });
+  });
+  afterEach(() => vi.unstubAllEnvs());
 
   it("serves every listed page with Markdown headers and canonical front matter", async () => {
     expect(PUBLIC_PAGE_PATHS.filter((path) => path.startsWith("/docs/")).sort())
@@ -87,6 +92,52 @@ describe("public Markdown", () => {
     }
     expect((await middleware(request("/docs/methodology", "text/markdown", "POST"))).headers.get("x-middleware-rewrite")).toBeNull();
     expect((await middleware(request("/?code=example", "text/markdown"))).headers.get("location")).toContain("/get-key?");
+  });
+
+  it("appends Accept at Vercel's response layer for both representations", () => {
+    const route = vercelConfig.routes.find(({ transforms }) => transforms.some(({ target }) => target.key === "Vary"))!;
+    const matches = new RegExp(route.src);
+    expect(route).toMatchObject({
+      continue: true,
+      methods: ["GET", "HEAD"],
+      transforms: [{ type: "response.headers", op: "append", target: { key: "Vary" }, args: "Accept" }],
+    });
+    for (const page of PUBLIC_PAGE_PATHS) {
+      expect(matches.test(page), page).toBe(true);
+      expect(matches.test(markdownPath(page)), page).toBe(true);
+    }
+    for (const page of ["/account/usage", "/account/usage.md", "/api/pricing", "/pricing/other"]) {
+      expect(matches.test(page), page).toBe(false);
+    }
+  });
+
+  it("redirects signed-out account requests with their return path and preserves session cookies", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "test-key");
+    createServerClient.mockImplementation((_url, _key, { cookies }) => ({
+      auth: { getUser: async () => {
+        cookies.setAll([{ name: "session", value: "", options: { path: "/", maxAge: 0 } }]);
+        return getUser();
+      } },
+    }));
+
+    for (const path of ["/account", "/account/usage?period=month", "/account/future/nested"]) {
+      const response = await middleware(request(path));
+      expect(response.status).toBe(307);
+      const login = new URL(response.headers.get("location")!);
+      expect(login.pathname).toBe("/get-key");
+      expect(login.searchParams.get("next")).toBe(path);
+      expect(response.cookies.get("session")?.maxAge).toBe(0);
+    }
+
+    getUser.mockResolvedValue({ data: { user: { id: "signed-in" } } });
+    const signedIn = await middleware(request("/account/usage"));
+    expect(signedIn.headers.get("x-middleware-next")).toBe("1");
+    expect(signedIn.headers.get("location")).toBeNull();
+
+    for (const path of ["/account.md", "/account/usage.md", "/account/future/nested.md"]) {
+      expect((await middleware(request(path))).status).toBe(404);
+    }
   });
 
   it("does not route or serve private and unknown paths as Markdown", async () => {
