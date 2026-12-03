@@ -139,3 +139,75 @@ export async function welcomeOAuthUser(userId: string, createdAt: string) {
       workflow: 'agent', agentClient: parseAgentClient(setup.agent_client), isFirstKey: true, connected: true },
   });
 }
+
+const REPLY_SYNC_MAX_AGE_MS = 26 * 3600_000;
+const MAX_AUTO_SENDS = 30;
+
+/** Replies arrive in Conrad's inbox; a job outside this app marks them. Auto-sends need a recent passing run. */
+export async function replySyncFresh(now = Date.now()) {
+  const { data, error } = await createAdminClient().from('ops_services')
+    .select('status,last_run_at,summary').eq('id', 'engagement-reply-sync').maybeSingle();
+  if (error) return { fresh: false, reason: `Reply sync status unreadable: ${error.message}` };
+  if (!data?.last_run_at) return { fresh: false, reason: 'Reply sync has never run.' };
+  const age = now - Date.parse(data.last_run_at);
+  if (data.status !== 'pass') return { fresh: false, reason: `Reply sync last run failed (${data.last_run_at}).` };
+  if (!(age <= REPLY_SYNC_MAX_AGE_MS)) return { fresh: false, reason: `Reply sync last passed ${data.last_run_at}.` };
+  return { fresh: true, reason: data.summary ?? '' };
+}
+
+export interface AutoSendResult { email: string; kind: EngagementKind; ok: boolean; error?: string }
+
+/** Sends every due follow-up through the same checks as a reviewed send. */
+export async function autoSendEngagement(accounts: EngagementAccount[]) {
+  const due = accounts.flatMap(a => { const kind = nextEngagement(a); return kind ? [{ a, kind }] : []; });
+  const results: AutoSendResult[] = [];
+  for (const { a, kind } of due.slice(0, MAX_AUTO_SENDS)) {
+    try {
+      await sendEngagement(a.user_id, kind, engagementCopy(a, kind).text);
+      results.push({ email: a.email ?? '', kind, ok: true });
+    } catch (e) {
+      results.push({ email: a.email ?? '', kind, ok: false, error: e instanceof Error ? e.message : 'Send failed' });
+    }
+  }
+  return { results, deferred: Math.max(0, due.length - MAX_AUTO_SENDS) };
+}
+
+/** Conrad's daily summary: what was sent, what is held, who signed up and who used the API. */
+export async function sendEngagementReport(accounts: EngagementAccount[], run: {
+  auto: boolean; held?: string; results: AutoSendResult[]; deferred: number;
+}, now = Date.now()) {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  if (!apiKey) throw new Error('RESEND_API_KEY is not configured.');
+  const admin = createAdminClient();
+  const date = new Date(now).toISOString().slice(0, 10);
+  const claim = await admin.from('api_email_engagement_reports').insert({ report_date: date });
+  if (claim.error?.code === '23505') return { sent: false, reason: 'Today’s report is already recorded.' };
+  if (claim.error) throw new Error(claim.error.message);
+  const day = 86_400_000;
+  const recent = (t: string | null) => !!t && now - Date.parse(t) < day;
+  const sent = run.results.filter(r => r.ok), failed = run.results.filter(r => !r.ok);
+  const newAccounts = accounts.filter(a => recent(a.started_at));
+  const active = accounts.filter(a => recent(a.last_success_at));
+  const waiting = run.auto ? [] : accounts.filter(a => nextEngagement(a, now));
+  const lines = (xs: string[]) => xs.length ? xs.map(x => `- ${x}`).join('\n') : '- none';
+  const queueUrl = process.env.ENGAGEMENT_ADMIN_URL || 'http://localhost:3001/admin/engagement';
+  const sections = [
+    run.held ? `Automatic follow-ups held: ${run.held}` : '',
+    `Follow-ups sent (${sent.length}):\n${lines(sent.map(r => `${r.email} (${r.kind})`))}`,
+    failed.length ? `Not sent (${failed.length}):\n${lines(failed.map(r => `${r.email} (${r.kind}): ${r.error}`))}` : '',
+    run.deferred ? `${run.deferred} more due; they go out on the next run.` : '',
+    waiting.length ? `Waiting for review (${waiting.length}):\n${lines(waiting.map(a => `${a.email} (${nextEngagement(a, now)})`))}` : '',
+    `New accounts, last 24 hours (${newAccounts.length}):\n${lines(newAccounts.map(a => `${a.email}${a.has_active_key ? '' : ' (no key yet)'}`))}`,
+    `Successful API use, last 24 hours (${active.length}):\n${lines(active.map(a => `${a.email}: ${a.success_count} total successful calls${a.first_success_at && recent(a.first_success_at) ? ', first use' : ''}`))}`,
+    `Queue and replies: ${queueUrl}`,
+  ].filter(Boolean);
+  const subject = `RiskModels: ${sent.length} follow-up${sent.length === 1 ? '' : 's'} sent, ${newAccounts.length} new, ${active.length} active${run.held ? ' (sends held)' : ''}`;
+  const result = await new Resend(apiKey).emails.send(withResendAuditBcc({
+    from: 'RiskModels <service@riskmodels.app>', to: 'conrad@bwmacro.com', subject, text: sections.join('\n\n'),
+  }), { idempotencyKey: `engagement-report/${date}` });
+  const updated = await admin.from('api_email_engagement_reports').update({
+    status: result.error ? 'failed' : 'sent', provider_message_id: result.data?.id,
+  }).eq('report_date', date);
+  if (result.error || updated.error) throw new Error(result.error?.message ?? updated.error?.message);
+  return { sent: true };
+}
