@@ -167,6 +167,13 @@ Data is end-of-day and historical. Discovery documents need no key. The full ref
 - [Pricing](https://riskmodels.app/pricing): price per request; free discovery and identity routes
 - [Status](https://riskmodels.app/status): service health and data date
 
+## Related sites
+
+The same model and data serve two other sites from Blue Water Macro Corp:
+
+- [riskmodels.net](https://riskmodels.net): a portfolio workspace that needs no code. Holdings are pasted or imported from a brokerage, and the site shows each position's market, sector, subsector and stock-specific risk with ETF hedges.
+- [riskmodels.org](https://riskmodels.org): published research and methodology behind the model, including the [four-bets primer](https://riskmodels.org/primer) and the [research papers](https://riskmodels.org/research).
+
 ## Access options
 
 | Use | How | Key |
