@@ -1,6 +1,6 @@
 # RiskModels_API Backlog — OPEN items only
 
-**Id prefix:** `RMAPI` · **Next id:** `RMAPI-46`
+**Id prefix:** `RMAPI` · **Next id:** `RMAPI-47`
 
 **If it is in this file, it is open.** Closed work moves to `LEDGER.md` in the PR that closes it — the PR body says
 `Backlog: closes RMAPI-n` (or `Backlog: none`), and the same diff cuts the item and appends
@@ -224,3 +224,13 @@ Proposed: `GET /api/metrics/{ticker}` gains trailing-12-month dividend yield and
 
 **Impact:** IMPROVEMENT · The home page shows a fixed NVDA hedge table. A visitor who wants to try it on their own position has to leave the page and read the docs. A desktop review (2026-11-27) found room beside the hero for a working example. **Needs:** engineering, next design round.
 Proposed: in the space beside the hero, a small playground: choose a stock (NVDA, MSFT, a search box) and a position size; show the ETF hedge in dollars per layer and the variance shares (which do not change with size); under the result, "Copy this request" with the exact API call and the data date, as in Mapbox's API playground. Served by the existing metrics endpoint with caching; guests see a capped number of lookups.
+
+## RMAPI-46 · Pick up the 2026-12-07 filer data corrections and the consolidated store format
+
+**Impact:** MATERIAL · Filer books and AUM were corrected upstream on 2026-12-07 for 132 filers whose 13F values had been stored 1000x low (Funds_DAG FDAG-140); their stores are republished the same day (check FDAG-140 in Funds_DAG for completion before relying on them). The API may still serve the old figures from any cache or index built before then.
+**Needs:** DECISION · Conrad asked on 2026-12-07 for the API to be updated; scope to be confirmed.
+
+Candidates, check before building:
+1. Refresh any filer AUM / size-tier index or cache from the republished stores (separate from RMAPI-12, Baupost's stale 2024 index).
+2. The first FUNDS publish will write consolidated metadata only (Funds_DAG FDAG-115); run the 200-fund / 200-filer parity check against the live endpoints with it.
+
