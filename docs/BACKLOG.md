@@ -227,7 +227,7 @@ Proposed: in the space beside the hero, a small playground: choose a stock (NVDA
 
 ## RMAPI-46 · Pick up the 2026-12-07 filer data corrections and the consolidated store format
 
-**Impact:** MATERIAL · Filer books and AUM were corrected upstream on 2026-12-07 for 132 filers whose 13F values had been stored 1000x low (Funds_DAG FDAG-140); their stores are republished the same day (check FDAG-140 in Funds_DAG for completion before relying on them). The API may still serve the old figures from any cache or index built before then.
+**Impact:** MATERIAL · Filer books and AUM were corrected upstream on 2026-12-07 for 132 filers whose 13F values had been stored 1000x low (Funds_DAG FDAG-140); they are republished to the published stores and synced to the database after a downstream rebuild planned for 2026-12-08 (check FDAG-140 in Funds_DAG for completion before relying on them). The API may still serve the old figures from any cache or index built before then.
 **Needs:** DECISION · Conrad asked on 2026-12-07 for the API to be updated; scope to be confirmed.
 
 Candidates, check before building:
