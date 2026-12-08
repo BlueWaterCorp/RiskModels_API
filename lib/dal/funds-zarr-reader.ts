@@ -1987,12 +1987,33 @@ export interface FilerHoldingsSnapshot {
    * isn't published yet, which is not the same as `UNKNOWN`.
    */
   amendment_type: string | null;
+  /** Total value on the filing's information table, as filed (accession-vintage `reported_aum_usd`). */
   total_aum_usd: number | null;
   /** Sum of `adj_mv` over the in-ERM3 mapped subset; null pre-D.8.1. */
   aum_in_erm3: number | null;
+  /** Filed value mapped to a security id (accession-vintage `mapped_aum_usd`). */
+  mapped_aum_usd?: number | null;
+  /** Filed value that maps to no security id; absent from `holdings` (accession-vintage `unresolved_aum_usd`). */
+  unresolved_aum_usd?: number | null;
+  /**
+   * Denominator of `weight`: `sum_of_positions` = Σ positive `adj_mv` in this book (equals `aum_in_erm3`);
+   * `total_aum_usd` only on older stores that carried that variable.
+   */
+  weight_basis?: "sum_of_positions" | "total_aum_usd";
+  /** Ticker coverage of the returned rows (set by the route's enrichment). */
+  ticker_coverage?: FilerTickerCoverage;
   n_holdings_returned: number;
   n_total_holdings: number;
   holdings: FilerHolding[];
+}
+
+export interface FilerTickerCoverage {
+  n_with_ticker: number;
+  n_without_ticker: number;
+  adj_mv_with_ticker: number;
+  adj_mv_without_ticker: number;
+  /** Returned rows with no ticker; submit these by `security_id`, or account for their value. */
+  security_ids_without_ticker: string[];
 }
 
 /**
@@ -2022,7 +2043,7 @@ export async function readFilerHoldingsTopN(
     filer: bwFilerId,
     n: depth,
     as_of: asOf ?? "",
-    v: 3, // + filing identity (accession_number/filing_type/amendment_type)
+    v: 4, // + filed AUM (reported/mapped/unresolved) and weight_basis (RMAPI-18)
   });
   const snapshot = await withZarrCache(
     ck,
@@ -2202,6 +2223,32 @@ async function readVintageFilingIdentity(
   };
 }
 
+/**
+ * Filed AUM of one accession from the per-filer accession-vintage store: the information-table total, the part
+ * mapped to a security id, and the part that maps to none. Null when the store or accession is absent.
+ */
+async function readVintageFilingAum(
+  bwFilerId: string,
+  accession: string,
+): Promise<{
+  reported_aum_usd: number | null;
+  mapped_aum_usd: number | null;
+  unresolved_aum_usd: number | null;
+} | null> {
+  const grp = await openFilerZarrGroup(bwFilerId, "ds_filing_vintages.zarr");
+  if (!grp) return null;
+  const accessions = await readStringVarStrings(grp, "accession_number");
+  const idx = accessions?.indexOf(accession) ?? -1;
+  if (idx < 0) return null;
+  const at = async (name: string) => (await readFloatSlice1d(grp, name, idx, idx + 1))?.[0] ?? null;
+  const [reported, mapped, unresolved] = await Promise.all([
+    at("reported_aum_usd"),
+    at("mapped_aum_usd"),
+    at("unresolved_aum_usd"),
+  ]);
+  return { reported_aum_usd: reported, mapped_aum_usd: mapped, unresolved_aum_usd: unresolved };
+}
+
 async function computeFilerHoldingsTopN(
   bwFilerId: string,
   safeN: number,
@@ -2239,16 +2286,24 @@ async function computeFilerHoldingsTopN(
   }
   const teo = teos[teoIdx]!;
 
-  // total_aum_usd may not exist on filer ds_ph — readScalarAtTeo returns null on missing var.
-  const [adjMv, totalAumUsd, aumInErm3, filingIdentity] = await Promise.all([
+  // RMAPI-18: current filer ds_ph carries `aum_erm3`, not `total_aum_usd` / `aum_in_erm3`; the legacy names are
+  // still read for older stores. Filed AUM comes from the accession-vintage store (readVintageFilingAum).
+  const [adjMv, legacyTotalAum, aumErm3, legacyAumInErm3, filingIdentity] = await Promise.all([
     readFloatAtTeo(grp, "adj_mv", teoIdx, symbols.length),
     readScalarAtTeo(grp, "total_aum_usd", teoIdx),
+    readScalarAtTeo(grp, "aum_erm3", teoIdx),
     readScalarAtTeo(grp, "aum_in_erm3", teoIdx),
     readFilingIdentityAtTeo(grp, bwFilerId, teoIdx, teos.length),
   ]);
   if (!adjMv) return null;
+  const filedAum = filingIdentity.accession_number
+    ? await readVintageFilingAum(bwFilerId, filingIdentity.accession_number)
+    : null;
 
-  let denom = totalAumUsd != null && totalAumUsd > 0 ? totalAumUsd : null;
+  // Weights keep their pre-RMAPI-18 denominator; `weight_basis` names it. Which basis to standardize on is RMAPI-20.
+  let denom = legacyTotalAum != null && legacyTotalAum > 0 ? legacyTotalAum : null;
+  const weightBasis: FilerHoldingsSnapshot["weight_basis"] =
+    denom != null ? "total_aum_usd" : "sum_of_positions";
   if (denom == null) {
     let sumAdj = 0;
     for (const v of adjMv) {
@@ -2281,8 +2336,11 @@ async function computeFilerHoldingsTopN(
     accession_number: filingIdentity.accession_number,
     filing_type: filingIdentity.filing_type,
     amendment_type: filingIdentity.amendment_type,
-    total_aum_usd: totalAumUsd,
-    aum_in_erm3: aumInErm3,
+    total_aum_usd: filedAum?.reported_aum_usd ?? legacyTotalAum,
+    aum_in_erm3: aumErm3 ?? legacyAumInErm3,
+    mapped_aum_usd: filedAum?.mapped_aum_usd ?? null,
+    unresolved_aum_usd: filedAum?.unresolved_aum_usd ?? null,
+    weight_basis: weightBasis,
     n_holdings_returned: Math.min(safeN, holdings.length),
     n_total_holdings: holdings.length,
     holdings: top,

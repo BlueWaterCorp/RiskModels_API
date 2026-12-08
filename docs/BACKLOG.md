@@ -114,17 +114,13 @@ Review: Fable, 2026-10-14 (ETF strategy review).
 
 **Impact:** MATERIAL · `computeFilerHedgeLatest` (`lib/dal/funds-zarr-reader.ts:2544`) opens `ds_hr.zarr` for a filer. The pipeline writes filer hedge to `ds_hedge`, so the endpoint reads a store the current build does not refresh. **Needs:** engineering + Funds_DAG (FDAG-90 publishes the store); then point the reader at it and add a test that opens the published name.
 
-## RMAPI-18 · Filer holdings weight denominator reads variables that are absent (2026-10-18)
-
-**Impact:** MATERIAL · The filer holdings reader (`lib/dal/funds-zarr-reader.ts:1910`) reads `total_aum_usd` and `aum_in_erm3` from the holdings store. Neither variable is present, so the weight denominator is always the sum of positive positions in the returned book. A response gives no indication of which denominator was used. **Needs:** engineering. Read the denominator from the filing-vintage store, return its basis in the response, and test with a book that has non-positive positions.
-
 ## RMAPI-19 · Filer holdings `as_of` uses the filing date and an amendment hides the original book (2026-10-18)
 
 **Impact:** MATERIAL · `as_of` selects the latest quarter by `filing_date` (`lib/dal/funds-zarr-reader.ts:1893`). The pipeline's knowledge clock is acceptance time with the next-session rule, so a book accepted after the close is visible one session early. An amendment filed for a quarter replaces the original book in the same slot, so a caller asking for a date between the two filings gets the amended book. **Needs:** engineering. Select on acceptance time with the next-session rule and serve the original and amended books as separate vintages (depends on the vintage store).
 
 ## RMAPI-20 · One documented weight basis for funds and filers (2026-10-18)
 
-**Impact:** IMPROVEMENT · Fund and filer holdings responses compute `weight` against different denominators (net assets, reported AUM, sum of positive positions) and the docs do not name the basis. Weights from the two routes are not comparable. **Needs:** engineering. Define one `weight_basis` enum, return it on every holdings and exposure response, and document each value in the OpenAPI schema.
+**Impact:** IMPROVEMENT · Fund and filer holdings responses compute `weight` against different denominators (net assets, reported AUM, sum of positive positions) and the docs do not name the basis. Weights from the two routes are not comparable. **Needs:** engineering. Define one `weight_basis` enum, return it on every holdings and exposure response, and document each value in the OpenAPI schema. Filer holdings now state `weight_basis` (`sum_of_positions`) and carry filed `total_aum_usd` / `unresolved_aum_usd` (RMAPI-18, 2026-12-07); switching the filer denominator to filed AUM is decided here.
 
 ## RMAPI-22 · Free `/api/data/funds/*` routes return fields that are metered elsewhere (2026-10-18)
 
@@ -226,14 +222,6 @@ Candidates, check before building:
 1. Refresh any filer AUM / size-tier index or cache from the republished stores (separate from RMAPI-12, Baupost's stale 2024 index).
 2. The first FUNDS publish will write consolidated metadata only (Funds_DAG FDAG-115); run the 200-fund / 200-filer parity check against the live endpoints with it.
 
-
-## RMAPI-47 · Recent filer holdings lack tickers needed for portfolio exposure (2026-11-23)
-
-**Impact:** MATERIAL · The live holdings-to-benchmark example for the 13F paper cannot submit every returned security to the ticker-based exposure endpoint. **Needs:** engineering.
-
-Verified by successful authenticated `GET /13f/filers/{id}/holdings?as_of=2026-11-18&limit=100` calls. Pershing Square Inc. (`BW-FILER-CIK0002026053`), September report filed 16 November, returns 16 positions; three rows lack tickers, together representing 34.33% of returned value, including the 33.48% Pershing Square Inc. position. `total_aum_usd` and `aum_in_erm3` are null. Berkshire (`BW-FILER-CIK0001067983`) returns 29 positions worth $303.507bn; one $0.472bn row (0.1555%) lacks a ticker. The 28 ticker-resolved rows submit successfully to `/portfolio/exposure` at the 18 November model date, with complete submitted-dollar coverage and explicit share-class netting. The research daily stores contain these identities, so the API example's coverage differs from research-store mapping coverage.
-
-Trace the holdings enrichment against the current canonical security registry and expose a supported stable-security-id path for rows that have no usable ticker, or explicit unresolved-value coverage. Preserve filing date, report date, accession and declared weight basis. Regression checks should use these actual filing responses, retain every returned row, report unresolved value before normalization, and verify that an end-to-end filer-to-exposure example never silently drops it. Keep this separate from Funds_DAG FDAG-112 (CIK succession).
 
 ## RMAPI-48 · FINOS Workspace connector: Manager Skill Review widget (suggested by BigQuery) (2026-12-07)
 
