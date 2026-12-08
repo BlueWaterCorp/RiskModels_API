@@ -50,6 +50,12 @@ async function mostRecentHolderRow(upperSearch: string): Promise<TickerSearchRow
   }
 }
 
+/**
+ * Fill a missing name (and a missing sector ETF) from the security_master
+ * mirror. The registry's own labels always win: a ticker can have several
+ * open mirror rows (warrants, second identities) carrying stale labels, and
+ * which one a ticker match returns depends on row order.
+ */
 async function enrichFromSecurityMaster(
   rows: TickerSearchRow[],
 ): Promise<TickerSearchRow[]> {
@@ -75,7 +81,7 @@ async function enrichFromSecurityMaster(
       return {
         ...r,
         name: sm.company_name || r.name || r.ticker,
-        sector: sm.sector_etf ?? r.sector,
+        sector: r.sector ?? sm.sector_etf ?? undefined,
       };
     });
   } catch {
@@ -99,23 +105,22 @@ export async function searchTickers(
 
   const { data: metadataMatches, error: metadataError } = await admin
     .from("symbols")
-    .select("ticker, metadata")
-    .or(`ticker.ilike.%${upperSearch}%,metadata->>company_name.ilike.%${upperSearch}%`)
+    .select("ticker, name, sector_etf, metadata")
+    .or(`ticker.ilike.%${upperSearch}%,name.ilike.%${upperSearch}%`)
     .limit(10);
 
   if (!metadataError && metadataMatches && metadataMatches.length > 0) {
+    // ERM3-41: name and sector ETF come from the registry row's own columns. `sector` here has
+    // always carried the sector ETF (the holder and security_master paths below fill it the same way).
     const rows: TickerSearchRow[] = (metadataMatches as {
       ticker: string;
-      metadata?: { company_name?: string; sector?: string; gics_sector_name?: string };
+      name?: string | null;
+      sector_etf?: string | null;
     }[]).map((m) => ({
       symbol: m.ticker,
       ticker: m.ticker,
-      name: includeMetadata
-        ? m.metadata?.company_name || m.ticker
-        : undefined,
-      sector: includeMetadata
-        ? m.metadata?.sector || m.metadata?.gics_sector_name
-        : undefined,
+      name: includeMetadata ? m.name || m.ticker : undefined,
+      sector: includeMetadata ? m.sector_etf || undefined : undefined,
     }));
     const exactLive = (metadataMatches as { ticker: string; metadata?: { is_delisted?: boolean } }[]).some(
       (m) => m.ticker.toUpperCase() === upperSearch && m.metadata?.is_delisted !== true,
