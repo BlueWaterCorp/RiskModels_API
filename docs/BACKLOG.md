@@ -1,6 +1,6 @@
 # RiskModels_API Backlog — OPEN items only
 
-**Id prefix:** `RMAPI` · **Next id:** `RMAPI-48`
+**Id prefix:** `RMAPI` · **Next id:** `RMAPI-49`
 
 **If it is in this file, it is open.** Closed work moves to `LEDGER.md` in the PR that closes it — the PR body says
 `Backlog: closes RMAPI-n` (or `Backlog: none`), and the same diff cuts the item and appends
@@ -242,3 +242,9 @@ Candidates, check before building:
 Verified by successful authenticated `GET /13f/filers/{id}/holdings?as_of=2026-11-18&limit=100` calls. Pershing Square Inc. (`BW-FILER-CIK0002026053`), September report filed 16 November, returns 16 positions; three rows lack tickers, together representing 34.33% of returned value, including the 33.48% Pershing Square Inc. position. `total_aum_usd` and `aum_in_erm3` are null. Berkshire (`BW-FILER-CIK0001067983`) returns 29 positions worth $303.507bn; one $0.472bn row (0.1555%) lacks a ticker. The 28 ticker-resolved rows submit successfully to `/portfolio/exposure` at the 18 November model date, with complete submitted-dollar coverage and explicit share-class netting. The research daily stores contain these identities, so the API example's coverage differs from research-store mapping coverage.
 
 Trace the holdings enrichment against the current canonical security registry and expose a supported stable-security-id path for rows that have no usable ticker, or explicit unresolved-value coverage. Preserve filing date, report date, accession and declared weight basis. Regression checks should use these actual filing responses, retain every returned row, report unresolved value before normalization, and verify that an end-to-end filer-to-exposure example never silently drops it. Keep this separate from Funds_DAG FDAG-112 (CIK succession).
+
+## RMAPI-48 · FINOS Workspace connector: Manager Skill Review widget (suggested by BigQuery) (2026-12-07)
+
+**Impact:** IMPROVEMENT · FINOS was suggested to us by BigQuery as a distribution channel. A spike (PR #542, closed unmerged 2026-12-07; branch `feat/finos-manager-skill-spike` kept) adds a FINOS Workspace v0.1.0-alpha.1 connector under `/finos` with one Manager Skill Review widget (Berkshire as the public 13F example; holdings, concentration, coverage, attribution, risk, provenance; raw rows and Copilot retrieval disabled). Merging it opens public routes, so it was held. **Needs:** DECISION, then engineering.
+
+Open before merge: (1) licensed-data review of what the widget shows; (2) the in-host connection test against the pinned FINOS Workspace Docker stack (it was waiting on a macOS admin prompt for Docker Desktop). Rebase the branch onto main when picked up; it predates the site redesign.
