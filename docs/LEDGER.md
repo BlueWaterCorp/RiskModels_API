@@ -10,6 +10,9 @@ appending a line here and cutting the row, rather than marking it ✅ in place.
 
 Process: `BWMACRO/docs/architecture/BACKLOG_LEDGER_CHECKLIST_PROCESS.md`.
 
+## 2026-12
+- 2026-12-07 · RMAPI-27 · CLOSED: filer search excludes `status = 'no_13f_book'` (720 live rows on 2026-12-07), keeps NULL status; id lookup still resolves retired rows; test on the live CalPERS/SWIB pairs (`tests/filer-search-retired.test.ts`) · this PR
+
 ## 2026-11
 - 2026-11-24 · RMAPI-41 · DECIDED: the Ads tag stays as configured; ad measurement is kept and the Lighthouse cookie finding is accepted · owner decision
 - 2026-11-24 · RMAPI-29 · CLOSED: fund holdings take `as_of` with a required `time_basis` · #515, #517

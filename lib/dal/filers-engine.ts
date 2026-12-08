@@ -202,6 +202,9 @@ export async function resolveFilersByIds(
   }
 }
 
+/** Funds_DAG status for a filer row kept after rebuild but carrying no 13F book. */
+export const RETIRED_FILER_STATUS = "no_13f_book";
+
 export async function searchFilers(
   options: SearchFilersOptions = {},
 ): Promise<FilerRow[]> {
@@ -210,7 +213,12 @@ export async function searchFilers(
 
   try {
     const admin = createAdminClient();
-    let query = admin.from("filers").select(FILER_COLUMNS);
+    // Retired rows (no_13f_book) sit beside their live twins with no book, so
+    // search hides them; direct id lookup still resolves them. NULL status is kept.
+    let query = admin
+      .from("filers")
+      .select(FILER_COLUMNS)
+      .or(`status.is.null,status.neq.${RETIRED_FILER_STATUS}`);
 
     if (q && q.trim().length > 0) {
       const escaped = q.trim().replace(/[%,()]/g, " ");
