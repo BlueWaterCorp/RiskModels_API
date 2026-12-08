@@ -87,3 +87,37 @@ describe("Contrafund point-in-time holdings selection", () => {
     expect(decodeFundFilingDateSource(null)).toBeNull();
   });
 });
+
+// RMAPI-21: live ds_ph.zarr read 2026-12-07 for BW-FUND-S000002848 (Vanguard
+// Total Stock Market Index). The axis runs to 2026-08-31 but the last filed
+// report is 2026-06-30; July and August carry its 3,412 positions forward
+// with no filing date, no AUM and no newly reported cells.
+describe("latest read when the store ends on forward-filled months (RMAPI-21)", () => {
+  const teos = ["2026-03-31", "2026-04-30", "2026-05-31", "2026-06-30", "2026-07-31", "2026-08-31"];
+  const filingDates = ["2026-05-28", "", "", "2026-08-28", "", ""];
+  const aumReported = [1_991_691_212_321.29, null, null, 2_297_839_156_547.89, null, null];
+  const aumErm3 = [1_981_649_522_621.18, null, null, 2_286_869_382_302.2, null, null];
+  const newCells = [3401, 0, 0, 3412, 0, 0];
+  const pick = (asOf: string | undefined, timeBasis: "report_date" | "available_date") =>
+    selectFundHoldingsTeoIndex({
+      teos,
+      filingDates,
+      aumReported,
+      aumErm3,
+      asOf,
+      timeBasis,
+      hasNewDataAt: async (idx: number) => (newCells[idx] ?? 0) > 0,
+    });
+
+  it("labels the undated book with the filed report month, not the last axis month", async () => {
+    expect(teos[await pick(undefined, "report_date")]).toBe("2026-06-30");
+  });
+
+  it("labels a dated report-date read inside the filled months with the filed report", async () => {
+    expect(teos[await pick("2026-08-31", "report_date")]).toBe("2026-06-30");
+  });
+
+  it("serves the March report on 2026-08-27, the day before the June report was filed", async () => {
+    expect(teos[await pick("2026-08-27", "available_date")]).toBe("2026-03-31");
+  });
+});
