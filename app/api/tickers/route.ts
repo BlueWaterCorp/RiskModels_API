@@ -145,10 +145,12 @@ export async function GET(request: NextRequest) {
     try {
       // Fast path: Return only Magnificent 7 for landing page (skip database queries)
       if (mag7Only) {
+        // GOOG, not GOOGL: the symbols registry carries Alphabet under GOOG (GOOGL resolves to it
+        // through the share-class sibling seam), so a GOOGL entry gets no metadata row.
         const mag7Tickers = [
           "AAPL",
           "MSFT",
-          "GOOGL",
+          "GOOG",
           "AMZN",
           "NVDA",
           "META",

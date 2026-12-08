@@ -3253,8 +3253,9 @@ class RiskModelsClient:
         ----------
         ticker        : Exact ticker filter (e.g. ``"NVDA"``).
         sector_etf    : Filter rows where ``sector_etf`` matches (e.g. ``"XLK"``).
-        subsector_etf : Filter rows where ``subsector_etf`` matches (e.g. ``"SMH"``).
-        columns       : Comma-separated subset of :attr:`TICKER_METADATA_COLUMNS` (``"*"`` = all).
+        subsector_etf : Filter rows where ``subsector_etf`` matches (e.g. ``"SMH"``). Sector and
+                        subsector queries leave out registry placeholder tickers (containing ``#``).
+        columns      : Comma-separated subset of :attr:`TICKER_METADATA_COLUMNS` (``"*"`` = all).
         order         : ``"market_cap.desc.nullslast"`` (default) or ``"market_cap.asc.nullslast"``;
                         anything else leaves registry order.
         limit         : Max rows (applied after ordering).
@@ -3316,6 +3317,10 @@ class RiskModelsClient:
             sym_params["sector_etf"] = f"eq.{sector_etf}"
         if subsector_etf:
             sym_params["subsector_etf"] = f"eq.{subsector_etf}"
+        if not ticker and (sector_etf or subsector_etf):
+            # Peer sets leave out registry placeholder rows (tickers with "#", e.g. SPCX#1 under PPA):
+            # they carry a sector label and a market cap but are not tradable peers.
+            sym_params["ticker"] = "not.like.*#*"
         registry = _get("symbols", sym_params)
 
         caps: dict[str, Any] = {}

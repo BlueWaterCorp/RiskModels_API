@@ -3,7 +3,9 @@
 Fixture rows are production rows read 2026-10-27 (symbols + security_history_latest, GGME cohort)."""
 from __future__ import annotations
 
+import json
 import warnings
+from pathlib import Path
 
 import httpx
 import pytest
@@ -17,6 +19,11 @@ SYMBOLS = [
     {"symbol": "BW-BBG003T4VFC2", "ticker": "SPOT", "name": "Spotify Technology SA", "sector_etf": "XLC", "subsector_etf": "GGME"},
 ]
 CAPS = {"BW-BBG000BH4R78": 191710871552, "BW-BBG000CL9VN6": 272297066496, "BW-BBG003T4VFC2": 117810298880}
+
+# Live read 2026-10-22: BKSY, three PPA peers and the PPA registry placeholder SPCX#1 (opaque join keys).
+PPA = json.loads((Path(__file__).parent / "fixtures" / "symbols_ppa_placeholder_20261022.json").read_text())
+SYMBOLS = SYMBOLS + PPA["symbols"]
+CAPS = {**CAPS, **{r["symbol"]: r["market_cap"] for r in PPA["security_history_latest"]}}
 
 
 @pytest.fixture
@@ -32,7 +39,11 @@ def client(monkeypatch):
         if table == "symbols":
             rows = SYMBOLS
             for col in ("ticker", "sector_etf", "subsector_etf"):
-                if col in params:
+                if col not in params:
+                    continue
+                if params[col] == "not.like.*#*":
+                    rows = [r for r in rows if "#" not in r[col]]
+                else:
                     rows = [r for r in rows if r[col] == params[col].removeprefix("eq.")]
         else:
             ids = params["symbol"].removeprefix("in.(").rstrip(")").replace('"', "").split(",")
@@ -68,3 +79,19 @@ def test_peer_group_uses_the_registry_cohort(client):
     assert (pg.group_by, pg.sector_etf) == ("subsector_etf", "GGME")
     assert pg.peer_tickers == ["NFLX", "SPOT"]
     assert pg.weights["NFLX"] == pytest.approx(272297066496 / (272297066496 + 117810298880))
+
+
+def test_peer_sets_exclude_registry_placeholders(client):
+    rows = client.get_ticker_metadata(subsector_etf="PPA", columns="ticker", as_dataframe=False)
+    assert [r["ticker"] for r in rows] == ["RTX", "BA", "LMT", "BKSY"]   # SPCX#1 dropped
+    sym_params = [p for t, p in client._calls if t == "symbols"][-1]
+    assert sym_params["ticker"] == "not.like.*#*"
+    # An exact ticker lookup is not filtered.
+    assert client.get_ticker_metadata(ticker="SPCX#1", columns="ticker", as_dataframe=False) == [{"ticker": "SPCX#1"}]
+
+
+def test_bksy_ppa_peer_group_excludes_registry_placeholders(client):
+    pg = PeerGroupProxy.from_ticker(client, "BKSY", min_peers=3)
+    assert (pg.group_by, pg.sector_etf) == ("subsector_etf", "PPA")
+    assert sorted(pg.peer_tickers) == ["BA", "LMT", "RTX"]
+    assert all("#" not in t for t in pg.weights)
