@@ -18,9 +18,9 @@
  */
 
 import { fetchBatchLatestSummary } from "@/lib/dal/risk-engine-v3";
-import { resolveDisplayLabels } from "@/lib/dal/symbols-batch";
+import { resolveDisplayLabels, resolveSecurityMasterLabels } from "@/lib/dal/symbols-batch";
 import { buildShareClassPatches } from "@/lib/holdings/share-class-projection";
-import type { FilerHoldingsSnapshot } from "@/lib/dal/funds-zarr-reader";
+import type { FilerHoldingsSnapshot, FilerTickerCoverage } from "@/lib/dal/funds-zarr-reader";
 
 export async function enrichFilerHoldingsWithL3(
   snap: FilerHoldingsSnapshot | null,
@@ -62,5 +62,36 @@ export async function enrichFilerHoldingsWithL3(
     };
   });
 
-  return { ...snap, holdings };
+  // RMAPI-47: a sibling-class holding the share-class projection did not label still has a current ticker in the
+  // security_master mirror. Without it the row cannot be submitted to the ticker-based exposure endpoint.
+  const unlabelled = holdings.filter((h) => !h.ticker).map((h) => h.security_id);
+  const smLabels = await resolveSecurityMasterLabels(unlabelled);
+  const labelled = holdings.map((h) => {
+    const sm = h.ticker ? undefined : smLabels.get(h.security_id);
+    return sm ? { ...h, ticker: sm.ticker, name: h.name ?? sm.name } : h;
+  });
+
+  return { ...snap, holdings: labelled, ticker_coverage: tickerCoverage(labelled) };
+}
+
+/** Count and value of the returned rows with and without a ticker, before any caller normalization. */
+export function tickerCoverage(holdings: FilerHoldingsSnapshot["holdings"]): FilerTickerCoverage {
+  const cov: FilerTickerCoverage = {
+    n_with_ticker: 0,
+    n_without_ticker: 0,
+    adj_mv_with_ticker: 0,
+    adj_mv_without_ticker: 0,
+    security_ids_without_ticker: [],
+  };
+  for (const h of holdings) {
+    if (h.ticker) {
+      cov.n_with_ticker++;
+      cov.adj_mv_with_ticker += h.adj_mv;
+    } else {
+      cov.n_without_ticker++;
+      cov.adj_mv_without_ticker += h.adj_mv;
+      cov.security_ids_without_ticker.push(h.security_id);
+    }
+  }
+  return cov;
 }

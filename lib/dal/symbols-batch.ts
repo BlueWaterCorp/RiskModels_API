@@ -255,3 +255,40 @@ export async function resolveSymIdsToTickers(
   }
   return out;
 }
+
+/**
+ * Display labels from the `security_master` mirror for ids with no `symbols` row (RMAPI-47). `symbols` holds the
+ * one class ERM3 models per company, so a holding in a sibling class (GOOGL, LLYVA, LEN-B) has no row there; the
+ * mirror carries its current ticker. Open rows only (`valid_to` null). Never throws.
+ */
+export async function resolveSecurityMasterLabels(
+  securityIds: readonly string[],
+): Promise<Map<string, SymbolDisplayLabel>> {
+  const out = new Map<string, SymbolDisplayLabel>();
+  const unique = Array.from(new Set(securityIds.filter((s) => !!s)));
+  if (unique.length === 0) return out;
+
+  try {
+    const admin = createAdminClient();
+    const { data, error } = await admin
+      .from("security_master")
+      .select("bw_sym_id, ticker, company_name")
+      .in("bw_sym_id", unique)
+      .is("valid_to", null);
+
+    if (error) {
+      console.error("[symbols-batch] security_master label resolve error:", error);
+      return out;
+    }
+
+    for (const row of data ?? []) {
+      const r = row as { bw_sym_id?: string; ticker?: string | null; company_name?: string | null };
+      const ticker = r.ticker?.trim() || null;
+      if (!r.bw_sym_id || !ticker || out.has(r.bw_sym_id)) continue;
+      out.set(r.bw_sym_id, { ticker, name: r.company_name?.trim() || null });
+    }
+  } catch (e) {
+    console.error("[symbols-batch] security_master label resolve exception:", e);
+  }
+  return out;
+}

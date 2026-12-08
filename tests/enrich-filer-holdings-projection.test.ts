@@ -17,6 +17,7 @@ vi.mock("@/lib/dal/risk-engine-v3", () => ({
 }));
 vi.mock("@/lib/dal/symbols-batch", () => ({
   resolveDisplayLabels: vi.fn(),
+  resolveSecurityMasterLabels: vi.fn(async () => new Map()),
 }));
 vi.mock("@/lib/holdings/share-class-projection", () => ({
   buildShareClassPatches: vi.fn(),

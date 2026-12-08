@@ -21162,6 +21162,58 @@
                       "type": "boolean",
                       "description": "The book has more than 50,000 rows; pages stop at that depth and `next_offset` is null there.\n"
                     },
+                    "total_aum_usd": {
+                      "type": "number",
+                      "nullable": true,
+                      "description": "Total value on the selected filing's information table, as filed. Null when the accession-vintage store is not published for this filer.\n"
+                    },
+                    "mapped_aum_usd": {
+                      "type": "number",
+                      "nullable": true,
+                      "description": "Filed value mapped to a security id."
+                    },
+                    "unresolved_aum_usd": {
+                      "type": "number",
+                      "nullable": true,
+                      "description": "Filed value that maps to no security id. These positions are not in `holdings`; account for them before normalizing weights.\n"
+                    },
+                    "aum_in_erm3": {
+                      "type": "number",
+                      "nullable": true,
+                      "description": "Sum of `adj_mv` over the book's positions."
+                    },
+                    "weight_basis": {
+                      "type": "string",
+                      "enum": [
+                        "sum_of_positions",
+                        "total_aum_usd"
+                      ],
+                      "description": "Denominator of each holding's `weight`. `sum_of_positions` is the sum of positive `adj_mv` in the book (equal to `aum_in_erm3`), so weights over the whole book sum to 1 and exclude `unresolved_aum_usd`.\n"
+                    },
+                    "ticker_coverage": {
+                      "type": "object",
+                      "description": "Ticker coverage of the rows on this page. A holding without a ticker is still returned; submit it by `security_id` or account for its value.\n",
+                      "properties": {
+                        "n_with_ticker": {
+                          "type": "integer"
+                        },
+                        "n_without_ticker": {
+                          "type": "integer"
+                        },
+                        "adj_mv_with_ticker": {
+                          "type": "number"
+                        },
+                        "adj_mv_without_ticker": {
+                          "type": "number"
+                        },
+                        "security_ids_without_ticker": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
                     "holdings": {
                       "type": "array",
                       "items": {
