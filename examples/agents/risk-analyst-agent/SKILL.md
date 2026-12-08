@@ -19,8 +19,8 @@ description: Build agents on RiskModels L3 risk data via MCP and the artifact re
 | Compare names | `riskmodels_compare` |
 | Weighted portfolio | `riskmodels_get_portfolio_risk_snapshot` / `compute_portfolio_risk_index` |
 | Deterministic chart/table JSON | `riskmodels_render_artifact` |
-| Resolve fund | `search_funds` → `BW-FUND-…` |
-| Resolve 13F filer | `search_filers` → `BW-FILER-…` |
+| Resolve fund | `riskmodels_search` (`type: "fund"`) → `BW-FUND-…` |
+| Resolve 13F filer | `riskmodels_search` (`type: "filer"`) → `BW-FILER-…` |
 
 ## render_artifact contract
 

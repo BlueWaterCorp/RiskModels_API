@@ -5,7 +5,7 @@
  * Maps /13f/filers/{bw_filer_id}/holdings — already enriched upstream with
  * display ticker/name and latest L3 explained-risk shares (best-effort).
  * `bw_filer_id` is an opaque internal id; look one up via /13f/filers/search
- * (or the RiskModels MCP `riskmodels_search_filers` tool) first.
+ * (or the RiskModels MCP `riskmodels_search` tool with `type: "filer"`) first.
  */
 import { NextRequest, NextResponse } from "next/server";
 import { noKeyRows } from "../../_lib/connect-probe";
