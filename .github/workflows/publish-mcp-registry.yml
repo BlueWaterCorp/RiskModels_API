@@ -2,9 +2,9 @@
 # (io.github.BlueWaterCorp/riskmodels).
 #
 # Authenticates with GitHub OIDC as this repository, so no personal login,
-# PAT or third-party GitHub App install on the org is needed. npm publishing
-# of @riskmodels/mcp stays manual (2FA); bump mcp/server.json after the npm
-# release and merge — this workflow then lists the new version.
+# PAT or third-party GitHub App install on the org is needed. Publish
+# @riskmodels/mcp to npm with publish.yml first, then bump mcp/server.json
+# and merge — this workflow lists the new version.
 name: Publish MCP Registry
 
 on:

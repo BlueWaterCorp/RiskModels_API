@@ -13,6 +13,7 @@ Runnable scripts for the RiskModels API and Python SDK. Install the SDK from the
 | [python/portfolio_risk_metrics.py](python/portfolio_risk_metrics.py) | Python | Portfolio risk metrics (TE, MCR, factor budget, HHI) — optional Markowitz on L3 residuals |
 | [python/precision_hedge_chart.py](python/precision_hedge_chart.py) | Python | Plotting / precision hedge chart |
 | [python/ai_risk_analyst.py](python/ai_risk_analyst.py) | Python | Agent-style analyst script |
+| [python/social_post_kit/](python/social_post_kit/) | Python | Review-ready X/LinkedIn copy, chart, evidence, and credit top-up handling |
 | [typescript/quickstart.ts](typescript/quickstart.ts) | TypeScript | HTTP quickstart |
 | [typescript/hedge_portfolio.ts](typescript/hedge_portfolio.ts) | TypeScript | Portfolio hedge (TS) |
 | [agents/risk-analyst-agent/](agents/risk-analyst-agent/) | Docs | **P0** MCP + artifact registry agent guide (`riskmodels_render_artifact`, workflows) |
