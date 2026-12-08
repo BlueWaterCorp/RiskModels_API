@@ -1,6 +1,6 @@
 # RiskModels_API Backlog — OPEN items only
 
-**Id prefix:** `RMAPI` · **Next id:** `RMAPI-47`
+**Id prefix:** `RMAPI` · **Next id:** `RMAPI-48`
 
 **If it is in this file, it is open.** Closed work moves to `LEDGER.md` in the PR that closes it — the PR body says
 `Backlog: closes RMAPI-n` (or `Backlog: none`), and the same diff cuts the item and appends
@@ -234,3 +234,11 @@ Candidates, check before building:
 1. Refresh any filer AUM / size-tier index or cache from the republished stores (separate from RMAPI-12, Baupost's stale 2024 index).
 2. The first FUNDS publish will write consolidated metadata only (Funds_DAG FDAG-115); run the 200-fund / 200-filer parity check against the live endpoints with it.
 
+
+## RMAPI-47 · Recent filer holdings lack tickers needed for portfolio exposure (2026-11-23)
+
+**Impact:** MATERIAL · The live holdings-to-benchmark example for the 13F paper cannot submit every returned security to the ticker-based exposure endpoint. **Needs:** engineering.
+
+Verified by successful authenticated `GET /13f/filers/{id}/holdings?as_of=2026-11-18&limit=100` calls. Pershing Square Inc. (`BW-FILER-CIK0002026053`), September report filed 16 November, returns 16 positions; three rows lack tickers, together representing 34.33% of returned value, including the 33.48% Pershing Square Inc. position. `total_aum_usd` and `aum_in_erm3` are null. Berkshire (`BW-FILER-CIK0001067983`) returns 29 positions worth $303.507bn; one $0.472bn row (0.1555%) lacks a ticker. The 28 ticker-resolved rows submit successfully to `/portfolio/exposure` at the 18 November model date, with complete submitted-dollar coverage and explicit share-class netting. The research daily stores contain these identities, so the API example's coverage differs from research-store mapping coverage.
+
+Trace the holdings enrichment against the current canonical security registry and expose a supported stable-security-id path for rows that have no usable ticker, or explicit unresolved-value coverage. Preserve filing date, report date, accession and declared weight basis. Regression checks should use these actual filing responses, retain every returned row, report unresolved value before normalization, and verify that an end-to-end filer-to-exposure example never silently drops it. Keep this separate from Funds_DAG FDAG-112 (CIK succession).

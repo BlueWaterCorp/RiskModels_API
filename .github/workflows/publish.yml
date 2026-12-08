@@ -1,0 +1,140 @@
+# Publish riskmodels npm packages with Trusted Publishing (GitHub OIDC).
+#
+# No NPM_TOKEN. The job uses the npm-publish environment, so GitHub sends an
+# approval link before anything is published. On npm, each package needs a
+# trusted publisher whose workflow filename is exactly publish.yml
+# (organization BlueWaterCorp, repository RiskModels_API), with npm publish
+# allowed. The first successful publish has to happen within 2 days of saving
+# that config. A dry run does not count.
+#
+# Order is fixed: @riskmodels/sdk, then @riskmodels/mcp, then riskmodels.
+# A package whose version is already on npm is skipped. @riskmodels/mcp is
+# published with its file: SDK dependency rewritten to the SDK version in
+# this commit. That rewrite stays on the runner.
+
+name: Publish npm packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      packages:
+        description: Which packages to publish
+        type: choice
+        default: all
+        options:
+          - all
+          - sdk
+          - mcp
+          - cli
+      dry_run:
+        description: Pack only. Does not bind a new trusted publisher.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  publish:
+    name: Publish
+    runs-on: ubuntu-latest
+    environment: npm-publish
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Require npm 11.5.1 or newer
+        run: |
+          npm install -g npm@11
+          npm --version
+          node -e "const [M,m,p]=require('child_process').execSync('npm -v',{encoding:'utf8'}).trim().split('.').map(Number); if(M<11||(M===11&&(m<5||(m===5&&p<1)))) { console.error('npm '+[M,m,p].join('.')+' is too old'); process.exit(1) }"
+
+      - name: Publish selected packages
+        env:
+          PACKAGES: ${{ inputs.packages }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          published=0
+
+          want() { [ "$PACKAGES" = "all" ] || [ "$PACKAGES" = "$1" ]; }
+
+          on_registry() {
+            npm view "$1@$2" version >/dev/null 2>&1
+          }
+
+          run_publish() {
+            if [ "$DRY_RUN" = "true" ]; then
+              npm publish --dry-run "$@"
+            else
+              npm publish "$@"
+            fi
+          }
+
+          sdk_version="$(node -p "require('./packages/riskmodels-sdk/package.json').version")"
+          mcp_version="$(node -p "require('./mcp/package.json').version")"
+          cli_version="$(node -p "require('./cli/package.json').version")"
+
+          if want sdk || want mcp; then
+            npm install --prefix "$RUNNER_TEMP/sdk-tsc" typescript@5.6.3
+            "$RUNNER_TEMP/sdk-tsc/node_modules/.bin/tsc" -p packages/riskmodels-sdk/tsconfig.json
+          fi
+
+          if want sdk; then
+            if on_registry "@riskmodels/sdk" "$sdk_version"; then
+              echo "@riskmodels/sdk@$sdk_version is already on npm"
+            else
+              ( cd packages/riskmodels-sdk && run_publish --access public )
+              published=$((published + 1))
+            fi
+          fi
+
+          if want mcp; then
+            if on_registry "@riskmodels/mcp" "$mcp_version"; then
+              echo "@riskmodels/mcp@$mcp_version is already on npm"
+            else
+              if [ "$DRY_RUN" != "true" ] && ! on_registry "@riskmodels/sdk" "$sdk_version"; then
+                echo "@riskmodels/sdk@$sdk_version is not on npm. Publish sdk before mcp."
+                exit 1
+              fi
+              npm --prefix mcp ci
+              npm --prefix mcp run build
+              npm --prefix mcp pkg set "dependencies.@riskmodels/sdk=^${sdk_version}"
+              ( cd mcp && run_publish --access public )
+              published=$((published + 1))
+            fi
+          fi
+
+          if want cli; then
+            if on_registry "riskmodels" "$cli_version"; then
+              echo "riskmodels@$cli_version is already on npm"
+            else
+              npm --prefix cli ci
+              ( cd cli && run_publish )
+              published=$((published + 1))
+            fi
+          fi
+
+          if [ "$published" -eq 0 ]; then
+            echo "Nothing to publish. Bump the version in package.json first."
+            exit 1
+          fi
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "Dry run packed $published package(s). Nothing was uploaded."
+          else
+            echo "Published $published package(s)."
+          fi

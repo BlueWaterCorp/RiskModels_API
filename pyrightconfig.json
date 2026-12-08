@@ -1,0 +1,8 @@
+{
+  "exclude": [
+    "bwmacro-src",
+    "data",
+    "logs",
+    "archive"
+  ]
+}
