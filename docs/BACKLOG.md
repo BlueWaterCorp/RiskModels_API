@@ -146,10 +146,6 @@ Review: Fable, 2026-10-14 (ETF strategy review).
 
 **Impact:** IMPROVEMENT · Three read paths do not exist: a panel read (many entities, one date range, one request), holders of a security at a date, and an entity's history of names and identifiers. Research clients call the per-entity routes in a loop. **Needs:** engineering, after RMAPI-17 to RMAPI-19. Specify the three routes together so they share the weight basis (RMAPI-20) and the acceptance-time clock (RMAPI-19).
 
-## RMAPI-27 · Filer search lists retired filers beside their live twins (2026-10-20)
-
-**Impact:** MATERIAL · Funds_DAG filer rebuild 4 (2026-10-20) kept 720 retired rows in `filers` with status `no_13f_book`, among them hand-typed duplicates of pension plans (CalPERS BW-FILER-CIK0000776606 beside live 0000919079; SWIB 0000706669 beside 0000854157). `searchFilers` (`lib/dal/filers-engine.ts:213`) queries `filers` with no status filter, so those names show twice and the retired row has no book. **Needs:** engineering: exclude `status = 'no_13f_book'` from search (keep direct id lookup working), with a test on a real retired row.
-
 ## RMAPI-30 · Fund look-through for individual accounts (from RMWEB-25)
 
 **Impact:** IMPROVEMENT · Individual accounts are mostly mutual funds, which the workspace cannot model today. Design notes are held privately; ask Conrad. **Needs:** engineering.
