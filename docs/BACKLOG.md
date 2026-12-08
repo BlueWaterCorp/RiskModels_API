@@ -126,10 +126,6 @@ Review: Fable, 2026-10-14 (ETF strategy review).
 
 **Impact:** IMPROVEMENT · Fund and filer holdings responses compute `weight` against different denominators (net assets, reported AUM, sum of positive positions) and the docs do not name the basis. Weights from the two routes are not comparable. **Needs:** engineering. Define one `weight_basis` enum, return it on every holdings and exposure response, and document each value in the OpenAPI schema.
 
-## RMAPI-21 · Fund holdings may label a forward-filled month as the report date (2026-10-18; unconfirmed)
-
-**Impact:** MATERIAL · Unconfirmed. The fund book is forward-filled across months without a filing. If the response labels a filled month with `report_date` equal to that month, a caller reads a stale book as a fresh disclosure. **Needs:** engineering. First step is a read of one fund with a gap between filings to confirm or reject the label; then expose the date of the book actually used.
-
 ## RMAPI-22 · Free `/api/data/funds/*` routes return fields that are metered elsewhere (2026-10-18)
 
 **Impact:** MATERIAL · The routes under `/api/data/funds/*` are free and return fields that the metered fund routes charge for. A caller can obtain the metered content through the free route. **Needs:** engineering, then DECISION on which fields the free tier keeps. Slim the payload to the free-tier field set or put the routes behind the same authentication and metering as the paid routes; add a test that compares the free and metered field lists.

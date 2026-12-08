@@ -11,6 +11,7 @@ appending a line here and cutting the row, rather than marking it ✅ in place.
 Process: `BWMACRO/docs/architecture/BACKLOG_LEDGER_CHECKLIST_PROCESS.md`.
 
 ## 2026-12
+- 2026-12-07 · RMAPI-21 · REJECTED: filled months are not labelled as reports. Live `ds_ph.zarr` for BW-FUND-S000002848 carries July-August 2026 positions forward with NaT `filing_date`, null AUM and no new cells; latest, `report_date` and `available_date` reads all select the filed 2026-06-30 column (`selectFundHoldingsTeoIndex`), and the response's `teo`/`filing_date` name that book. Regression added to `tests/fund-holdings-pit.test.ts` · this PR
 - 2026-12-07 · RMAPI-27 · CLOSED: filer search excludes `status = 'no_13f_book'` (720 live rows on 2026-12-07), keeps NULL status; id lookup still resolves retired rows; test on the live CalPERS/SWIB pairs (`tests/filer-search-retired.test.ts`) · this PR
 
 ## 2026-11
