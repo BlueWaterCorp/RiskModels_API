@@ -122,7 +122,25 @@ Review: Fable, 2026-10-14 (ETF strategy review).
 
 **Impact:** IMPROVEMENT · Fund and filer holdings responses compute `weight` against different denominators (net assets, reported AUM, sum of positive positions) and the docs do not name the basis. Weights from the two routes are not comparable. **Needs:** Funds_DAG (modelled flag in the holdings stores), then engineering. Filer holdings now state `weight_basis` (`sum_of_positions`) and carry filed `total_aum_usd` / `unresolved_aum_usd` (RMAPI-18, 2026-12-07).
 
-Decided by Conrad, 2026-12-08: weights for funds and filers are taken over the modelled book, the positions in uni_mc_3000 where we have stats, and sum to 100% of it. Analytics cover the modelled book only. Nothing is scaled to or inferred about unmodelled holdings; filed AUM, net assets and coverage are returned as description only. Funds and filers use the same basis (funds move off N-PORT net assets, a change for existing callers that needs a changelog entry). Blocker: `ds_ph.zarr` cannot tell modelled from merely mapped positions. Its `aum_erm3` equals the sum of all mapped positions (Chase 0000019475 2026-09-30: 479,094,000, against `aum_in_erm3` 454,596,000 in `filer_portfolios_latest`). Asked the Funds Agent on 2026-12-08 for a point-in-time modelled flag and a modelled-book AUM in the filer and fund stores. Then: `weight_basis: "modelled_book"`, the modelled-book dollar value on every holdings and exposure response, drop the legacy `total_aum_usd` divisor, and audit exposure, hedge notional, concentration and attribution for any scaling to total AUM.
+Decided by Conrad, 2026-12-08: weights for funds and filers are taken over the modelled book, the positions in uni_mc_3000 where we have stats, and sum to 100% of it. Analytics cover the modelled book only. Nothing is scaled to or inferred about unmodelled holdings; filed AUM, net assets and coverage are returned as description only. Funds and filers use the same basis (funds move off N-PORT net assets, a change for existing callers that needs a changelog entry). Blocker: `ds_ph.zarr` cannot tell modelled from merely mapped positions (its `aum_erm3` is the mapped total). Data side is Funds_DAG FDAG-141.
+
+Two AUM numbers, decided by Conrad on 2026-12-08 for funds and filers alike (FDAG-141):
+- `aum_filed`: the book as filed. For funds, N-PORT net assets. For filers, the 13F total for the report date, including option notional. Used for size, tiers, rankings and description.
+- `aum_modelled`: the sum of `adj_mv` over positions with `in_uni_mc_3000` = 1. It is the only weight denominator.
+- `coverage_modelled` = `aum_modelled` / `aum_filed`.
+- The mapped total is a build diagnostic only and is not published.
+- Retired: `aum_in_erm3` / `coverage_in_erm3` (the style-table share), `aum_erm3`, `total_13f_aum_usd`, `mapped_aum_usd`, `total_aum_usd`, `latest_aum_usd`.
+
+API plan:
+1. When FDAG-141 step 1 publishes (filer `ds_ph`, with the FDAG-140 second pass): filer weights become `adj_mv / aum_modelled` over flagged rows, with `weight_basis: "modelled_book"`. Responses add `aum_filed`, `aum_modelled`, `coverage_modelled` and a per-row `modelled` flag.
+2. Funds switch the same way when their stores publish. Until then they report `weight_basis: "net_assets"`.
+3. Step 2 (ds_portfolio, returns stores, masters, Supabase): move search, tiers, rankings and snapshots onto `aum_filed`, and coverage onto `coverage_modelled`.
+4. Response fields under the old names stay one release as deprecated aliases, computed by the API from the new names, so the stores can drop the old names once the API reads only the new ones:
+   - `total_aum_usd` and `latest_aum_usd` become aliases of `aum_filed`.
+   - `aum_in_erm3`, `coverage_in_erm3`, `mapped_aum_usd` and `unresolved_aum_usd` return null with a deprecation note. Their meaning has no successor.
+   - Changelog entry, OpenAPI and SEMANTIC_ALIASES updated in the same PR.
+5. Before switching, audit exposure, hedge notional, concentration and attribution for any scaling to total AUM.
+6. Confirm to the Funds Agent when no reader opens the old store names.
 
 ## RMAPI-22 · Free `/api/data/funds/*` routes return fields that are metered elsewhere (2026-10-18)
 
