@@ -362,6 +362,18 @@ describe("MCP tool routing (method + REST path)", () => {
     }
     const months = await r("riskmodels_get_fund", { bw_fund_id: id, include: ["nav_history"], history_months: 6 });
     expect(months[1]!.query).toEqual({ start_date: historyStartDate(6) });
+    const dated = await r("riskmodels_get_fund", {
+      bw_fund_id: id,
+      snapshot: false,
+      include: ["attribution_history", "nav_history"],
+      start_date: "2021-05-24",
+      end_date: "2026-05-29",
+      lag_basis: "available_at",
+    });
+    expect(dated.map((c) => c.query)).toEqual([
+      { start_date: "2021-05-24", end_date: "2026-05-29", lag_basis: "available_at" },
+      { start_date: "2021-05-24", end_date: "2026-05-29" },
+    ]);
   });
 
   it("each filer include value adds one GET after the snapshot", async () => {

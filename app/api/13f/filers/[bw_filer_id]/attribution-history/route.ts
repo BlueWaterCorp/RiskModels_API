@@ -3,16 +3,18 @@ import { normalizeFilerId } from "@/lib/13f/filer-portfolio-quality";
 import { withBilling, type BillingContext } from "@/lib/agent/billing-middleware";
 import { fetchFiler } from "@/lib/dal/filers-engine";
 import { readDailyReturnsCube } from "@/lib/dal/funds-zarr-reader";
-import { buildActualHistory, parseActualHistoryWindow } from "@/lib/portfolio/actual-history";
+import { buildActualHistory, parseActualHistoryWindow, parseLagBasis } from "@/lib/portfolio/actual-history";
 
 export const dynamic = "force-dynamic";
 
 /**
- * GET /api/13f/filers/{bw_filer_id}/attribution-history?start_date=YYYY-MM-DD&end_date=YYYY-MM-DD
+ * GET /api/13f/filers/{bw_filer_id}/attribution-history?start_date=YYYY-MM-DD&end_date=YYYY-MM-DD&lag_basis=report_date|available_at
  *
  * Daily return attribution of the filer's reported 13F books (market, sector,
- * subsector, residual), weights changing at each report date. `history_kind:
- * "actual"`, `time_basis: "period_of_report"`. The series starts at
+ * subsector, residual), weights changing at each book. `history_kind:
+ * "actual"`; `lag_basis` picks the clock that places each book: report_date
+ * (`time_basis: "period_of_report"`, default) or available_at
+ * (`time_basis: "filing_available"`, from the first trading day after filing). The series starts at
  * `first_reliable_date`, set by the coverage rule in `first_reliable_rule`;
  * sessions outside the rule after that date carry null legs. `coverage` is the
  * covered share of the book each session and `book_report_date` the report
@@ -27,15 +29,18 @@ export const GET = withBilling(
     }
     const parsed = parseActualHistoryWindow(request.nextUrl.searchParams);
     if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
+    const basis = parseLagBasis(request.nextUrl.searchParams);
+    if (!basis.ok) return NextResponse.json({ error: basis.error }, { status: 400 });
 
     const filer = await fetchFiler(bwFilerId);
     if (!filer) return NextResponse.json({ error: "Filer not found" }, { status: 404 });
 
-    const cube = await readDailyReturnsCube("filer", bwFilerId);
-    const history = cube ? buildActualHistory("filer", cube, parsed.window) : null;
+    const cube = await readDailyReturnsCube("filer", bwFilerId, basis.lagBasis);
+    const history = cube ? buildActualHistory("filer", cube, parsed.window, basis.lagBasis) : null;
     if (!history) {
       return NextResponse.json(
         {
+          lag_basis: basis.lagBasis,
           error: cube
             ? "No session of this filer's reported history meets the coverage rule in the requested window"
             : "No attribution history available for this filer",
