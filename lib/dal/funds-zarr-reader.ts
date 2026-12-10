@@ -1452,6 +1452,29 @@ export interface FundHedgeSnapshot {
   L1: HedgeLeg[];
   L2: HedgeLeg[];
   L3: HedgeLeg[];
+  /**
+   * How the ratios were estimated. `holdings`: filed weights × per-stock hedge
+   * ratios (funds, `ds_hr.zarr`). `returns_regression`: rolling regression of
+   * the entity's own returns on the ETFs (filers, `ds_hedge.zarr`, RMAPI-17).
+   */
+  basis?: "holdings" | "returns_regression";
+  /** Regression variant served, for `returns_regression` (`diversified`). */
+  view?: string;
+  /** Quality of the regression at `teo`, for `returns_regression` only. */
+  fit?: HedgeRegressionFit;
+}
+
+export interface HedgeRegressionFit {
+  /** Out-of-sample R² over the next `oos_horizon_days` sessions. */
+  oos_r2: number | null;
+  /** Share of return variance explained after each layer. */
+  layer_explained_r2: { L1: number | null; L2: number | null; L3: number | null };
+  /** Annualized volatility left after the L3 hedge. */
+  unhedgeable_vol: number | null;
+  alpha_annualized: number | null;
+  n_obs_train: number | null;
+  window_days: number | null;
+  oos_horizon_days: number | null;
 }
 
 /**
@@ -1523,6 +1546,7 @@ async function computeFundHedgeLatest(
     L1: pack(l1),
     L2: pack(l2),
     L3: pack(l3),
+    basis: "holdings",
   };
   if (out.L1.length === 0 && out.L2.length === 0 && out.L3.length === 0) {
     return null;
@@ -2920,78 +2944,124 @@ async function computeFilerReturnsDecomposition(
 }
 
 /**
- * Latest hedge sleeve for a filer from ``ds_hr.zarr`` (same schema as funds).
+ * Latest hedge sleeve for a filer from ``ds_hedge.zarr``: a rolling
+ * regression of the filer's own returns on the ETFs, `diversified` view
+ * (RMAPI-17; Conrad 2026-12-09). Filers publish no ``ds_hr.zarr``, so the
+ * holdings basis funds use is not available for them.
  */
 export async function readFilerHedgeLatest(
   bwFilerId: string,
 ): Promise<FundHedgeSnapshot | null> {
-  const ck = generateCacheKey("funds_zarr", "filer_hedge_latest_v2", { filer: bwFilerId });
+  const ck = generateCacheKey("funds_zarr", "filer_hedge_latest_v3", { filer: bwFilerId });
   return withZarrCache(ck, () => computeFilerHedgeLatest(bwFilerId), {
     emptyValue: null,
   });
 }
 
+/** Regression variant served for filer hedges. */
+export const FILER_HEDGE_VIEW = "diversified";
+
+/** Read one teo of a float var whose first dim is teo; `rest` indexes the other dims. */
+async function readFloatAtTeoIndexed(
+  grp: Group<Readable>,
+  varName: string,
+  teoIdx: number,
+  rest: (number | null)[],
+): Promise<(number | null)[] | null> {
+  try {
+    const arr = await open.v2(grp.resolve(varName), { kind: "array" });
+    const ch = await get(arr, [teoIdx, ...rest]);
+    const d = (ch as { data?: unknown } | number | null) ?? null;
+    if (typeof d === "number") return [Number.isFinite(d) ? d : null];
+    const data = (d as { data?: unknown } | null)?.data;
+    if (data instanceof Float32Array || data instanceof Float64Array) {
+      return Array.from(data, (x) => (Number.isFinite(x) ? x : null));
+    }
+    return null;
+  } catch (err) {
+    if (err instanceof NodeNotFoundError || err instanceof KeyError) return null;
+    throw err;
+  }
+}
+
 async function computeFilerHedgeLatest(
   bwFilerId: string,
 ): Promise<FundHedgeSnapshot | null> {
-  const grp = await openFilerZarrGroup(bwFilerId, "ds_hr.zarr");
+  const grp = await openFilerZarrGroup(bwFilerId, "ds_hedge.zarr");
   if (!grp) return null;
 
-  const teos = await readTeoStrings(grp);
-  if (!teos || teos.length === 0) return null;
+  const [teos, layers, views, etfs] = await Promise.all([
+    readTeoStrings(grp),
+    readStringVarStrings(grp, "layer"),
+    readStringVarStrings(grp, "view"),
+    readStringVarStrings(grp, "etf"),
+  ]);
+  if (!teos?.length || !layers?.length || !views?.length || !etfs?.length) return null;
+  const viewIdx = views.indexOf(FILER_HEDGE_VIEW);
+  if (viewIdx < 0) return null;
+  const nL = layers.length;
+  const nE = etfs.length;
 
-  const symbols = await readSymbolStrings(grp);
-  if (!symbols || symbols.length === 0) return null;
-
-  // Serve the latest teo that carries a hedge. Trailing teos past ds_ph's
-  // forward-fill cap have no book: NaN in current stores, an exact 0.0 in
-  // stores written before Funds_DAG stopped zero-filling them (VFMF served
-  // L1 SPY = 0 at a future month-end). A row with no finite non-zero leg is
-  // treated as empty.
-  const isEmpty = (row: (number | null)[] | null) =>
-    !row || row.every((v) => v == null || v === 0);
+  // Latest teo with any finite ratio. Teos before the first full training
+  // window are all-NaN.
   let teoIdx = -1;
-  let l1: (number | null)[] | null = null;
-  let l2: (number | null)[] | null = null;
-  let l3: (number | null)[] | null = null;
+  let row: (number | null)[] | null = null;
   for (let i = teos.length - 1; i >= Math.max(0, teos.length - MAX_EMPTY_TAIL_TEOS); i--) {
-    [l1, l2, l3] = await Promise.all([
-      readFloatRowAtTeo(grp, "L1_HR", i, symbols.length),
-      readFloatRowAtTeo(grp, "L2_HR", i, symbols.length),
-      readFloatRowAtTeo(grp, "L3_HR", i, symbols.length),
-    ]);
-    if (!(isEmpty(l1) && isEmpty(l2) && isEmpty(l3))) {
+    row = await readFloatAtTeoIndexed(grp, "hedge_ratio", i, [null, null, viewIdx]);
+    if (row && row.length === nL * nE && row.some((v) => v != null)) {
       teoIdx = i;
       break;
     }
   }
-  if (teoIdx < 0) return null;
-  const teo = teos[teoIdx]!;
-  const holdingsTeos = await readDatetimeVarStrings(grp, "holdings_teo");
-  const holdings_teo = holdingsTeos?.[teoIdx] || null;
+  if (teoIdx < 0 || !row) return null;
 
-  const symbolNames = symbols;
-  function pack(row: (number | null)[] | null): HedgeLeg[] {
-    if (!row) return [];
-    const legs: HedgeLeg[] = [];
-    for (let i = 0; i < row.length; i++) {
-      const v = row[i];
-      if (v != null) legs.push({ etf: symbolNames[i]!, hr: v });
+  // hedge_ratio is (teo, layer, etf, view): the slice is layer-major.
+  const legs: Record<string, HedgeLeg[]> = { L1: [], L2: [], L3: [] };
+  for (let l = 0; l < nL; l++) {
+    const name = layers[l]!;
+    if (!(name in legs)) continue;
+    for (let e = 0; e < nE; e++) {
+      const v = row[l * nE + e];
+      if (v != null) legs[name]!.push({ etf: etfs[e]!, hr: v });
     }
-    return legs;
   }
+  if (legs.L1!.length === 0 && legs.L2!.length === 0 && legs.L3!.length === 0) return null;
 
-  const out: FundHedgeSnapshot = {
-    teo,
-    holdings_teo,
-    L1: pack(l1),
-    L2: pack(l2),
-    L3: pack(l3),
+  const [oos, layerR2, unhedgeable, alpha, nObs] = await Promise.all([
+    readFloatAtTeoIndexed(grp, "oos_r2", teoIdx, [viewIdx]),
+    readFloatAtTeoIndexed(grp, "layer_explained_r2", teoIdx, [null, viewIdx]),
+    readFloatAtTeoIndexed(grp, "unhedgeable_vol", teoIdx, []),
+    readFloatAtTeoIndexed(grp, "alpha_annualized", teoIdx, []),
+    readFloatAtTeoIndexed(grp, "n_obs_train", teoIdx, []),
+  ]);
+  const r2At = (name: string) => {
+    const i = layers.indexOf(name);
+    return i >= 0 ? (layerR2?.[i] ?? null) : null;
   };
-  if (out.L1.length === 0 && out.L2.length === 0 && out.L3.length === 0) {
-    return null;
-  }
-  return out;
+  const attrs = (grp.attrs ?? {}) as Record<string, unknown>;
+  const num = (v: unknown) => {
+    const n = Number(v);
+    return v != null && v !== "" && Number.isFinite(n) ? n : null;
+  };
+
+  return {
+    teo: teos[teoIdx]!,
+    holdings_teo: null,
+    L1: legs.L1!,
+    L2: legs.L2!,
+    L3: legs.L3!,
+    basis: "returns_regression",
+    view: FILER_HEDGE_VIEW,
+    fit: {
+      oos_r2: oos?.[0] ?? null,
+      layer_explained_r2: { L1: r2At("L1"), L2: r2At("L2"), L3: r2At("L3") },
+      unhedgeable_vol: unhedgeable?.[0] ?? null,
+      alpha_annualized: alpha?.[0] ?? null,
+      n_obs_train: nObs?.[0] ?? null,
+      window_days: num(attrs.window_days),
+      oos_horizon_days: num(attrs.oos_horizon_days),
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------
