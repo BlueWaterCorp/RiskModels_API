@@ -1,6 +1,6 @@
 # RiskModels_API Backlog — OPEN items only
 
-**Id prefix:** `RMAPI` · **Next id:** `RMAPI-49`
+**Id prefix:** `RMAPI` · **Next id:** `RMAPI-50`
 
 **If it is in this file, it is open.** Closed work moves to `LEDGER.md` in the PR that closes it — the PR body says
 `Backlog: closes RMAPI-n` (or `Backlog: none`), and the same diff cuts the item and appends
@@ -244,3 +244,10 @@ Candidates, check before building:
 **Impact:** IMPROVEMENT · FINOS was suggested to us by BigQuery as a distribution channel. A spike (PR #542, closed unmerged 2026-12-07; branch `feat/finos-manager-skill-spike` kept) adds a FINOS Workspace v0.1.0-alpha.1 connector under `/finos` with one Manager Skill Review widget (Berkshire as the public 13F example; holdings, concentration, coverage, attribution, risk, provenance; raw rows and Copilot retrieval disabled). Merging it opens public routes, so it was held. **Needs:** DECISION, then engineering.
 
 Open before merge: (1) licensed-data review of what the widget shows; (2) the in-host connection test against the pinned FINOS Workspace Docker stack (it was waiting on a macOS admin prompt for Docker Desktop). Rebase the branch onto main when picked up; it predates the site redesign.
+
+## RMAPI-49 · ChatGPT test app still offers the pre-2.0 tool list; acceptance of the filing-clock attribution from ChatGPT (2026-12-10)
+
+**Impact:** MATERIAL · The ChatGPT "RiskModels OpenAI Test" app offered `riskmodels_search_funds` and `riskmodels_get_fund_snapshot` (removed in tool set 2.0). The deployed `/api/mcp/openai` lists 26 current tools to any authenticated session, so the old list is ChatGPT's cached snapshot. The server answers the old names with the replacement (`lib/mcp/removed-tools.ts`). PR #583 added `lag_basis` to the attribution-history routes and `start_date` / `end_date` / `lag_basis` to `riskmodels_get_fund`.
+**Needs:** Conrad (owner-side): refresh the app's tools in ChatGPT or the OpenAI app dashboard (or disconnect and reconnect), start a new conversation, then run `riskmodels_get_fund` with `bw_fund_id: "BW-FUND-S000009228"`, `snapshot: false`, `include: ["attribution_history"]`, `start_date: "2021-05-24"`, `end_date: "2026-05-29"`, once with `lag_basis: "report_date"` and once with `"available_at"`. Expected: 1260 sessions each; available_at has 13 null sessions 2022-05-03..05-19.
+
+Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the available_at clock on 2022-05-20, while `ds_ph.zarr` gives filing date 2022-04-27 (asked the Funds Agent 2026-12-10). The available_at column also has no finite session before 2020-01-29.
