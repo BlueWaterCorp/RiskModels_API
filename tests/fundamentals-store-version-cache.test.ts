@@ -203,12 +203,55 @@ describe("fundamentals cache keys carry store_version (ERM3-97)", () => {
     expect((await _readRowPackCachedForTest("AAPL"))?.ticker).toBe("AAPL");
   });
 
-  it("one opened group per store version: a warm instance reads .zmetadata once", async () => {
+  it("a warm cache hit reads nothing from GCS", async () => {
     publish([AAPL, MSFT], "v1aaaa");
     await _readRowPackCachedForTest("AAPL");
     await _readRowPackCachedForTest("MSFT");
+    downloads.length = 0;
+    expect(revenueOf(await _readRowPackCachedForTest("AAPL"))).toEqual([AAPL.revenue]);
+    expect(downloads).toEqual([]);
+  });
+
+  it("concurrent cold reads share one open of the store", async () => {
+    publish([AAPL, MSFT], "v1aaaa");
+    await Promise.all([_readRowPackCachedForTest("AAPL"), _readRowPackCachedForTest("MSFT")]);
+    // .zmetadata: one open plus the uncached version checks (identity and pack, per ticker).
+    expect(downloads.filter((d) => d.endsWith("/.zmetadata"))).toHaveLength(1 + 2 * 2);
+  });
+
+  it("a republish inside the memo window caches nothing under the old version", async () => {
+    // Review finding: the memoized v1 group reads chunks lazily from the fixed path, so a
+    // miss after a republish would read v2 rows at v1's symbol index and cache them as v1.
+    publish([AAPL, MSFT], "v1aaaa");
+    await _readRowPackCachedForTest("AAPL"); // v1 identity AAPL -> index 0 cached
+    for (const k of [...redis.keys()]) if (k.includes(":row_pack_")) redis.delete(k); // pack evicted
+    publish([MSFT, AAPL], "v2bbbb"); // no reset: this instance still holds the v1 group
+    const pack = await _readRowPackCachedForTest("AAPL");
+    expect(pack?.ticker).toBe("AAPL");
+    expect(revenueOf(pack)).toEqual([AAPL.revenue]);
+    const v1Packs = [...redis.keys()].filter((k) => k.includes(":row_pack_") && k.includes("v1aaaa"));
+    expect(v1Packs).toEqual([]);
+    expect([...redis.keys()]).toContain(
+      "riskmodels:fundamentals_zarr:row_pack_v8:store_version=v2bbbb:symbol=BW-T-AAPL",
+    );
+  });
+
+  it("a failed reopen keeps the last opened store for one more TTL", async () => {
+    process.env.ZARR_GCS_CURRENT_TTL_MS = "0";
+    publish([AAPL, MSFT], "v1aaaa");
     await _readRowPackCachedForTest("AAPL");
-    expect(downloads.filter((d) => d.endsWith("/.zmetadata"))).toHaveLength(1);
+    const meta = `eodhd/${zarrFundamentalsBasename()}/.zmetadata`;
+    const saved = objects.get(meta)!;
+    objects.set(meta, "{not json"); // the reopen fails
+    // Cached tickers keep being served from Redis instead of returning "not in store".
+    expect(revenueOf(await _readRowPackCachedForTest("AAPL"))).toEqual([AAPL.revenue]);
+    objects.set(meta, saved);
+  });
+
+  it("an open failure with no earlier store returns null and caches nothing", async () => {
+    objects.set(`eodhd/${zarrFundamentalsBasename()}/.zmetadata`, "{not json");
+    expect(await _readRowPackCachedForTest("AAPL")).toBeNull();
+    expect([...redis.keys()]).toEqual([]);
   });
 
   it("the open expires with ZARR_GCS_CURRENT_TTL_MS, so a republish is picked up without a reset", async () => {

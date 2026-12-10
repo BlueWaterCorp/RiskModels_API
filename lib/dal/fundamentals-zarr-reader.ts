@@ -785,7 +785,7 @@ class GcsZarrStore {
 
 async function openFundamentalsGroup(
   prefix: { bucket: string; basePath: string },
-): Promise<Group<Readable> | null> {
+): Promise<{ grp: Group<Readable>; raw: GcsZarrStore } | null> {
   const fullPrefix = `${prefix.basePath}/${zarrFundamentalsBasename()}`
     .replace(/\/+/g, "/")
     .replace(/^\//, "");
@@ -794,7 +794,8 @@ async function openFundamentalsGroup(
     const raw = new GcsZarrStore(bucket, fullPrefix);
     const consolidated = await tryWithConsolidated(raw);
     const store = consolidated as unknown as Readable;
-    return (await open.v2(root(store), { kind: "group" })) as Group<Readable>;
+    const grp = (await open.v2(root(store), { kind: "group" })) as Group<Readable>;
+    return { grp, raw };
   } catch {
     console.error("[fundamentals-zarr] open group failed");
     return null;
@@ -811,23 +812,70 @@ async function openFundamentalsGroup(
 export interface OpenedFundamentalsStore {
   grp: Group<Readable>;
   storeVersion: string;
+  /** The un-consolidated store, to re-read the published version uncached. */
+  raw: GcsZarrStore;
 }
 
 /** Key marker for a store written before ERM3 #526 (no `store_version` attr). */
 const UNVERSIONED_STORE = "unversioned";
 
-function storeVersionOf(grp: Group<Readable>): string {
-  const attrs = (grp.attrs ?? {}) as Record<string, unknown>;
-  const v = attrs.store_version;
+function versionFromAttrs(attrs: unknown): string {
+  const v = ((attrs ?? {}) as Record<string, unknown>).store_version;
   return typeof v === "string" && v.trim() ? v.trim() : UNVERSIONED_STORE;
+}
+
+function storeVersionOf(grp: Group<Readable>): string {
+  return versionFromAttrs(grp.attrs);
+}
+
+/**
+ * The store_version published at the path right now, read from .zmetadata
+ * (the object the group was opened from), uncached. Null when unreadable.
+ */
+async function publishedStoreVersion(store: OpenedFundamentalsStore): Promise<string | null> {
+  try {
+    const bytes = await store.raw.get("/.zmetadata" as AbsolutePath);
+    if (!bytes) return null;
+    const meta = JSON.parse(new TextDecoder().decode(bytes)) as {
+      metadata?: Record<string, unknown>;
+    };
+    return versionFromAttrs(meta.metadata?.[".zattrs"]);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Thrown on a cache miss when the store was republished while this instance
+ * held the previous build's group: the opened metadata is one build, but the
+ * chunks just read may be the next one, so nothing read may be cached.
+ */
+class FundamentalsStoreMoved extends Error {}
+
+/**
+ * Before caching anything read on a miss: the version published now must
+ * still be the version in the key. Chunks are fetched lazily from a fixed
+ * path, so a republish inside the memo window would otherwise cache the new
+ * build's bytes under the old build's key (ERM3-97 review).
+ */
+async function assertStoreUnmoved(store: OpenedFundamentalsStore): Promise<void> {
+  const now = await publishedStoreVersion(store);
+  if (now !== store.storeVersion) throw new FundamentalsStoreMoved();
 }
 
 // In-process memo of the opened store, so a warm instance does not re-read
 // .zmetadata per request. It expires with the release-slot CURRENT TTL
-// (ZARR_GCS_CURRENT_TTL_MS, 60 s): within one TTL after a republish a warm
-// instance still reads the previous build, under that build's own keys.
+// (ZARR_GCS_CURRENT_TTL_MS, 60 s). Within one TTL after a republish a warm
+// instance still serves cached packs of the previous build under that build's
+// own keys; a miss re-checks the published version before caching anything.
+// When a reopen fails, the last good store is kept for one more TTL, as
+// resolveZarrGcsPrefix keeps the last good CURRENT.
 let _store: { key: string; at: number; store: OpenedFundamentalsStore } | null = null;
-let _storeInflight: { key: string; promise: Promise<OpenedFundamentalsStore | null> } | null = null;
+let _storeInflight: {
+  key: string;
+  token: object;
+  promise: Promise<OpenedFundamentalsStore | null>;
+} | null = null;
 
 /** Test hook: forget the opened store. */
 export function resetFundamentalsStoreCache(): void {
@@ -841,14 +889,23 @@ async function openFundamentalsStore(): Promise<OpenedFundamentalsStore | null> 
   const t = Date.now();
   if (_store && _store.key === key && t - _store.at < zarrCurrentTtlMs()) return _store.store;
   if (_storeInflight && _storeInflight.key === key) return _storeInflight.promise;
-  const promise = (async () => {
-    const grp = await openFundamentalsGroup(prefix);
-    if (!grp) return null; // transient failure: not memoized
-    const store = { grp, storeVersion: storeVersionOf(grp) };
-    _store = { key, at: t, store };
+  const token = {};
+  const promise = (async (): Promise<OpenedFundamentalsStore | null> => {
+    const opened = await openFundamentalsGroup(prefix);
+    if (!opened) {
+      // Transient failure: keep the last good store for one more TTL, else null.
+      if (_store && _store.key === key) {
+        console.error("[fundamentals-zarr] reopen failed; keeping the last opened store");
+        _store = { ..._store, at: t };
+        return _store.store;
+      }
+      return null;
+    }
+    const store = { grp: opened.grp, raw: opened.raw, storeVersion: storeVersionOf(opened.grp) };
+    if (_storeInflight?.token === token) _store = { key, at: t, store };
     return store;
   })();
-  _storeInflight = { key, promise };
+  _storeInflight = { key, token, promise };
   try {
     return await promise;
   } finally {
@@ -1048,11 +1105,12 @@ async function resolveRowIdentity(
   }
   const { grp } = store;
   const symIdx = await resolveSymbolIndex(grp, ticker);
+  const symbols = symIdx === null ? null : await readStringCoord(grp, "symbol");
+  await assertStoreUnmoved(store);
   if (symIdx === null) {
     setCache(ck, EMPTY_SENTINEL, FUNDAMENTALS_NEGATIVE_TTL).catch(console.error);
     return null;
   }
-  const symbols = await readStringCoord(grp, "symbol");
   const resolved = { symIdx, symbol: symbols?.[symIdx] ?? ticker };
   setCache(ck, resolved, FUNDAMENTALS_PACK_TTL).catch(console.error);
   return resolved;
@@ -1148,6 +1206,20 @@ async function computeRowPack(
 }
 
 async function readRowPackCached(ticker: string): Promise<FundamentalsRowPack | null> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      return await readRowPackOnce(ticker);
+    } catch (e) {
+      if (!(e instanceof FundamentalsStoreMoved)) throw e;
+      // Republished mid-read: drop the old group and read the new build once.
+      resetFundamentalsStoreCache();
+    }
+  }
+  console.error("[fundamentals-zarr] store moved twice during one read");
+  return null; // transient — nothing was cached
+}
+
+async function readRowPackOnce(ticker: string): Promise<FundamentalsRowPack | null> {
   // One opened group for the whole read: the identity and every plane of the
   // pack come from the build whose store_version is in both keys (ERM3-97).
   const store = await openFundamentalsStore();
@@ -1175,6 +1247,7 @@ async function readRowPackCached(ticker: string): Promise<FundamentalsRowPack | 
       : (hit as FundamentalsRowPack);
   }
   const pack = await computeRowPack(store.grp, ticker, identity.symIdx);
+  await assertStoreUnmoved(store);
   if (pack === null) {
     setCache(ck, EMPTY_SENTINEL, FUNDAMENTALS_NEGATIVE_TTL).catch(console.error);
   } else {
