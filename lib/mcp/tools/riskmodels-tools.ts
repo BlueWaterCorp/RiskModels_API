@@ -297,6 +297,29 @@ const HISTORY_MONTHS_PARAM = z
     `Months of history for the history and concentration include values, integer 1-60, e.g. 36 (default ${INCLUDE_HISTORY_MONTHS})`,
   );
 
+const ISO_DATE_PARAM = (what: string) =>
+  z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional()
+    .describe(
+      `${what} of the history include values, YYYY-MM-DD, e.g. 2021-05-24; overrides history_months when set`,
+    );
+
+const LAG_BASIS_PARAM = z
+  .enum(["report_date", "available_at"])
+  .optional()
+  .describe(
+    'Clock that places each book in attribution_history: "report_date" holds a book from the first session after its report period end (default); "available_at" holds it from the first trading day after it was first filed, so no session uses a book before it was public, e.g. "available_at"',
+  );
+
+/** Query for the history include values: explicit dates win over history_months. */
+function historyWindow(history_months?: number, start_date?: string, end_date?: string): Query {
+  const q: Query = { start_date: start_date ?? historyStartDate(history_months ?? INCLUDE_HISTORY_MONTHS) };
+  if (end_date) q.end_date = end_date;
+  return q;
+}
+
 type SdkSubset = Pick<
   RiskModelsClient,
   | "decompose"
@@ -1188,12 +1211,15 @@ export function registerRiskModelsTools(
           .max(FILER_INCLUDES.length)
           .optional()
           .describe(
-            'Extra data, one GET per value: "concentration" ($0.02): median and latest effective N, top-5 and top-10 weight share and weight HHI over the history window, GET /13f/filers/{bw_filer_id}/concentration; "portfolio_history" ($0.02): quarter-end diagnostics, AUM and style attribution over the history window, GET /13f/filers/{bw_filer_id}/portfolio; "attribution_history" ($0.02): daily market/sector/subsector/residual attribution of the reported books, weights changing at each report date, from the first session with at least 50% of book weight covered, GET /13f/filers/{bw_filer_id}/attribution-history; "metrics" ($0.02): latest metrics row (diagnostics, AUM, ERM3 coverage, 9-box style attribution), GET /13f/filers/{bw_filer_id}. The window is the last history_months months (default 24), e.g. ["concentration","metrics"]',
+            'Extra data, one GET per value: "concentration" ($0.02): median and latest effective N, top-5 and top-10 weight share and weight HHI over the history window, GET /13f/filers/{bw_filer_id}/concentration; "portfolio_history" ($0.02): quarter-end diagnostics, AUM and style attribution over the history window, GET /13f/filers/{bw_filer_id}/portfolio; "attribution_history" ($0.02): daily gross, market, sector, subsector and residual attribution of the reported books, with coverage, from the first session with at least 50% of book weight covered, on the lag_basis clock, GET /13f/filers/{bw_filer_id}/attribution-history; "metrics" ($0.02): latest metrics row (diagnostics, AUM, ERM3 coverage, 9-box style attribution), GET /13f/filers/{bw_filer_id}. The window is start_date to end_date when set, else the last history_months months (default 24), e.g. ["concentration","metrics"]',
           ),
         history_months: HISTORY_MONTHS_PARAM,
+        start_date: ISO_DATE_PARAM("First date"),
+        end_date: ISO_DATE_PARAM("Last date"),
+        lag_basis: LAG_BASIS_PARAM,
       },
     },
-    async ({ bw_filer_id, snapshot = true, holdings_top, include, history_months }) => {
+    async ({ bw_filer_id, snapshot = true, holdings_top, include, history_months, start_date, end_date, lag_basis }) => {
       const wanted = [...new Set<string>(include ?? [])];
       if (!snapshot && holdings_top === undefined && wanted.length === 0) {
         return toolErrorResult({
@@ -1201,11 +1227,12 @@ export function registerRiskModelsTools(
         });
       }
       const id = encodeURIComponent(bw_filer_id.trim());
-      const window: Query = { start_date: historyStartDate(history_months ?? INCLUDE_HISTORY_MONTHS) };
+      const window = historyWindow(history_months, start_date, end_date);
+      const attributionQuery: Query = lag_basis ? { ...window, lag_basis } : window;
       const legs: Record<string, EntityLeg> = {
         concentration: { path: `/13f/filers/${id}/concentration`, query: window, usd: 0.02 },
         portfolio_history: { path: `/13f/filers/${id}/portfolio`, query: window, usd: 0.02 },
-        attribution_history: { path: `/13f/filers/${id}/attribution-history`, query: window, usd: 0.02 },
+        attribution_history: { path: `/13f/filers/${id}/attribution-history`, query: attributionQuery, usd: 0.02 },
         metrics: { path: `/13f/filers/${id}`, usd: 0.02 },
       };
       return run(() =>
@@ -1250,12 +1277,15 @@ export function registerRiskModelsTools(
           .max(FUND_INCLUDES.length)
           .optional()
           .describe(
-            'Extra data, one GET per value: "hedge" ($0.02): latest L1/L2/L3 ETF hedge ratios from the holdings look-through, with teo and the holdings report date behind them, GET /funds/{bw_fund_id}/hedge; "nav_history" ($0.02): month-end NAV close and monthly NAV return over the history window, GET /funds/{bw_fund_id}/nav; "portfolio_history" ($0.02): month-end portfolio return components and diagnostics over the history window, GET /funds/{bw_fund_id}/portfolio; "attribution_history" ($0.02): daily market/sector/subsector/residual attribution of the reported books, weights changing at each report date, from the first session inside the coverage rule, GET /funds/{bw_fund_id}/attribution-history; "metrics" ($0.02): latest return decomposition and diagnostics, GET /funds/{bw_fund_id}. The window is the last history_months months (default 24), e.g. ["hedge","nav_history"]',
+            'Extra data, one GET per value: "hedge" ($0.02): latest L1/L2/L3 ETF hedge ratios from the holdings look-through, with teo and the holdings report date behind them, GET /funds/{bw_fund_id}/hedge; "nav_history" ($0.02): month-end NAV close and monthly NAV return over the history window, GET /funds/{bw_fund_id}/nav; "portfolio_history" ($0.02): month-end portfolio return components and diagnostics over the history window, GET /funds/{bw_fund_id}/portfolio; "attribution_history" ($0.02): daily gross, market, sector, subsector and residual attribution of the reported books (residual split into style and stock_specific), with coverage and model provenance, from the first session inside the coverage rule, on the lag_basis clock, GET /funds/{bw_fund_id}/attribution-history; "metrics" ($0.02): latest return decomposition and diagnostics, GET /funds/{bw_fund_id}. The window is start_date to end_date when set, else the last history_months months (default 24), e.g. ["hedge","nav_history"]',
           ),
         history_months: HISTORY_MONTHS_PARAM,
+        start_date: ISO_DATE_PARAM("First date"),
+        end_date: ISO_DATE_PARAM("Last date"),
+        lag_basis: LAG_BASIS_PARAM,
       },
     },
-    async ({ bw_fund_id, snapshot = true, holdings_limit, include, history_months }) => {
+    async ({ bw_fund_id, snapshot = true, holdings_limit, include, history_months, start_date, end_date, lag_basis }) => {
       const wanted = [...new Set<string>(include ?? [])];
       if (!snapshot && holdings_limit === undefined && wanted.length === 0) {
         return toolErrorResult({
@@ -1263,12 +1293,13 @@ export function registerRiskModelsTools(
         });
       }
       const id = encodeURIComponent(bw_fund_id.trim());
-      const window: Query = { start_date: historyStartDate(history_months ?? INCLUDE_HISTORY_MONTHS) };
+      const window = historyWindow(history_months, start_date, end_date);
+      const attributionQuery: Query = lag_basis ? { ...window, lag_basis } : window;
       const legs: Record<string, EntityLeg> = {
         hedge: { path: `/funds/${id}/hedge`, usd: 0.02 },
         nav_history: { path: `/funds/${id}/nav`, query: window, usd: 0.02 },
         portfolio_history: { path: `/funds/${id}/portfolio`, query: window, usd: 0.02 },
-        attribution_history: { path: `/funds/${id}/attribution-history`, query: window, usd: 0.02 },
+        attribution_history: { path: `/funds/${id}/attribution-history`, query: attributionQuery, usd: 0.02 },
         metrics: { path: `/funds/${id}`, usd: 0.02 },
       };
       return run(() =>

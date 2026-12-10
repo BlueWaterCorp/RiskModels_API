@@ -3,9 +3,16 @@
  * filers, funds).
  *
  * The series is the subject's reported books held at each report's weights and
- * priced daily: weights change at each report date. Clock: period of report —
- * a book is held from the first close on or after its report date, whenever it
- * was filed. The filing (knowledge) date does not place the book.
+ * priced daily. Two clocks place each book (`lag_basis`, both published in the
+ * per-entity store):
+ *
+ *   report_date   period of report: a book is held from the first close after
+ *                 its report date, whenever it was filed (default)
+ *   available_at  filing availability: a book is held from the first trading
+ *                 day after it was first filed, so no session uses a book
+ *                 before it was public
+ *
+ * Neither clock fills a session with no book in force: its legs are null.
  *
  * First reliable date: the first session inside the coverage mask, a
  * two-threshold rule on the share of the book that is priced.
@@ -29,9 +36,35 @@
 export const ACTUAL_HISTORY_COVERAGE_ENTER = 0.5;
 export const ACTUAL_HISTORY_COVERAGE_EXIT = 0.1;
 
+export const ACTUAL_HISTORY_LAG_BASES = ["report_date", "available_at"] as const;
+export type ActualHistoryLagBasis = (typeof ACTUAL_HISTORY_LAG_BASES)[number];
+
+const TIME_BASIS = {
+  report_date: "period_of_report",
+  available_at: "filing_available",
+} as const satisfies Record<ActualHistoryLagBasis, string>;
+
+/** Store attributes that identify the model run and conventions behind the series. */
+export interface ActualHistoryModel {
+  /** Funds_DAG schema version of the daily store. */
+  store_schema_version: string | null;
+  /** ERM3 cascade the legs come from. */
+  cascade_basis: string | null;
+  /** When the ERM3 stock returns behind the store were built. */
+  erm3_source_as_of: string | null;
+  /** Last report date of the holdings the store was built from. */
+  holdings_through: string | null;
+  /** Weights between report dates: drift (held at filed shares) or constant. */
+  weighting: string | null;
+  /** Unpriced holdings: renormalize (weights rescaled over priced names) or zero. */
+  unpriced: string | null;
+  /** Model version on the subject's latest synced row, when known. */
+  model_version?: string | null;
+}
+
 export type ActualHistorySubject = "fund" | "filer";
 
-/** The report_date-basis daily cube as read from the per-entity store. */
+/** One lag_basis column of the daily cube as read from the per-entity store. */
 export interface DailyReturnsCube {
   teo: string[];
   gross_return: (number | null)[];
@@ -46,6 +79,8 @@ export interface DailyReturnsCube {
   mapping_coverage: (number | null)[] | null;
   /** Filers only: report date of the book in force each session. */
   holding_report_date: string[] | null;
+  /** Store attributes; absent on cubes read before they were recorded. */
+  model?: ActualHistoryModel | null;
 }
 
 export interface ActualHistorySeries {
@@ -55,6 +90,10 @@ export interface ActualHistorySeries {
   sector: (number | null)[];
   subsector: (number | null)[];
   residual: (number | null)[];
+  /** Funds: the size/value style part of residual. */
+  style?: (number | null)[];
+  /** Funds: the stock-specific part of residual (residual = style + stock_specific). */
+  stock_specific?: (number | null)[];
   /** Share of the in-force book priced that session (0–1). */
   coverage: (number | null)[];
   /** Report date of the book in force (filers); omitted for funds. */
@@ -63,7 +102,8 @@ export interface ActualHistorySeries {
 
 export interface ActualHistory {
   history_kind: "actual";
-  time_basis: "period_of_report";
+  lag_basis: ActualHistoryLagBasis;
+  time_basis: (typeof TIME_BASIS)[ActualHistoryLagBasis];
   frequency: "daily";
   first_reliable_date: string;
   first_reliable_rule: {
@@ -77,7 +117,8 @@ export interface ActualHistory {
   n_periods: number;
   /** Sessions in the returned window that are outside the mask (null legs). */
   n_gap_periods: number;
-  return_identity: "gross = market + sector + subsector + residual";
+  return_identity: string;
+  model: ActualHistoryModel | null;
   series: ActualHistorySeries;
 }
 
@@ -143,6 +184,7 @@ export function buildActualHistory(
   subject: ActualHistorySubject,
   cube: DailyReturnsCube,
   window: ActualHistoryWindow = {},
+  lagBasis: ActualHistoryLagBasis = "report_date",
 ): ActualHistory | null {
   const n = cube.teo.length;
   const coverage: (number | null)[] = new Array(n);
@@ -187,6 +229,11 @@ export function buildActualHistory(
     coverage: [],
   };
   if (cube.holding_report_date) series.book_report_date = [];
+  const styleSplit = subject === "fund" && cube.style_return !== null;
+  if (styleSplit) {
+    series.style = [];
+    series.stock_specific = [];
+  }
   let gaps = 0;
   for (let i = t0; i < t1; i++) {
     const keep = member[i] && valid[i];
@@ -197,6 +244,10 @@ export function buildActualHistory(
     series.sector.push(keep ? cube.l2_sector[i]! : null);
     series.subsector.push(keep ? cube.l3_subsector[i]! : null);
     series.residual.push(keep ? residual[i] : null);
+    if (styleSplit) {
+      series.style!.push(keep ? cube.style_return![i]! : null);
+      series.stock_specific!.push(keep ? cube.l3_residual[i]! : null);
+    }
     series.coverage.push(coverage[i] ?? null);
     if (series.book_report_date) {
       const d = cube.holding_report_date![i];
@@ -208,7 +259,8 @@ export function buildActualHistory(
   const exitPct = Math.round(ACTUAL_HISTORY_COVERAGE_EXIT * 100);
   return {
     history_kind: "actual",
-    time_basis: "period_of_report",
+    lag_basis: lagBasis,
+    time_basis: TIME_BASIS[lagBasis],
     frequency: "daily",
     first_reliable_date: cube.teo[first]!,
     first_reliable_rule: {
@@ -223,7 +275,10 @@ export function buildActualHistory(
     end_date: series.teo[series.teo.length - 1]!,
     n_periods: series.teo.length,
     n_gap_periods: gaps,
-    return_identity: "gross = market + sector + subsector + residual",
+    return_identity: styleSplit
+      ? "gross = market + sector + subsector + residual; residual = style + stock_specific"
+      : "gross = market + sector + subsector + residual",
+    model: cube.model ?? null,
     series,
   };
 }
@@ -242,4 +297,17 @@ export function parseActualHistoryWindow(
     return { ok: false, error: "start_date must be <= end_date" };
   }
   return { ok: true, window: { startDate, endDate } };
+}
+
+/**
+ * Parse `lag_basis` (default report_date). `available_date` is accepted for
+ * `available_at`, the spelling the holdings route uses for the same clock.
+ */
+export function parseLagBasis(
+  params: URLSearchParams,
+): { ok: true; lagBasis: ActualHistoryLagBasis } | { ok: false; error: string } {
+  const raw = params.get("lag_basis");
+  if (raw === null || raw === "" || raw === "report_date") return { ok: true, lagBasis: "report_date" };
+  if (raw === "available_at" || raw === "available_date") return { ok: true, lagBasis: "available_at" };
+  return { ok: false, error: "lag_basis must be report_date or available_at" };
 }

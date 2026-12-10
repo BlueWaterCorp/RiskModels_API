@@ -4,11 +4,11 @@ import { NextRequest, type NextResponse } from "next/server";
 vi.mock("@/lib/agent/billing-middleware", () => ({
   withBilling: <T extends (...args: unknown[]) => unknown>(handler: T) => handler,
 }));
-vi.mock("@/lib/dal/funds-engine", () => ({ fetchFund: vi.fn() }));
+vi.mock("@/lib/dal/funds-engine", () => ({ fetchFund: vi.fn(), fetchFundLatest: vi.fn() }));
 vi.mock("@/lib/dal/filers-engine", () => ({ fetchFiler: vi.fn() }));
 vi.mock("@/lib/dal/funds-zarr-reader", () => ({ readDailyReturnsCube: vi.fn() }));
 
-import { fetchFund } from "@/lib/dal/funds-engine";
+import { fetchFund, fetchFundLatest } from "@/lib/dal/funds-engine";
 import { fetchFiler } from "@/lib/dal/filers-engine";
 import { readDailyReturnsCube } from "@/lib/dal/funds-zarr-reader";
 import type { BillingContext } from "@/lib/agent/billing-middleware";
@@ -34,6 +34,7 @@ const CUBE = {
 
 beforeEach(() => {
   vi.mocked(fetchFund).mockReset();
+  vi.mocked(fetchFundLatest).mockReset();
   vi.mocked(fetchFiler).mockReset();
   vi.mocked(readDailyReturnsCube).mockReset();
 });
@@ -44,7 +45,7 @@ describe("GET /api/13f/filers/[id]/attribution-history", () => {
     vi.mocked(readDailyReturnsCube).mockResolvedValue(CUBE);
     const res = await (filerGET as unknown as Handler)(req("/api/13f/filers/1067983/attribution-history"), ctx);
     expect(res.status).toBe(200);
-    expect(vi.mocked(readDailyReturnsCube)).toHaveBeenCalledWith("filer", "BW-FILER-CIK0001067983");
+    expect(vi.mocked(readDailyReturnsCube)).toHaveBeenCalledWith("filer", "BW-FILER-CIK0001067983", "report_date");
     const body = await res.json();
     expect(body.history_kind).toBe("actual");
     expect(body.time_basis).toBe("period_of_report");
@@ -84,9 +85,38 @@ describe("GET /api/funds/[id]/attribution-history", () => {
     vi.mocked(readDailyReturnsCube).mockResolvedValue({ ...CUBE, style_return: [0, 0], mapping_coverage: null, holding_report_date: null });
     const res = await (fundGET as unknown as Handler)(req("/api/funds/BW-FUND-X/attribution-history"), ctx);
     expect(res.status).toBe(200);
-    expect(vi.mocked(readDailyReturnsCube)).toHaveBeenCalledWith("fund", "BW-FUND-X");
+    expect(vi.mocked(readDailyReturnsCube)).toHaveBeenCalledWith("fund", "BW-FUND-X", "report_date");
     const body = await res.json();
     expect(body.ticker).toBe("FCNTX");
     expect(body.series.book_report_date).toBeUndefined();
+  });
+
+  it("reads the available_at column and attaches the model version", async () => {
+    vi.mocked(fetchFund).mockResolvedValue({ ticker: "AGTHX", fund_name: "Growth Fund of America", latest_filing_date: "2026-07-29" } as never);
+    vi.mocked(fetchFundLatest).mockResolvedValue({ model_version: "erm3_v4" } as never);
+    vi.mocked(readDailyReturnsCube).mockResolvedValue({
+      ...CUBE,
+      style_return: [0, 0],
+      mapping_coverage: null,
+      holding_report_date: null,
+      model: { store_schema_version: "4.1", cascade_basis: null, erm3_source_as_of: null, holdings_through: null, weighting: "drift", unpriced: "renormalize" },
+    });
+    const res = await (fundGET as unknown as Handler)(
+      req("/api/funds/BW-FUND-S000009228/attribution-history?lag_basis=available_at"),
+      ctx,
+    );
+    expect(res.status).toBe(200);
+    expect(vi.mocked(readDailyReturnsCube)).toHaveBeenCalledWith("fund", "BW-FUND-S000009228", "available_at");
+    const body = await res.json();
+    expect(body.lag_basis).toBe("available_at");
+    expect(body.time_basis).toBe("filing_available");
+    expect(body.model).toMatchObject({ store_schema_version: "4.1", model_version: "erm3_v4" });
+    expect(res.headers.get("X-Risk-Model-Version")).toBe("erm3_v4");
+  });
+
+  it("400s an unknown lag_basis before opening the store", async () => {
+    const res = await (fundGET as unknown as Handler)(req("/api/funds/BW-FUND-X/attribution-history?lag_basis=filing"), ctx);
+    expect(res.status).toBe(400);
+    expect(vi.mocked(readDailyReturnsCube)).not.toHaveBeenCalled();
   });
 });

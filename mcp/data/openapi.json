@@ -6369,6 +6369,7 @@
         "description": "Shared body of the attribution-history endpoints.",
         "required": [
           "history_kind",
+          "lag_basis",
           "time_basis",
           "frequency",
           "first_reliable_date",
@@ -6378,6 +6379,7 @@
           "n_periods",
           "n_gap_periods",
           "return_identity",
+          "model",
           "series"
         ],
         "properties": {
@@ -6387,11 +6389,21 @@
               "actual"
             ]
           },
+          "lag_basis": {
+            "type": "string",
+            "enum": [
+              "report_date",
+              "available_at"
+            ],
+            "description": "Clock that places each book. report_date holds a book from the first session after its report period end. available_at holds it from the first trading day after it was first filed, so no session uses a book before it was public. Sessions with no book in force carry null legs under either clock.\n"
+          },
           "time_basis": {
             "type": "string",
             "enum": [
-              "period_of_report"
-            ]
+              "period_of_report",
+              "filing_available"
+            ],
+            "description": "period_of_report for lag_basis report_date; filing_available for available_at."
           },
           "frequency": {
             "type": "string",
@@ -6446,8 +6458,51 @@
           "return_identity": {
             "type": "string",
             "enum": [
-              "gross = market + sector + subsector + residual"
+              "gross = market + sector + subsector + residual",
+              "gross = market + sector + subsector + residual; residual = style + stock_specific"
             ]
+          },
+          "model": {
+            "type": "object",
+            "nullable": true,
+            "description": "Provenance of the published store behind the series. Fields the store does not record are null.",
+            "properties": {
+              "store_schema_version": {
+                "type": "string",
+                "nullable": true
+              },
+              "cascade_basis": {
+                "type": "string",
+                "nullable": true
+              },
+              "erm3_source_as_of": {
+                "type": "string",
+                "nullable": true,
+                "description": "When the ERM3 stock returns behind the store were built."
+              },
+              "holdings_through": {
+                "type": "string",
+                "format": "date",
+                "nullable": true,
+                "description": "Last report date of the holdings the store was built from."
+              },
+              "weighting": {
+                "type": "string",
+                "nullable": true,
+                "description": "drift (held at filed shares between books) or constant."
+              },
+              "unpriced": {
+                "type": "string",
+                "nullable": true,
+                "description": "renormalize (weights rescaled over priced names) or zero."
+              },
+              "model_version": {
+                "type": "string",
+                "nullable": true,
+                "description": "Funds only",
+                "from the fund's latest synced row.": null
+              }
+            }
           },
           "series": {
             "type": "object",
@@ -6499,6 +6554,22 @@
               },
               "residual": {
                 "type": "array",
+                "items": {
+                  "type": "number",
+                  "nullable": true
+                }
+              },
+              "style": {
+                "type": "array",
+                "description": "Funds only. The size/value style part of residual.",
+                "items": {
+                  "type": "number",
+                  "nullable": true
+                }
+              },
+              "stock_specific": {
+                "type": "array",
+                "description": "Funds only. The stock-specific part of residual (residual = style + stock_specific).",
                 "items": {
                   "type": "number",
                   "nullable": true
@@ -20612,7 +20683,7 @@
     "/funds/{bw_fund_id}/attribution-history": {
       "get": {
         "summary": "Fund attribution history (actual reported books)",
-        "description": "Daily return attribution of the fund's reported books (market, sector, subsector, residual), weights changing at each report date. `history_kind` is `actual`; `time_basis` is `period_of_report` (a book is held from the first close on or after its report date). The series starts at `first_reliable_date`, the first session whose book has at least 50% of its weight covered; later sessions below 10% coverage carry null legs until coverage is back to 50% (`first_reliable_rule`). `coverage` is reported per session.\n",
+        "description": "Daily return attribution of the fund's reported books (market, sector, subsector, residual), weights changing at each report date. `history_kind` is `actual`. `lag_basis` picks the clock: `report_date` (default, `time_basis` `period_of_report`, a book is held from the first close after its report date) or `available_at` (`time_basis` `filing_available`, from the first trading day after it was first filed). Fund series split residual into `style` and `stock_specific`; `model` gives the store's provenance. The series starts at `first_reliable_date`, the first session whose book has at least 50% of its weight covered; later sessions below 10% coverage carry null legs until coverage is back to 50% (`first_reliable_rule`). `coverage` is reported per session.\n",
         "operationId": "getFundAttributionHistory",
         "tags": [
           "Funds"
@@ -20652,6 +20723,20 @@
               "format": "date"
             },
             "description": "Inclusive upper bound (YYYY-MM-DD)."
+          },
+          {
+            "name": "lag_basis",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "report_date",
+                "available_at"
+              ],
+              "default": "report_date"
+            },
+            "description": "Clock that places each book: report_date (period of report, default) or available_at (from the first trading day after the book was first filed). available_date is accepted for available_at.\n"
           }
         ],
         "responses": {
@@ -21412,7 +21497,7 @@
     "/13f/filers/{bw_filer_id}/attribution-history": {
       "get": {
         "summary": "13F filer attribution history (actual reported books)",
-        "description": "Daily return attribution of the filer's reported books (market, sector, subsector, residual), weights changing at each report date. `history_kind` is `actual`; `time_basis` is `period_of_report` (a book is held from the first close on or after its report date). The series starts at `first_reliable_date`, the first session whose book has at least 50% of its weight covered; later sessions below 10% coverage carry null legs until coverage is back to 50% (`first_reliable_rule`). `coverage` is reported per session.\n",
+        "description": "Daily return attribution of the filer's reported books (market, sector, subsector, residual), weights changing at each report date. `history_kind` is `actual`. `lag_basis` picks the clock: `report_date` (default, `time_basis` `period_of_report`, a book is held from the first close after its report date) or `available_at` (`time_basis` `filing_available`, from the first trading day after it was first filed). Fund series split residual into `style` and `stock_specific`; `model` gives the store's provenance. The series starts at `first_reliable_date`, the first session whose book has at least 50% of its weight covered; later sessions below 10% coverage carry null legs until coverage is back to 50% (`first_reliable_rule`). `coverage` is reported per session.\n",
         "operationId": "getFilerAttributionHistory",
         "tags": [
           "13F Filers"
@@ -21452,6 +21537,20 @@
               "format": "date"
             },
             "description": "Inclusive upper bound (YYYY-MM-DD)."
+          },
+          {
+            "name": "lag_basis",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "report_date",
+                "available_at"
+              ],
+              "default": "report_date"
+            },
+            "description": "Clock that places each book: report_date (period of report, default) or available_at (from the first trading day after the book was first filed). available_date is accepted for available_at.\n"
           }
         ],
         "responses": {

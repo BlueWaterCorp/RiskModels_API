@@ -89,7 +89,7 @@ import {
   generateCacheKey,
   isSkippableCacheWarmPayload,
 } from "@/lib/cache/redis";
-import type { DailyReturnsCube } from "@/lib/portfolio/actual-history";
+import type { ActualHistoryLagBasis, ActualHistoryModel, DailyReturnsCube } from "@/lib/portfolio/actual-history";
 
 // Fund/filer zarr + Supabase reads refresh weekly at most (13F filings
 // quarterly, fund portfolios/NAV weekly, holdings-top quarterly) — see
@@ -654,14 +654,40 @@ async function readDateColumn2d(
 export async function readDailyReturnsCube(
   subject: "fund" | "filer",
   id: string,
+  lagBasis: ActualHistoryLagBasis = "report_date",
 ): Promise<DailyReturnsCube | null> {
-  const ck = generateCacheKey("funds_zarr", "daily_returns_cube:report_date", { subject, id });
-  return withZarrCache(ck, () => computeDailyReturnsCube(subject, id), { emptyValue: null });
+  const ck = generateCacheKey("funds_zarr", `daily_returns_cube_v2:${lagBasis}`, { subject, id });
+  return withZarrCache(ck, () => computeDailyReturnsCube(subject, id, lagBasis), { emptyValue: null });
+}
+
+function attrString(a: Record<string, unknown>, key: string): string | null {
+  const v = a[key];
+  return typeof v === "string" && v.trim() !== "" ? v : v === undefined || v === null ? null : String(v);
+}
+
+/**
+ * Model provenance from the daily store's attributes. The fingerprints are
+ * `|`-joined strings (`<path>|<timestamp>|adjusted`, `<n teos>|<last teo>`);
+ * only the timestamp part is served (the path is writer-side).
+ */
+function dailyCubeModel(a: Record<string, unknown>): ActualHistoryModel {
+  const afterBar = (key: string) =>
+    attrString(a, key)?.split("|").find((part) => /^\d{4}-\d{2}-\d{2}/.test(part)) ?? null;
+  const holdings = afterBar("source_fingerprint");
+  return {
+    store_schema_version: attrString(a, "schema_version"),
+    cascade_basis: attrString(a, "cascade_basis"),
+    erm3_source_as_of: afterBar("erm3_source_fingerprint"),
+    holdings_through: holdings ? holdings.slice(0, 10) : null,
+    weighting: attrString(a, "weighting"),
+    unpriced: attrString(a, "unpriced"),
+  };
 }
 
 async function computeDailyReturnsCube(
   subject: "fund" | "filer",
   id: string,
+  lagBasis: ActualHistoryLagBasis,
 ): Promise<DailyReturnsCube | null> {
   const grp =
     subject === "fund"
@@ -670,7 +696,7 @@ async function computeDailyReturnsCube(
   if (!grp) return null;
   const [teo, bases] = await Promise.all([readTeoStrings(grp), readStringVarStrings(grp, "lag_basis")]);
   if (!teo || teo.length === 0 || !bases) return null;
-  const col = bases.indexOf("report_date");
+  const col = bases.indexOf(lagBasis);
   if (col < 0) return null;
 
   const [floats, holdingReportDate] = await Promise.all([
@@ -695,6 +721,7 @@ async function computeDailyReturnsCube(
     weight_coverage: byName.weight_coverage,
     mapping_coverage: subject === "filer" ? byName.mapping_coverage : null,
     holding_report_date: holdingReportDate,
+    model: dailyCubeModel((grp.attrs ?? {}) as Record<string, unknown>),
   };
 }
 
