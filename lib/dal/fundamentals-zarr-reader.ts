@@ -24,7 +24,9 @@
  *
  * Store layout (one whole-panel chunk per variable) makes a cold read heavy,
  * so the extracted single-symbol row pack is cached in Redis and all PIT
- * filtering / derivation happens per-request from the pack.
+ * filtering / derivation happens per-request from the pack. Both Redis keys
+ * carry the store's `store_version` root attr, and each pack is read from one
+ * opened group (ERM3-97).
  */
 
 import type { AbsolutePath, Readable } from "@zarrita/storage";
@@ -32,8 +34,8 @@ import { Storage } from "@google-cloud/storage";
 import type { Bucket } from "@google-cloud/storage";
 import { get, open, root, tryWithConsolidated, UnicodeStringArray } from "zarrita";
 import type { Group } from "zarrita";
-import { zarrFundamentalsBasename } from "@/lib/zarr-config";
-import { resolveZarrGcsPrefix } from "./zarr-release-slots";
+import { zarrCurrentTtlMs, zarrFundamentalsBasename } from "@/lib/zarr-config";
+import { resolveZarrGcsPrefix, zarrPrefixCacheKey } from "./zarr-release-slots";
 import {
   CACHE_TTL,
   generateCacheKey,
@@ -781,20 +783,133 @@ class GcsZarrStore {
   }
 }
 
-async function openFundamentalsGroup(): Promise<Group<Readable> | null> {
-  const { bucket: bucketName, basePath } = await resolveZarrGcsPrefix();
-  const fullPrefix = `${basePath}/${zarrFundamentalsBasename()}`
+async function openFundamentalsGroup(
+  prefix: { bucket: string; basePath: string },
+): Promise<{ grp: Group<Readable>; raw: GcsZarrStore } | null> {
+  const fullPrefix = `${prefix.basePath}/${zarrFundamentalsBasename()}`
     .replace(/\/+/g, "/")
     .replace(/^\//, "");
   try {
-    const bucket = getGcs().bucket(bucketName);
+    const bucket = getGcs().bucket(prefix.bucket);
     const raw = new GcsZarrStore(bucket, fullPrefix);
     const consolidated = await tryWithConsolidated(raw);
     const store = consolidated as unknown as Readable;
-    return (await open.v2(root(store), { kind: "group" })) as Group<Readable>;
+    const grp = (await open.v2(root(store), { kind: "group" })) as Group<Readable>;
+    return { grp, raw };
   } catch {
     console.error("[fundamentals-zarr] open group failed");
     return null;
+  }
+}
+
+/**
+ * One opened fundamentals group and the `store_version` root attr it carries
+ * (ERM3 #526: a fresh opaque id per build, republished to the same path).
+ * Every Redis key derived from the store names this version, and every value
+ * under such a key is read from this one group (ERM3-97), so a republish can
+ * never pair a cached symbol index or row pack with another build's data.
+ */
+export interface OpenedFundamentalsStore {
+  grp: Group<Readable>;
+  storeVersion: string;
+  /** The un-consolidated store, to re-read the published version uncached. */
+  raw: GcsZarrStore;
+}
+
+/** Key marker for a store written before ERM3 #526 (no `store_version` attr). */
+const UNVERSIONED_STORE = "unversioned";
+
+function versionFromAttrs(attrs: unknown): string {
+  const v = ((attrs ?? {}) as Record<string, unknown>).store_version;
+  return typeof v === "string" && v.trim() ? v.trim() : UNVERSIONED_STORE;
+}
+
+function storeVersionOf(grp: Group<Readable>): string {
+  return versionFromAttrs(grp.attrs);
+}
+
+/**
+ * The store_version published at the path right now, read from .zmetadata
+ * (the object the group was opened from), uncached. Null when unreadable.
+ */
+async function publishedStoreVersion(store: OpenedFundamentalsStore): Promise<string | null> {
+  try {
+    const bytes = await store.raw.get("/.zmetadata" as AbsolutePath);
+    if (!bytes) return null;
+    const meta = JSON.parse(new TextDecoder().decode(bytes)) as {
+      metadata?: Record<string, unknown>;
+    };
+    return versionFromAttrs(meta.metadata?.[".zattrs"]);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Thrown on a cache miss when the store was republished while this instance
+ * held the previous build's group: the opened metadata is one build, but the
+ * chunks just read may be the next one, so nothing read may be cached.
+ */
+class FundamentalsStoreMoved extends Error {}
+
+/**
+ * Before caching anything read on a miss: the version published now must
+ * still be the version in the key. Chunks are fetched lazily from a fixed
+ * path, so a republish inside the memo window would otherwise cache the new
+ * build's bytes under the old build's key (ERM3-97 review).
+ */
+async function assertStoreUnmoved(store: OpenedFundamentalsStore): Promise<void> {
+  const now = await publishedStoreVersion(store);
+  if (now !== store.storeVersion) throw new FundamentalsStoreMoved();
+}
+
+// In-process memo of the opened store, so a warm instance does not re-read
+// .zmetadata per request. It expires with the release-slot CURRENT TTL
+// (ZARR_GCS_CURRENT_TTL_MS, 60 s). Within one TTL after a republish a warm
+// instance still serves cached packs of the previous build under that build's
+// own keys; a miss re-checks the published version before caching anything.
+// When a reopen fails, the last good store is kept for one more TTL, as
+// resolveZarrGcsPrefix keeps the last good CURRENT.
+let _store: { key: string; at: number; store: OpenedFundamentalsStore } | null = null;
+let _storeInflight: {
+  key: string;
+  token: object;
+  promise: Promise<OpenedFundamentalsStore | null>;
+} | null = null;
+
+/** Test hook: forget the opened store. */
+export function resetFundamentalsStoreCache(): void {
+  _store = null;
+  _storeInflight = null;
+}
+
+async function openFundamentalsStore(): Promise<OpenedFundamentalsStore | null> {
+  const prefix = await resolveZarrGcsPrefix();
+  const key = zarrPrefixCacheKey(prefix);
+  const t = Date.now();
+  if (_store && _store.key === key && t - _store.at < zarrCurrentTtlMs()) return _store.store;
+  if (_storeInflight && _storeInflight.key === key) return _storeInflight.promise;
+  const token = {};
+  const promise = (async (): Promise<OpenedFundamentalsStore | null> => {
+    const opened = await openFundamentalsGroup(prefix);
+    if (!opened) {
+      // Transient failure: keep the last good store for one more TTL, else null.
+      if (_store && _store.key === key) {
+        console.error("[fundamentals-zarr] reopen failed; keeping the last opened store");
+        _store = { ..._store, at: t };
+        return _store.store;
+      }
+      return null;
+    }
+    const store = { grp: opened.grp, raw: opened.raw, storeVersion: storeVersionOf(opened.grp) };
+    if (_storeInflight?.token === token) _store = { key, at: t, store };
+    return store;
+  })();
+  _storeInflight = { key, token, promise };
+  try {
+    return await promise;
+  } finally {
+    if (_storeInflight?.promise === promise) _storeInflight = null;
   }
 }
 
@@ -973,35 +1088,39 @@ async function readDateVar1d(
  * would share a cache entry. Redis-cached so cache hits skip the coord reads.
  */
 async function resolveRowIdentity(
+  store: OpenedFundamentalsStore,
   ticker: string,
 ): Promise<{ symIdx: number; symbol: string } | null> {
-  const ck = generateCacheKey("fundamentals_zarr", "row_identity_v1", { ticker });
+  // v2 (ERM3-97): keyed by store_version, so a symbol index is only ever applied
+  // to the build it was read from.
+  const ck = generateCacheKey("fundamentals_zarr", "row_identity_v2", {
+    ticker,
+    store_version: store.storeVersion,
+  });
   const hit = await getCache<{ symIdx: number; symbol: string } | typeof EMPTY_SENTINEL>(ck);
   if (hit !== null && hit !== undefined) {
     return (hit as { __empty?: boolean }).__empty === true
       ? null
       : (hit as { symIdx: number; symbol: string });
   }
-  const grp = await openFundamentalsGroup();
-  if (!grp) return null; // transient open failure — don't negative-cache
+  const { grp } = store;
   const symIdx = await resolveSymbolIndex(grp, ticker);
+  const symbols = symIdx === null ? null : await readStringCoord(grp, "symbol");
+  await assertStoreUnmoved(store);
   if (symIdx === null) {
     setCache(ck, EMPTY_SENTINEL, FUNDAMENTALS_NEGATIVE_TTL).catch(console.error);
     return null;
   }
-  const symbols = await readStringCoord(grp, "symbol");
   const resolved = { symIdx, symbol: symbols?.[symIdx] ?? ticker };
   setCache(ck, resolved, FUNDAMENTALS_PACK_TTL).catch(console.error);
   return resolved;
 }
 
 async function computeRowPack(
+  grp: Group<Readable>,
   ticker: string,
   symIdx: number,
 ): Promise<FundamentalsRowPack | null> {
-  const grp = await openFundamentalsGroup();
-  if (!grp) return null;
-
   // Period axis
   let periodEndDates: string[] | null = null;
   try {
@@ -1087,7 +1206,25 @@ async function computeRowPack(
 }
 
 async function readRowPackCached(ticker: string): Promise<FundamentalsRowPack | null> {
-  const identity = await resolveRowIdentity(ticker);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      return await readRowPackOnce(ticker);
+    } catch (e) {
+      if (!(e instanceof FundamentalsStoreMoved)) throw e;
+      // Republished mid-read: drop the old group and read the new build once.
+      resetFundamentalsStoreCache();
+    }
+  }
+  console.error("[fundamentals-zarr] store moved twice during one read");
+  return null; // transient — nothing was cached
+}
+
+async function readRowPackOnce(ticker: string): Promise<FundamentalsRowPack | null> {
+  // One opened group for the whole read: the identity and every plane of the
+  // pack come from the build whose store_version is in both keys (ERM3-97).
+  const store = await openFundamentalsStore();
+  if (!store) return null; // transient open failure — don't negative-cache
+  const identity = await resolveRowIdentity(store, ticker);
   if (identity === null) return null;
   // v3: pack shape changed 2026-07-10 (added secRaw/secSource for SEC-fact exposure).
   // Bumping the key invalidates v2 packs that lack those fields.
@@ -1095,16 +1232,22 @@ async function readRowPackCached(ticker: string): Promise<FundamentalsRowPack | 
   // v5 packs lack those secRaw/secSource columns.
   // v7: add Treasury HQM 10y spot/spread/observation-date strips for the
   // explicit cost-of-debt proxy. v6 packs cannot support provenance.
+  // v8 (ERM3-97): keyed by store_version, so a republish to the same path is a
+  // miss at once and never serves the previous build's pack.
   // Keyed by resolved bw_sym_id, not display ticker — recycled tickers alias
   // two companies onto one string and must not share a cache entry.
-  const ck = generateCacheKey("fundamentals_zarr", "row_pack_v7", { symbol: identity.symbol });
+  const ck = generateCacheKey("fundamentals_zarr", "row_pack_v8", {
+    symbol: identity.symbol,
+    store_version: store.storeVersion,
+  });
   const hit = await getCache<FundamentalsRowPack | typeof EMPTY_SENTINEL>(ck);
   if (hit !== null && hit !== undefined) {
     return (hit as { __empty?: boolean }).__empty === true
       ? null
       : (hit as FundamentalsRowPack);
   }
-  const pack = await computeRowPack(ticker, identity.symIdx);
+  const pack = await computeRowPack(store.grp, ticker, identity.symIdx);
+  await assertStoreUnmoved(store);
   if (pack === null) {
     setCache(ck, EMPTY_SENTINEL, FUNDAMENTALS_NEGATIVE_TTL).catch(console.error);
   } else {
@@ -1112,6 +1255,9 @@ async function readRowPackCached(ticker: string): Promise<FundamentalsRowPack | 
   }
   return pack;
 }
+
+/** Test hook: the cached row-pack read the public entry points use. */
+export const _readRowPackCachedForTest = readRowPackCached;
 
 // ── Public entry point ───────────────────────────────────────────────────────
 
