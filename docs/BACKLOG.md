@@ -110,10 +110,6 @@ Review: Fable, 2026-10-14 (ETF strategy review).
    - Roster / metric catalogue free.
 4. **Disclosures:** yields divide SEC-filed flows by market cap served under the existing derived-data terms; say so in the field descriptions. Earnings surprise is not served.
 
-## RMAPI-17 · Filer hedge endpoint opens the wrong store (2026-10-18)
-
-**Impact:** MATERIAL · `computeFilerHedgeLatest` (`lib/dal/funds-zarr-reader.ts:2544`) opens `ds_hr.zarr` for a filer. The pipeline writes filer hedge to `ds_hedge`, so the endpoint reads a store the current build does not refresh. **Needs:** engineering + Funds_DAG (FDAG-90 publishes the store); then point the reader at it and add a test that opens the published name.
-
 ## RMAPI-19 · Filer holdings `as_of` uses the filing date and an amendment hides the original book (2026-10-18)
 
 **Impact:** MATERIAL · `as_of` selects the latest quarter by `filing_date` (`lib/dal/funds-zarr-reader.ts:1893`). The pipeline's knowledge clock is acceptance time with the next-session rule, so a book accepted after the close is visible one session early. An amendment filed for a quarter replaces the original book in the same slot, so a caller asking for a date between the two filings gets the amended book. **Needs:** engineering. Select on acceptance time with the next-session rule and serve the original and amended books as separate vintages (depends on the vintage store).
@@ -125,7 +121,7 @@ Review: Fable, 2026-10-14 (ETF strategy review).
 Decided by Conrad, 2026-12-08: weights for funds and filers are taken over the modelled book, the positions in uni_mc_3000 where we have stats, and sum to 100% of it. Analytics cover the modelled book only. Nothing is scaled to or inferred about unmodelled holdings; filed AUM, net assets and coverage are returned as description only. Funds and filers use the same basis (funds move off N-PORT net assets, a change for existing callers that needs a changelog entry). Blocker: `ds_ph.zarr` cannot tell modelled from merely mapped positions (its `aum_erm3` is the mapped total). Data side is Funds_DAG FDAG-141.
 
 Two AUM numbers, decided by Conrad on 2026-12-08 for funds and filers alike (FDAG-141):
-- `aum_filed`: the book as filed. For funds, N-PORT net assets. For filers, the 13F total for the report date, including option notional. Used for size, tiers, rankings and description.
+- `aum_filed`: the book as filed. For funds, N-PORT net assets. For filers, the 13F total for the report date minus call and put notional (Conrad 2026-12-09; 0001445893 sizes on about $57bn of a $357bn filed total). Option notional is reported separately. Used for size, tiers, rankings and description.
 - `aum_modelled`: the sum of `adj_mv` over positions with `in_uni_mc_3000` = 1. It is the only weight denominator.
 - `coverage_modelled` = `aum_modelled` / `aum_filed`.
 - The mapped total is a build diagnostic only and is not published.

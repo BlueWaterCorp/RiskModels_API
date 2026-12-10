@@ -5980,6 +5980,74 @@
             "items": {
               "$ref": "#/components/schemas/FundHedgeLeg"
             }
+          },
+          "basis": {
+            "type": "string",
+            "enum": [
+              "holdings",
+              "returns_regression"
+            ],
+            "description": "How the ratios were estimated. `holdings`: filed weights times per-stock hedge ratios (funds). `returns_regression`: rolling regression of the entity's own returns on the ETFs (13F filers, whose `hedge_sleeve` uses this shape).\n"
+          },
+          "view": {
+            "type": "string",
+            "nullable": true,
+            "description": "Regression variant, for `returns_regression` (`diversified`)."
+          },
+          "fit": {
+            "$ref": "#/components/schemas/HedgeRegressionFit"
+          }
+        }
+      },
+      "HedgeRegressionFit": {
+        "type": "object",
+        "nullable": true,
+        "description": "Quality of a `returns_regression` hedge at `teo`.",
+        "properties": {
+          "oos_r2": {
+            "type": "number",
+            "nullable": true,
+            "description": "Out-of-sample R² over the next `oos_horizon_days` sessions."
+          },
+          "layer_explained_r2": {
+            "type": "object",
+            "description": "Share of return variance explained after each layer.",
+            "properties": {
+              "L1": {
+                "type": "number",
+                "nullable": true
+              },
+              "L2": {
+                "type": "number",
+                "nullable": true
+              },
+              "L3": {
+                "type": "number",
+                "nullable": true
+              }
+            }
+          },
+          "unhedgeable_vol": {
+            "type": "number",
+            "nullable": true,
+            "description": "Annualized volatility left after the L3 hedge."
+          },
+          "alpha_annualized": {
+            "type": "number",
+            "nullable": true
+          },
+          "n_obs_train": {
+            "type": "number",
+            "nullable": true,
+            "description": "Sessions in the training window."
+          },
+          "window_days": {
+            "type": "number",
+            "nullable": true
+          },
+          "oos_horizon_days": {
+            "type": "number",
+            "nullable": true
           }
         }
       },
@@ -21536,7 +21604,7 @@
     "/13f/filers/{bw_filer_id}/snapshot": {
       "get": {
         "summary": "13F filer composed snapshot (JSON)",
-        "description": "Single-call composed snapshot for a 13F filer: registry + latest metrics + top-25 holdings + 12mo portfolio history + cohort ranks (filer_type and aum_tier partitions) + portfolio-derived 9-box style attribution + ERM3 coverage diagnostics + modelability flag. NAV is intentionally absent (`_metadata.nav_applicable: false`) — filers have no NAV time series. Adds `erm3_decomposition` from filer `ds_returns_monthly.zarr` (monthly L3 rows, variance share attrs, latest-month waterfall) when present (D.8.22). Holdings may include latest daily L3 ER shares per `bw_sym_id` from `security_history_latest`. `hedge_sleeve` is populated when filer `ds_hr.zarr` exists (D.8.10 Phase 3); otherwise null.\n",
+        "description": "Single-call composed snapshot for a 13F filer: registry + latest metrics + top-25 holdings + 12mo portfolio history + cohort ranks (filer_type and aum_tier partitions) + portfolio-derived 9-box style attribution + ERM3 coverage diagnostics + modelability flag. NAV is intentionally absent (`_metadata.nav_applicable: false`) — filers have no NAV time series. Adds `erm3_decomposition` from filer `ds_returns_monthly.zarr` (monthly L3 rows, variance share attrs, latest-month waterfall) when present (D.8.22). Holdings may include latest daily L3 ER shares per `bw_sym_id` from `security_history_latest`. `hedge_sleeve` is the filer's latest L1/L2/L3 ETF hedge from a rolling regression of its own returns on the ETFs (`basis: returns_regression`, `view: diversified`, with the regression's `fit`; RMAPI-17); null when the filer has no hedge store.\n",
         "operationId": "getFilerSnapshot",
         "tags": [
           "13F Filers"
