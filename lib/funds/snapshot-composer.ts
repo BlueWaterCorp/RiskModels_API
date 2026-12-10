@@ -51,11 +51,16 @@ export interface FundSnapshotPrimitives {
    * yfinance NAV history for this fund (Funds_DAG fund_nav_zarr asset).
    * Optional — funds without a yfinance-resolvable ticker won't have a
    * ds_nav.zarr, in which case the composer drops the nav_history block.
+   * A store whose dates do not decode also arrives empty, with
+   * `nav_history_undecodable` in dataQualityFlags.
    */
   navHistory: FundNavRow[];
   cohortRanks: StyleRankingRow[];
   /** Optional cell metrics (e.g. for n_funds_in_cell when the fund's cell row exists). */
   cohortMetrics: StylePortfolioRow[];
+  /** Data-quality flags raised while loading the primitives (e.g.
+   * `nav_history_undecodable`). Optional so existing callers compile. */
+  dataQualityFlags?: string[];
 }
 
 export interface FundCohortRankEntry {
@@ -120,6 +125,11 @@ export interface FundSnapshot {
     variance_shares_full: FundVarianceShares | null;
     variance_shares_recent: FundVarianceShares | null;
   } | null;
+  /** Codes for blocks that are null or partial because their source data
+   * could not be read, as opposed to data that does not exist. Empty when
+   * every block loaded. `nav_history_undecodable`: the fund's NAV store
+   * exists but its dates could not be decoded. */
+  data_quality_flags: string[];
   /** NAV/CAPM/ERM3 fit block — powers the Summary Risk Profile narrative. */
   fund_fit: {
     beta_to_spy: number | null;
@@ -213,6 +223,7 @@ export function composeFundSnapshot(p: FundSnapshotPrimitives): FundSnapshot {
             variance_shares_recent: latest.variance_shares_recent ?? null,
           }
         : null,
+    data_quality_flags: [...(p.dataQualityFlags ?? [])],
     fund_fit:
       latest.fit_beta_to_spy != null || latest.fit_capm_r2 != null
         ? {

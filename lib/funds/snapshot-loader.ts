@@ -17,6 +17,7 @@ import {
   readFundNavSeries,
   readFundPortfolioSeries,
   readFundPortfolioDailySeries,
+  ZarrDateDecodeError,
 } from "@/lib/dal/funds-zarr-reader";
 import {
   composeFundSnapshot,
@@ -109,6 +110,7 @@ export async function loadFundSnapshot(
   );
   const startDate = startWindow.toISOString().slice(0, 10);
 
+  const dataQualityFlags: string[] = [];
   const cohortMetricsP = fund.equity_style_9box
     ? fetchStyleCohortLatest(fund.equity_style_9box)
     : Promise.resolve([]);
@@ -135,6 +137,14 @@ export async function loadFundSnapshot(
     readFundNavSeries(bwFundId, {
       startDate,
       endDate: latest.report_date,
+    }).catch((err: unknown) => {
+      // A NAV store whose dates do not decode is reported, not served as
+      // "no NAV"; every other failure still fails the request.
+      if (err instanceof ZarrDateDecodeError) {
+        dataQualityFlags.push("nav_history_undecodable");
+        return [];
+      }
+      throw err;
     }),
     fetchFundCohortRanks(bwFundId),
     cohortMetricsP,
@@ -150,6 +160,7 @@ export async function loadFundSnapshot(
     navHistory,
     cohortRanks,
     cohortMetrics,
+    dataQualityFlags,
   });
 
   return {

@@ -377,6 +377,8 @@ function decodeCfOrNsDates(
   d: unknown,
   attrs: Record<string, unknown>,
 ): string[] | null {
+  const iso = decodeIsoDateStrings(d);
+  if (iso !== undefined) return iso;
   if (!ArrayBuffer.isView(d) || d instanceof Uint8Array) return null;
   const entries: { v: number; nat: boolean }[] =
     d instanceof BigInt64Array
@@ -405,6 +407,83 @@ function decodeCfOrNsDates(
   }
   // no CF units → assume int64 nanoseconds since epoch
   return entries.map(({ v, nat }) => toIso(v / 1_000_000, nat || !Number.isFinite(v)));
+}
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Decode a string-typed date array (zarr `<U…` → zarrita `UnicodeStringArray`,
+ * or a plain string array) of ISO dates. Funds_DAG writes `ds_nav.zarr` `teo`
+ * this way by design (DATA_MODEL_AND_MASTER_SPEC: "datetime64[ns] everywhere
+ * except ds_nav.zarr"). Each value is trimmed to its first 10 characters, so a
+ * `T00:00:00` suffix still compares correctly in the lexicographic window
+ * loops; an empty value or `NaT` becomes "".
+ *
+ * Returns `undefined` when `d` is not string data (the caller tries numeric
+ * decoding), and `null` when any value is not an ISO date — an undecodable
+ * column, never a guessed date.
+ */
+function decodeIsoDateStrings(d: unknown): string[] | null | undefined {
+  let raw: string[];
+  if (d instanceof UnicodeStringArray) {
+    raw = [];
+    for (let i = 0; i < d.length; i++) raw.push(String(d.get(i)));
+  } else if (Array.isArray(d) && d.every((v) => typeof v === "string")) {
+    raw = d as string[];
+  } else {
+    return undefined;
+  }
+  const out: string[] = [];
+  for (const v of raw) {
+    const s = v.trim();
+    if (s === "" || s === "NaT") {
+      out.push("");
+      continue;
+    }
+    const day = s.slice(0, 10);
+    if (!ISO_DAY.test(day)) return null;
+    out.push(day);
+  }
+  return out;
+}
+
+/**
+ * A store's `teo` exists but cannot be decoded into dates. Distinct from an
+ * absent store (empty result) and from a transport failure (rethrown as is),
+ * so callers can report it instead of serving an empty series as if the
+ * fund had no data. `withZarrCache` caches nothing on throw.
+ */
+export class ZarrDateDecodeError extends Error {
+  constructor(readonly store: string, readonly varName: string) {
+    super(`undecodable ${varName} in ${store}`);
+    this.name = "ZarrDateDecodeError";
+  }
+}
+
+/**
+ * Strict `teo` read: null when the variable is absent, ISO strings when it
+ * decodes, `ZarrDateDecodeError` when it exists but does not decode, and the
+ * original error for anything else (transport). Used where an empty result
+ * would be served to clients as "no data".
+ */
+async function readTeoStringsStrict(
+  grp: Group<Readable>,
+  store: string,
+): Promise<string[] | null> {
+  let data: unknown;
+  let attrs: Record<string, unknown>;
+  try {
+    const arr = await open.v2(grp.resolve("teo"), { kind: "array" });
+    const ch = await get(arr, null);
+    data = ch?.data;
+    attrs = (arr.attrs ?? {}) as Record<string, unknown>;
+  } catch (err) {
+    if (err instanceof NodeNotFoundError || err instanceof KeyError) return null;
+    throw err;
+  }
+  const out = decodeCfOrNsDates(data, attrs);
+  if (out === null) throw new ZarrDateDecodeError(store, "teo");
+  return out;
 }
 
 /** Read a 1-D datetime variable (`teo`, `availability_date`, …) as ISO date strings. */
@@ -768,7 +847,7 @@ async function computeFundNavSeries(
   const grp = await openFundZarrGroup(bwFundId, "ds_nav.zarr");
   if (!grp) return [];
 
-  const teos = await readTeoStrings(grp);
+  const teos = await readTeoStringsStrict(grp, "ds_nav.zarr");
   if (!teos || teos.length === 0) return [];
 
   let t0 = 0;

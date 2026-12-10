@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-10 — Fund NAV history served again (RMAPI-50)
+
+- `GET /api/funds/snapshot/{bw_fund_id}` returns `nav_history` (trailing 12 months of month-end NAV) for funds with a NAV store. It had been `null` for every fund: the NAV store's dates are ISO strings, and the reader decoded only numeric dates. `GET /api/funds/{bw_fund_id}/nav` returned 404 for the same reason and now returns the series.
+- The snapshot adds `data_quality_flags`, an array that is empty when every block loaded. `nav_history_undecodable` marks a fund whose NAV store exists but whose dates cannot be read; `/nav` returns 500 with `code: NAV_HISTORY_UNDECODABLE` in that case, not 404.
+- Python SDK: the fund snapshot's `teo` decoder parses ISO-string dates explicitly and raises on a value that is not a date.
+
 ## 2026-12-07 — One sector label set (ERM3-41)
 
 - `GET /tickers?include_metadata=true`: `sector_etf` / `subsector_etf` now come from the `symbols` registry, the BW taxonomy labels the model's L2 / L3 hedges and `GET /peers` use. They came from the security master's SIC crosswalk, which disagreed with the registry on 243 live names when measured on 2026-10-27 (e.g. DIS XLY → XLC, V and MA XLI → XLF, KLAC XLV → XLK). `subsector_etf` is a bare ticker (`"SMH"`), no longer a JSON list in a string (`"[\"SMH\"]"`); `name` prefers the registry name.
