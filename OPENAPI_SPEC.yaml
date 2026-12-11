@@ -591,7 +591,9 @@ components:
           description: >
             Hierarchical regression beta to the symbol's L2 sector factor — the symbol's specific sector ETF
             (e.g. XLK for AAPL, XLF for JPM). Dimensionless. From `ds_erm3_betas` `factor_beta` at
-            `fact_level=2`. Null when the symbol has no sector classification.
+            `fact_level=2`: the beta BEFORE shrinkage toward industry peers. The hedge ratios use the
+            shrunk beta, so `l2_sec_hr` is generally not `-l2_sec_beta`. Null when the symbol has no
+            sector classification.
         l3_sub_beta:
           type: number
           format: float
@@ -599,7 +601,9 @@ components:
           description: >
             Hierarchical regression beta to the symbol's L3 subsector factor — the symbol's specific
             subsector ETF (e.g. RSPT for AAPL, KBE for JPM). Dimensionless. From `ds_erm3_betas`
-            `factor_beta` at `fact_level=3`. Null when the symbol has no subsector classification.
+            `factor_beta` at `fact_level=3`: the beta BEFORE shrinkage toward industry peers. The hedge
+            ratios use the shrunk beta, so `l3_sub_hr` is generally not `-l3_sub_beta`. Null when the
+            symbol has no subsector classification.
 
     LevelHedgeSnapshot:
       type: object
@@ -824,42 +828,6 @@ components:
           description: >
             Canonical L1/L2/L3 compare alongside the L3-focused `exposure` map. Prefer this when the
             user asks how L1/L2/L3 hedge ratios differ — `exposure` alone is the four-bet semantic view for L3.
-        style:
-          type: object
-          nullable: true
-          description: >
-            FF2 (SMB + HML) diagnostic split of the `exposure.residual` variance —
-            attribution only, never a tradable hedge (`hedgeable` is always `false`).
-            `explained_variance` is a variance-ratio share on the `hedge_levels` basis
-            named by `hedge_levels.statistical_lstar` (style + `stock_specific` ≈ that
-            level's residual share). See `POST /v4/decompose` for the named-block form
-            of this same split.
-          properties:
-            explained_variance:
-              type: number
-              nullable: true
-              example: 0.102
-            hedgeable:
-              type: boolean
-              example: false
-            role:
-              type: string
-              example: diagnostic
-        stock_specific:
-          type: object
-          nullable: true
-          description: >
-            Doubly-cleaned skill residual — `exposure.residual` after the FF2 `style`
-            strip. The stock-selection basis (skills-paper skill metric); not a
-            tradable hedge.
-          properties:
-            explained_variance:
-              type: number
-              nullable: true
-              example: 0.475
-            hedgeable:
-              type: boolean
-              example: false
         data_quality_flags:
           type: array
           items: { type: string }
@@ -1395,8 +1363,15 @@ components:
         price_withheld:
           type: boolean
           description: >
-            With `resolved_via: share_class_sibling`: `true`; price-bearing fields (`price_close`,
-            `market_cap`) are null because the sibling's price is not the requested class's price.
+            `true` when the price-bearing fields (`price_close`, `market_cap`) are null on purpose;
+            `price_withheld_reason` says why. Derived metrics are unaffected.
+        price_withheld_reason:
+          type: string
+          enum: [share_class_sibling, public_sample_key, license_free_mode]
+          description: >
+            `share_class_sibling`: the sibling's price is not the requested class's price.
+            `public_sample_key`: the published demo key does not receive raw vendor fields; use your
+            own API key. `license_free_mode`: this deployment serves no raw vendor fields.
         teo:
           type: string
           format: date
@@ -6609,10 +6584,8 @@ paths:
         market `hr` (e.g. `l1_mkt_hr` ≈ -`l1_mkt_beta`), so the hedge shorts SPY.
 
 
-        The response also carries `style` and `stock_specific`: a diagnostic FF2
-        (SMB + HML) split of `exposure.residual` into a non-tradable style share and
-        the doubly-cleaned stock-selection residual, on the `hedge_levels` basis. See
-        `POST /v4/decompose` for the same split expressed as named blocks.
+        `exposure` is the L3 attribution: the four `er` shares sum to 1. It does not
+        split the residual further (no size/value style share).
 
 
         Same billing profile as `GET /metrics/{ticker}` — this is a thin

@@ -64,10 +64,6 @@ const DECOMPOSE_METRIC_KEYS: V3MetricKey[] = [
   "l3_sec_er",
   "l3_sub_er",
   "l3_res_er",
-  // v4 Tier-1 explained-variance scalars (L* skill basis): style = incremental
-  // size+value share (diagnostic); stock_specific = final idiosyncratic share.
-  "style_er",
-  "stock_specific_er",
 ];
 
 type LayerName = "market" | "sector" | "subsector" | "residual";
@@ -314,20 +310,9 @@ export const POST = withBilling(
               as_of_basis: "report_date" as const,
             }
           : {}),
+        // The four-part L3 attribution only (sums to 1). The size/value split of the
+        // residual is not part of it and is not served here (2026-12-11).
         exposure: layers,
-        // v4 named blocks (additive — legacy `exposure.residual` retained for
-        // back-compat / decompose_legacy consumers). stock_specific = doubly-cleaned
-        // skill residual share (the headline noun); style = incremental size+value
-        // share (diagnostic only — not a tradeable hedge, hence hedgeable:false).
-        stock_specific: {
-          explained_variance: num(m.stock_specific_er),
-          hedgeable: false,
-        },
-        style: {
-          explained_variance: num(m.style_er),
-          hedgeable: false,
-          role: "diagnostic",
-        },
         hedge,
         hedge_levels,
         data_quality_flags: dataQualityFlags,

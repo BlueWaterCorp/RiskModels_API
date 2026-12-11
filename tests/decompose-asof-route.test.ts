@@ -148,13 +148,16 @@ describe("POST /api/decompose — no as_of stays on the fast path (Verify c)", (
     expect(mockFastPath).toHaveBeenCalledTimes(1);
     expect(mockFastPath).toHaveBeenCalledWith(
       "SYM_NVDA",
-      expect.arrayContaining(["l3_mkt_er", "l3_res_er", "stock_specific_er"]),
+      expect.arrayContaining(["l3_mkt_er", "l3_res_er"]),
       "daily",
     );
     expect(mockAsOfFetch).not.toHaveBeenCalled();
     const body = await res.json();
     expect(body.teo).toBe("2026-07-31");
     expect(body.exposure.market.er).toBeCloseTo(0.34, 6);
+    // The size/value split is not part of the L3 attribution.
+    expect(body.style).toBeUndefined();
+    expect(body.stock_specific).toBeUndefined();
     // No historical echo on the default path.
     expect(body.as_of).toBeUndefined();
     expect(body.as_of_resolved).toBeUndefined();
@@ -211,7 +214,7 @@ describe("POST /api/decompose — as_of threads to the zarr read (Verify a shape
     expect(mockAsOfFetch).toHaveBeenCalledTimes(1);
     expect(mockAsOfFetch).toHaveBeenCalledWith(
       "SYM_NVDA",
-      expect.arrayContaining(["l3_mkt_er", "l3_res_er", "stock_specific_er"]),
+      expect.arrayContaining(["l3_mkt_er", "l3_res_er"]),
       "daily",
       "2025-06-30",
     );
