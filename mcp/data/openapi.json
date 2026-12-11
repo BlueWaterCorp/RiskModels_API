@@ -8262,7 +8262,7 @@
     "/v4/decompose": {
       "post": {
         "summary": "Decompose a position into named blocks (market / industry / residual)",
-        "description": "The L3 attribution in named blocks: `market + industry(sector, subsector) + residual = 1`.\n\n`market` and `industry` are ETF-hedgeable (per-layer `hedge_notional_per_1_long`); `residual` is not. `residual.split` divides the residual into a size/value `style` share and the `stock_specific` remainder. It is a diagnostic, never a hedge, and nothing in it feeds the hedge ratios. The split is recomputed every 21 sessions while the residual is daily, so it is served only when style + stock_specific is within 0.005 of the residual; otherwise `split` is null and `split_status` is `not_reconciled`.\n\n`basis` accepts only `L3`. The `lstar` basis, the 36-month skill statistics and the size/value betas were removed on 2026-12-11. For the L* hedge use `hedge_levels` on `POST /decompose` or `GET /metrics/{ticker}`.\n\nThe legacy flat shape remains at `POST /decompose`, same billing profile.\n\n**Authentication:** Required (API Key or OAuth2)\n**Billing:** $0.005 per request\n**Rate Limit:** 120 requests/minute (default)\n",
+        "description": "The L3 attribution in named blocks: `market + industry(sector, subsector) + residual = 1`.\n\n`market` and `industry` are ETF-hedgeable (per-layer `hedge_notional_per_1_long`); `residual` is not. The residual is not split further: the size/value (style) split was withdrawn on 2026-12-11.\n\n`basis` accepts only `L3`. The `lstar` basis, the style split, the 36-month skill statistics and the size/value betas were removed on 2026-12-11. For the L* hedge use `hedge_levels` on `POST /decompose` or `GET /metrics/{ticker}`.\n\nThe legacy flat shape remains at `POST /decompose`, same billing profile.\n\n**Authentication:** Required (API Key or OAuth2)\n**Billing:** $0.005 per request\n**Rate Limit:** 120 requests/minute (default)\n",
         "operationId": "decomposePositionV4",
         "tags": [
           "Risk Metrics"
@@ -8437,39 +8437,6 @@
                             "hedgeable": {
                               "type": "boolean",
                               "example": false
-                            },
-                            "split": {
-                              "type": "object",
-                              "nullable": true,
-                              "description": "Size/value split of the residual (L3 basis). Null unless `split_status` is `reconciled`.\n",
-                              "properties": {
-                                "style": {
-                                  "type": "object",
-                                  "description": "Share explained by the IWM-IWB (size) and IWD-IWF (value) spreads.",
-                                  "properties": {
-                                    "explained_variance": {
-                                      "type": "number"
-                                    }
-                                  }
-                                },
-                                "stock_specific": {
-                                  "type": "object",
-                                  "description": "The residual share left after style.",
-                                  "properties": {
-                                    "explained_variance": {
-                                      "type": "number"
-                                    }
-                                  }
-                                }
-                              }
-                            },
-                            "split_status": {
-                              "type": "string",
-                              "enum": [
-                                "reconciled",
-                                "not_reconciled",
-                                "unavailable"
-                              ]
                             }
                           }
                         }

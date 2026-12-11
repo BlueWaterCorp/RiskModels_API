@@ -5930,17 +5930,12 @@ paths:
 
 
         `market` and `industry` are ETF-hedgeable (per-layer
-        `hedge_notional_per_1_long`); `residual` is not. `residual.split` divides
-        the residual into a size/value `style` share and the `stock_specific`
-        remainder. It is a diagnostic, never a hedge, and nothing in it feeds the
-        hedge ratios. The split is recomputed every 21 sessions while the residual
-        is daily, so it is served only when style + stock_specific is within 0.005
-        of the residual; otherwise `split` is null and `split_status` is
-        `not_reconciled`.
+        `hedge_notional_per_1_long`); `residual` is not. The residual is not split
+        further: the size/value (style) split was withdrawn on 2026-12-11.
 
 
-        `basis` accepts only `L3`. The `lstar` basis, the 36-month skill statistics
-        and the size/value betas were removed on 2026-12-11. For the L* hedge use
+        `basis` accepts only `L3`. The `lstar` basis, the style split, the 36-month
+        skill statistics and the size/value betas were removed on 2026-12-11. For the L* hedge use
         `hedge_levels` on `POST /decompose` or `GET /metrics/{ticker}`.
 
 
@@ -6030,26 +6025,6 @@ paths:
                         properties:
                           explained_variance: { type: number, nullable: true }
                           hedgeable: { type: boolean, example: false }
-                          split:
-                            type: object
-                            nullable: true
-                            description: >
-                              Size/value split of the residual (L3 basis). Null unless
-                              `split_status` is `reconciled`.
-                            properties:
-                              style:
-                                type: object
-                                description: Share explained by the IWM-IWB (size) and IWD-IWF (value) spreads.
-                                properties:
-                                  explained_variance: { type: number }
-                              stock_specific:
-                                type: object
-                                description: The residual share left after style.
-                                properties:
-                                  explained_variance: { type: number }
-                          split_status:
-                            type: string
-                            enum: [reconciled, not_reconciled, unavailable]
                   data_quality_flags:
                     type: array
                     items: { type: string }

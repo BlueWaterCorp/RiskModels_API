@@ -16,20 +16,15 @@ import { DecomposeV4RequestSchema } from "@/lib/api/schemas";
  * POST /api/v4/decompose — named-block position decomposition.
  *
  * `market + industry(sector, subsector) + residual = 1`, the L3 attribution, with
- * the market and industry blocks ETF-hedgeable. `residual.split` divides the
- * residual into a size/value `style` share and the `stock_specific` remainder.
- * It is served only when the two add back to the residual (within
- * SPLIT_TOLERANCE); otherwise it is null and `split_status` says why. Nothing
- * from the split feeds the hedge ratios.
+ * the market and industry blocks ETF-hedgeable. The residual is not split further:
+ * the size/value split was withdrawn on 2026-12-11 (out of sample it explained a
+ * median 0.3% of variance and was negative on 44% of stock-days).
  *
  * Legacy flat shape stays at POST /api/decompose. Same billing profile.
  */
 
 const MARKET_ETF = "SPY";
 const ER_SUM_TOLERANCE = 0.01;
-// The split is computed every 21 sessions while the residual is daily, so the
-// two drift apart between refreshes; past this gap the split is withheld.
-const SPLIT_TOLERANCE = 0.005;
 
 function num(v: unknown): number | null {
   if (v === null || v === undefined) return null;
@@ -100,9 +95,6 @@ export const POST = withBilling(
           "l1_mkt_beta",
           "l2_sec_beta",
           "l3_sub_beta",
-          // size/value split of the L3 residual
-          "style_er_l3",
-          "stock_specific_er_l3",
         ],
         "daily",
       );
@@ -128,19 +120,6 @@ export const POST = withBilling(
       const sectorEv = num(m.l3_sec_er);
       const subsectorEv = num(m.l3_sub_er);
       const residualEv = num(m.l3_res_er);
-
-      const styleEv = num(m.style_er_l3);
-      const stockSpecificEv = num(m.stock_specific_er_l3);
-      const splitReconciles =
-        residualEv !== null &&
-        styleEv !== null &&
-        stockSpecificEv !== null &&
-        Math.abs(styleEv + stockSpecificEv - residualEv) <= SPLIT_TOLERANCE;
-      const splitStatus = splitReconciles
-        ? "reconciled"
-        : styleEv === null || stockSpecificEv === null || residualEv === null
-          ? "unavailable"
-          : "not_reconciled";
 
       const decomposition = {
         market: {
@@ -171,13 +150,6 @@ export const POST = withBilling(
         residual: {
           explained_variance: residualEv,
           hedgeable: false,
-          split: splitReconciles
-            ? {
-                style: { explained_variance: styleEv },
-                stock_specific: { explained_variance: stockSpecificEv },
-              }
-            : null,
-          split_status: splitStatus,
         },
       };
 

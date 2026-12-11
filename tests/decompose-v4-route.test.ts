@@ -1,10 +1,9 @@
 /**
- * POST /api/v4/decompose — the L3 attribution with the size/value split nested
- * under the residual, served only when the split adds back to the residual.
+ * POST /api/v4/decompose — the L3 attribution: market + industry + residual = 1,
+ * with no size/value split of the residual (withdrawn 2026-12-11).
  *
- * Rows are NVDA (BW-BBG000BBJQV0) as published in ds_erm3_hedge_weights:
- * 2026-10-22, the day the split was refreshed (it reconciles), and 2026-12-10,
- * 14 sessions after the 2026-11-20 refresh (it does not: 0.5046 vs 0.4604).
+ * Rows are NVDA (BW-BBG000BBJQV0) as published in ds_erm3_hedge_weights for
+ * 2026-10-22 and 2026-12-10.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -56,8 +55,6 @@ const ROW_20261022 = {
     l3_mkt_hr: -0.4777258038520813,
     l3_sec_hr: -0.0951906070113182,
     l3_sub_hr: -0.5018845796585083,
-    style_er_l3: 0.05139173,
-    stock_specific_er_l3: 0.42380685,
   },
 };
 
@@ -71,8 +68,6 @@ const ROW_20261210 = {
     l3_mkt_hr: -0.8745205998420715,
     l3_sec_hr: 0.3554896414279938,
     l3_sub_hr: -0.7721588015556335,
-    style_er_l3: 0.03508831,
-    stock_specific_er_l3: 0.46946776,
   },
 };
 
@@ -99,37 +94,30 @@ beforeEach(() => {
 });
 
 describe("POST /api/v4/decompose", () => {
-  it("serves the split under the residual on a day it reconciles", async () => {
-    mockFetch.mockResolvedValue(ROW_20261022);
-    const res = await v4POST(post({ ticker: "NVDA" }), ctx);
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    const d = body.decomposition;
-    expect(Object.keys(d)).toEqual(["market", "industry", "residual"]);
-    expect(d.residual.explained_variance).toBeCloseTo(0.47787949442863464, 12);
-    expect(d.residual.split_status).toBe("reconciled");
-    expect(d.residual.split.style.explained_variance).toBeCloseTo(0.05139173, 8);
-    expect(d.residual.split.stock_specific.explained_variance).toBeCloseTo(0.42380685, 8);
-    expect(body._data_health.er_sum).toBeCloseTo(1, 6);
-    expect(body.basis).toBe("L3");
-  });
-
-  it("withholds the split when it no longer adds back to the residual", async () => {
-    mockFetch.mockResolvedValue(ROW_20261210);
-    const body = await (await v4POST(post({ ticker: "NVDA" }), ctx)).json();
-    const d = body.decomposition;
-    expect(d.residual.explained_variance).toBeCloseTo(0.4604390859603882, 12);
-    expect(d.residual.split).toBeNull();
-    expect(d.residual.split_status).toBe("not_reconciled");
-    expect(d.market.hedge_notional_per_1_long).toBeCloseTo(-0.8745205998420715, 12);
-    expect(body._data_health.er_sum).toBeCloseTo(1, 6);
+  it("serves market + industry + residual = 1 and no split", async () => {
+    for (const row of [ROW_20261022, ROW_20261210]) {
+      mockFetch.mockResolvedValue(row);
+      const res = await v4POST(post({ ticker: "NVDA" }), ctx);
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      const d = body.decomposition;
+      expect(Object.keys(d)).toEqual(["market", "industry", "residual"]);
+      expect(d.residual).toEqual({
+        explained_variance: row.metrics.l3_res_er,
+        hedgeable: false,
+      });
+      expect(body._data_health.er_sum).toBeCloseTo(1, 6);
+      expect(body.basis).toBe("L3");
+    }
+    expect(mockFetch.mock.calls[1][2]).toBe("daily");
+    expect(mockFetch.mock.calls[1][1]).not.toContain("style_er_l3");
   });
 
   it("serves no skill statistics, rankings or size/value betas", async () => {
     mockFetch.mockResolvedValue(ROW_20261022);
     const body = await (await v4POST(post({ ticker: "NVDA" }), ctx)).json();
     const text = JSON.stringify(body);
-    for (const k of ["sharpe_36m", "inference", "rank_percentile", "exposures", "\"style\":{\"explained_variance\":0.05139173,\"hedgeable\""]) {
+    for (const k of ["sharpe_36m", "inference", "rank_percentile", "exposures", "style", "stock_specific"]) {
       expect(text).not.toContain(k);
     }
     const keys = mockFetch.mock.calls[0][1] as string[];
