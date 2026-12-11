@@ -278,6 +278,17 @@ export const GET = withBilling(
       ...(isRestrictedSourceSymbol(symbolRecord.symbol)
         ? RESTRICTED_SOURCE_NOTE
         : {}),
+      // Say why price_close / market_cap are null instead of leaving it silent.
+      ...(!rawScalarsPermitted && !isRestrictedSourceSymbol(symbolRecord.symbol)
+        ? {
+            price_withheld: true,
+            price_withheld_reason: isShareClassSibling(symbolRecord)
+              ? "share_class_sibling"
+              : getDataLicenseMode() === "license_free"
+                ? "license_free_mode"
+                : "public_sample_key",
+          }
+        : {}),
       metrics: {
         // Core
         vol_23d: m.vol_23d ?? null,

@@ -449,12 +449,8 @@ class RiskModelsClient:
             (explained-variance fraction), ``hr`` (hedge ratio), ``hedge_etf``
             (which ETF to trade), ``hedgeable``, ``data_as_of``.
 
-            The DataFrame carries the industry layers (``market``, ``sector``,
-            ``subsector``, ``residual``) plus the v4 named blocks ``style`` and
-            ``stock_specific`` when the API returns them (``hedgeable=False``; their
-            ``er`` is the explained-variance share, ``hr``/``hedge_etf`` null).
-            ``stock_specific`` is the doubly-cleaned skill residual (the headline
-            idiosyncratic-alpha number); ``style`` is the size+value diagnostic.
+            The DataFrame has one row per L3 layer (``market``, ``sector``,
+            ``subsector``, ``residual``); the four ``er`` values sum to 1.
 
             Raw JSON dict also includes ``hedge_levels`` (L1/L2/L3) when the route adds it —
             compare levels with :meth:`get_hedge_levels` which reads from ``GET /metrics``.
@@ -494,22 +490,6 @@ class RiskModelsClient:
                     "data_as_of": body.get("data_as_of"),
                 }
             )
-        # v4 named blocks (top-level, additive — present once the API ships them).
-        # `er` is their explained-variance share; they carry no tradable hedge.
-        for block_name in ("style", "stock_specific"):
-            block = body.get(block_name) if isinstance(body, dict) else None
-            if isinstance(block, dict):
-                rows.append(
-                    {
-                        "ticker": body.get("ticker"),
-                        "layer": block_name,
-                        "er": block.get("explained_variance"),
-                        "hr": None,
-                        "hedge_etf": None,
-                        "hedgeable": bool(block.get("hedgeable", False)),
-                        "data_as_of": body.get("data_as_of"),
-                    }
-                )
         df = pd.DataFrame(rows)
         attach_sdk_metadata(df, lineage, kind="decompose_position")
         return df

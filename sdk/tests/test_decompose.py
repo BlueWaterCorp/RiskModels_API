@@ -73,26 +73,15 @@ DECOMPOSE_RESPONSE_V4 = {
 }
 
 
-def test_decompose_as_dataframe_includes_v4_blocks():
-    pd = pytest.importorskip("pandas")
+def test_decompose_as_dataframe_ignores_style_blocks():
+    """An older server's style/stock_specific blocks are not attribution layers."""
     captured: dict = {}
     client = _mock_client(DECOMPOSE_RESPONSE_V4, captured)
     df = client.decompose("NVDA", as_dataframe=True)
-    assert list(df["layer"]) == [
-        "market",
-        "sector",
-        "subsector",
-        "residual",
-        "style",
-        "stock_specific",
-    ]
-    ss = df.loc[df["layer"] == "stock_specific"].iloc[0]
-    assert ss["er"] == 0.66
-    assert ss["hr"] is None or pd.isna(ss["hr"])
-    # industry layers stay hedgeable; residual + style + stock_specific are not
+    assert list(df["layer"]) == ["market", "sector", "subsector", "residual"]
+    assert df["er"].sum() == pytest.approx(1.0)
     assert bool(df.loc[df["layer"] == "market", "hedgeable"].iloc[0]) is True
-    assert bool(df.loc[df["layer"] == "style", "hedgeable"].iloc[0]) is False
-    assert bool(df.loc[df["layer"] == "stock_specific", "hedgeable"].iloc[0]) is False
+    assert bool(df.loc[df["layer"] == "residual", "hedgeable"].iloc[0]) is False
 
 
 def test_decompose_hedge_map_matches_sign_convention():
