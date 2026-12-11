@@ -1563,9 +1563,13 @@ export async function fetchLatestMetricsWithFallback(
           return fromLatest.metrics[k] == null;
         })));
 
+  // Ask zarr only for keys it carries: one Supabase-only key (e.g. l2_sec_beta)
+  // makes the whole zarr read return empty, which silently nulled every overlay
+  // key requested beside it.
+  const zarrKeys = keys.filter((k) => isZarrHistoryPath([k], periodicity));
   let fromZarr: Awaited<ReturnType<typeof fetchLatestMetrics>> = null;
-  if (fromLatest == null || needZarrOverlay) {
-    fromZarr = await fetchLatestMetrics(symbol, keys, periodicity);
+  if ((fromLatest == null || needZarrOverlay) && zarrKeys.length > 0) {
+    fromZarr = await fetchLatestMetrics(symbol, zarrKeys, periodicity);
   }
 
   if (!fromLatest && !fromZarr) return null;
