@@ -615,15 +615,17 @@ export const DecomposeRequestSchema = z.object({
 export type DecomposeRequest = z.infer<typeof DecomposeRequestSchema>;
 
 /**
- * POST /api/v4/decompose — canonical named-block decomposition.
- * `basis` selects the explained-variance basis for the style / stock_specific
- * blocks: `L3` (tradeable-hedge basis, default — gives the clean
- * market+industry+style+stock_specific≈1 partition) or `lstar` (adaptive skill
- * basis). Industry hedge layers are always L3; skill metrics are always L*.
+ * POST /api/v4/decompose — named-block decomposition, always on the L3 basis.
+ * `basis` is accepted for compatibility; `lstar` was removed on 2026-12-11.
  */
 export const DecomposeV4RequestSchema = z.object({
   ticker: TickerSchema,
-  basis: z.enum(["L3", "lstar"]).default("L3"),
+  basis: z
+    .literal("L3", {
+      error:
+        "basis must be L3; the lstar basis was removed (the attribution is always L3, the L* hedge is in hedge_levels)",
+    })
+    .default("L3"),
 });
 
 export type DecomposeV4Request = z.infer<typeof DecomposeV4RequestSchema>;

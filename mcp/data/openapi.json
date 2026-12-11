@@ -8261,8 +8261,8 @@
     },
     "/v4/decompose": {
       "post": {
-        "summary": "Decompose a position into named blocks (market / industry / style / stock-specific)",
-        "description": "The v4 product spine: `market + industry(sector, subsector) + style + stock_specific ≈ 1.0`.\n\nThe `industry` block is ETF-hedgeable (per-layer `hedge_notional_per_1_long`); the `style` block is a **diagnostic** — exposures plus incremental explained variance, never a tradeable hedge. `stock_specific` is the doubly-cleaned skill residual.\n\n`basis` selects the explained-variance basis for the `style` and `stock_specific` blocks: `L3` (default — the clean variance partition) or `lstar` (skill basis). Industry hedge layers are always L3.\n\nTwo leaf fields are `null` until their upstream producer lands and fill in with no schema change: `style.exposures.{size,value}.beta` and `stock_specific.{sharpe_36m,rank_percentile}`.\n\nThe legacy flat shape remains at `POST /decompose`, same billing profile.\n\n**Authentication:** Required (API Key or OAuth2)\n**Billing:** $0.005 per request\n**Rate Limit:** 120 requests/minute (default)\n",
+        "summary": "Decompose a position into named blocks (market / industry / residual)",
+        "description": "The L3 attribution in named blocks: `market + industry(sector, subsector) + residual = 1`.\n\n`market` and `industry` are ETF-hedgeable (per-layer `hedge_notional_per_1_long`); `residual` is not. `residual.split` divides the residual into a size/value `style` share and the `stock_specific` remainder. It is a diagnostic, never a hedge, and nothing in it feeds the hedge ratios. The split is recomputed every 21 sessions while the residual is daily, so it is served only when style + stock_specific is within 0.005 of the residual; otherwise `split` is null and `split_status` is `not_reconciled`.\n\n`basis` accepts only `L3`. The `lstar` basis, the 36-month skill statistics and the size/value betas were removed on 2026-12-11. For the L* hedge use `hedge_levels` on `POST /decompose` or `GET /metrics/{ticker}`.\n\nThe legacy flat shape remains at `POST /decompose`, same billing profile.\n\n**Authentication:** Required (API Key or OAuth2)\n**Billing:** $0.005 per request\n**Rate Limit:** 120 requests/minute (default)\n",
         "operationId": "decomposePositionV4",
         "tags": [
           "Risk Metrics"
@@ -8302,8 +8302,7 @@
                   "basis": {
                     "type": "string",
                     "enum": [
-                      "L3",
-                      "lstar"
+                      "L3"
                     ],
                     "default": "L3"
                   }
@@ -8329,8 +8328,7 @@
                     "basis": {
                       "type": "string",
                       "enum": [
-                        "L3",
-                        "lstar"
+                        "L3"
                       ]
                     },
                     "data_as_of": {
@@ -8429,9 +8427,8 @@
                             }
                           }
                         },
-                        "style": {
+                        "residual": {
                           "type": "object",
-                          "description": "Diagnostic only — not hedgeable.",
                           "properties": {
                             "explained_variance": {
                               "type": "number",
@@ -8441,26 +8438,38 @@
                               "type": "boolean",
                               "example": false
                             },
-                            "exposures": {
+                            "split": {
                               "type": "object",
-                              "description": "`size` is the IWM-IWB (SMB) spread; `value` is IWD-IWF (HML). `beta` is null until the ERM3 per-stock loadings land.\n"
-                            }
-                          }
-                        },
-                        "stock_specific": {
-                          "type": "object",
-                          "properties": {
-                            "explained_variance": {
-                              "type": "number",
-                              "nullable": true
+                              "nullable": true,
+                              "description": "Size/value split of the residual (L3 basis). Null unless `split_status` is `reconciled`.\n",
+                              "properties": {
+                                "style": {
+                                  "type": "object",
+                                  "description": "Share explained by the IWM-IWB (size) and IWD-IWF (value) spreads.",
+                                  "properties": {
+                                    "explained_variance": {
+                                      "type": "number"
+                                    }
+                                  }
+                                },
+                                "stock_specific": {
+                                  "type": "object",
+                                  "description": "The residual share left after style.",
+                                  "properties": {
+                                    "explained_variance": {
+                                      "type": "number"
+                                    }
+                                  }
+                                }
+                              }
                             },
-                            "sharpe_36m": {
-                              "type": "number",
-                              "nullable": true
-                            },
-                            "rank_percentile": {
-                              "type": "number",
-                              "nullable": true
+                            "split_status": {
+                              "type": "string",
+                              "enum": [
+                                "reconciled",
+                                "not_reconciled",
+                                "unavailable"
+                              ]
                             }
                           }
                         }
@@ -8471,7 +8480,7 @@
                       "items": {
                         "type": "string"
                       },
-                      "description": "Contains `er_inputs_incomplete` when the partition sanity sum cannot be computed; missing inputs remain null."
+                      "description": "Contains `er_inputs_incomplete` when market + sector + subsector + residual cannot be summed; missing inputs remain null."
                     },
                     "_data_health": {
                       "type": "object",
@@ -8494,7 +8503,7 @@
             }
           },
           "400": {
-            "description": "Invalid request body (ticker missing or malformed)"
+            "description": "Invalid request body (ticker missing or malformed, or `basis` other than `L3`)"
           },
           "401": {
             "description": "Authentication required"

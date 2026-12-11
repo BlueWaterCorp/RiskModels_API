@@ -59,72 +59,13 @@ describe("v4 skill-inference leaf", () => {
     for (const [key] of FIELDS) expect(set).toContain(`"${key}"`);
   });
 
-  it("requests them in the v4 route and returns them nested", () => {
-    for (const [key] of FIELDS) expect(ROUTE).toContain(`"${key}"`);
-    expect(ROUTE).toContain('contract: "skill-inference/1.1.0"');
-  });
-
-  it("nests them rather than flattening beside sharpe_36m", () => {
-    // One contract, one version. A consumer must not lift the PSR out while
-    // ignoring the tail flag that invalidates it.
-    expect(ROUTE).toMatch(/inference:\s*\{/);
-    expect(ROUTE).toMatch(/tail_flag_36m: num\(/);
-  });
-
-  it("ships the units, because a consumer that guesses is silently wrong", () => {
-    expect(ROUTE).toContain("annualized, same scale as sharpe_36m");
-    expect(ROUTE).toContain("fraction in [0,1]");
-    expect(ROUTE).toContain("trading-day observations");
-  });
-
-  it("ships the prohibited framings alongside the numbers", () => {
-    // §5. The most useful field in the fund manifest turned out to be the one
-    // saying what a statistic may NOT be used to claim.
-    const block = ROUTE.slice(ROUTE.indexOf("prohibited: ["));
-    expect(block).toMatch(/forecast framing/);
-    expect(block).toMatch(/superlatives/);
-    expect(block).toMatch(/tail_flag_36m == 1/);
-    expect(block).toMatch(/re-annualizing/);
-  });
-});
-
-describe("skill-inference v1.1", () => {
-  it("ships the i.i.d. forms beside the corrected ones", () => {
-    // The correction changed what the uncertainty MEANS while leaving the point
-    // estimates alone. Serving only the new values under the old version string
-    // is precisely the silent change these sidecars exist to prevent.
-    for (const f of ["sharpe_se_iid_36m", "psr_iid_36m", "lrv_ratio_36m"]) {
-      expect(ROUTE).toContain(`${f}: num(`);
-    }
-  });
-
-  it("says which direction the correction ran", () => {
-    // A ratio with no stated orientation is a number a consumer will guess at.
-    expect(ROUTE).toContain("i.i.d. form");
-    expect(ROUTE).toMatch(/conservative/);
-  });
-
-  it("forbids cherry-picking between the two forms", () => {
-    const block = ROUTE.slice(ROUTE.indexOf("prohibited: ["));
-    expect(block).toMatch(/mixing the corrected and i\.i\.d\. forms/);
-    expect(block).toMatch(/more favourable/);
-  });
-
-  it("forbids a universe-scoped multiplicity badge on a single-name answer", () => {
-    // Screening 2,500 names and taking the winner is not the same problem as
-    // asking about one name a priori, so one badge cannot serve both.
-    //
-    // Deliberately no discovery count here. "Zero names survive search
-    // adjustment" was true at 2026-08-07 and false at three of 24 annual
-    // reporting dates — the search-adjusted p ranges 0.004 to 0.937 across
-    // them. A date-specific count in a test comment becomes a standing fact
-    // the first time someone reads it cold. What IS stable across all 24
-    // dates: the null maximum sits at 2.02-2.11, and the dependence
-    // correction is negative at 24 of 24.
-    // Matched on contiguous spans: the prohibition is written across string
-    // concatenation, so a regex spanning the break silently never fires.
-    const block = ROUTE.slice(ROUTE.indexOf("prohibited: ["));
-    expect(block).toMatch(/universe-scoped multiplicity badge/);
-    expect(block).toMatch(/screening 2,500 names/);
+  it("is not served by the v4 route while it is held (2026-12-11)", () => {
+    // The 36m skill statistics run on the L* residual, which is stitched across
+    // levels whenever L* switches; they are held out of the API until a research
+    // write-up covers that. The registry mapping above stays so serving them is a
+    // route change only. The served block (units, prohibited framings, the v1.1
+    // i.i.d. sidecars) is in the route as of commit 3350282; restore it from there.
+    for (const [key] of FIELDS) expect(ROUTE).not.toContain(`"${key}"`);
+    expect(ROUTE).not.toContain("skill-inference/");
   });
 });
