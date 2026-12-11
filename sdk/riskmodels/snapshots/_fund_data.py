@@ -698,7 +698,9 @@ def _decode_teo_array(teo_arr: Any) -> "Any":  # numpy ndarray
       3. **Legacy int seconds-since-Unix-epoch** — older writers (notably
          ds_portfolio) wrote a plain int64 without a ``units`` attr; the
          caller decoded by passing dtype ``datetime64[s]`` to numpy.
-      4. **Native datetime64** — ds_nav historically wrote already-decoded
+      4. **ISO date strings** (``<U10``) — the current ds_nav writer
+         (Funds_DAG ``assets_v3/fund_nav.py``) stores ``teo`` this way.
+      5. **Native datetime64** — ds_nav historically wrote already-decoded
          datetime64 values; the caller naively ``str(t)``-stringified them.
          If a writer started emitting CF int days here, the naive stringify
          silently produced raw integers ("12345") instead of dates, and
@@ -717,6 +719,16 @@ def _decode_teo_array(teo_arr: Any) -> "Any":  # numpy ndarray
     # Native datetime64 already on disk → cast to day precision.
     if hasattr(raw, "dtype") and raw.dtype.kind == "M":
         return raw.astype("datetime64[D]")
+
+    # ISO date strings (zarr ``<U10``): how Funds_DAG writes ``ds_nav.zarr``
+    # by design. Parsed explicitly rather than through the int-seconds
+    # fallback below; a value that is not a date raises instead of guessing.
+    if hasattr(raw, "dtype") and raw.dtype.kind in ("U", "S", "O"):
+        days = [
+            "NaT" if str(v).strip() in ("", "NaT") else str(v).strip()[:10]
+            for v in np.asarray(raw).ravel()
+        ]
+        return np.array(days, dtype="datetime64[D]").reshape(np.shape(raw))
 
     units = ""
     try:

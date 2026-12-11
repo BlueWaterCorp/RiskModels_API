@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { withBilling, type BillingContext } from "@/lib/agent/billing-middleware";
 import { fetchFund } from "@/lib/dal/funds-engine";
-import { readFundNavSeries } from "@/lib/dal/funds-zarr-reader";
+import { readFundNavSeries, ZarrDateDecodeError } from "@/lib/dal/funds-zarr-reader";
 
 export const dynamic = "force-dynamic";
 
@@ -57,7 +57,24 @@ export const GET = withBilling(
       return NextResponse.json({ error: "Fund not found" }, { status: 404 });
     }
 
-    const rows = await readFundNavSeries(bwFundId, { startDate, endDate });
+    let rows: Awaited<ReturnType<typeof readFundNavSeries>>;
+    try {
+      rows = await readFundNavSeries(bwFundId, { startDate, endDate });
+    } catch (err) {
+      // The store exists but its dates do not decode: a server-side data
+      // fault, not a fund without NAV history.
+      if (err instanceof ZarrDateDecodeError) {
+        return NextResponse.json(
+          {
+            error: "NAV history for this fund could not be read",
+            code: "NAV_HISTORY_UNDECODABLE",
+            bw_fund_id: bwFundId,
+          },
+          { status: 500 },
+        );
+      }
+      throw err;
+    }
     if (rows.length === 0) {
       return NextResponse.json(
         {

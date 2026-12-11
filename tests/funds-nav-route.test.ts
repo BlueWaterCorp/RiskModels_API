@@ -11,10 +11,11 @@ vi.mock("@/lib/dal/funds-engine", () => ({
 
 vi.mock("@/lib/dal/funds-zarr-reader", () => ({
   readFundNavSeries: vi.fn(),
+  ZarrDateDecodeError: class ZarrDateDecodeError extends Error {},
 }));
 
 import { fetchFund } from "@/lib/dal/funds-engine";
-import { readFundNavSeries } from "@/lib/dal/funds-zarr-reader";
+import { readFundNavSeries, ZarrDateDecodeError } from "@/lib/dal/funds-zarr-reader";
 import type { BillingContext } from "@/lib/agent/billing-middleware";
 import { GET as wrappedGET } from "@/app/api/funds/[bw_fund_id]/nav/route";
 
@@ -105,6 +106,20 @@ describe("GET /api/funds/[bw_fund_id]/nav", () => {
     );
     expect(res.status).toBe(404);
     expect(vi.mocked(readFundNavSeries)).not.toHaveBeenCalled();
+  });
+
+  it("returns 500 when the NAV store exists but its dates do not decode", async () => {
+    vi.mocked(fetchFund).mockResolvedValue(FUND);
+    vi.mocked(readFundNavSeries).mockRejectedValue(
+      new ZarrDateDecodeError("ds_nav.zarr", "teo"),
+    );
+    const res = await GET(
+      req("/api/funds/BW-FUND-S000001243/nav"),
+      fakeContext,
+    );
+    expect(res.status).toBe(500);
+    const body = await res.json();
+    expect(body.code).toBe("NAV_HISTORY_UNDECODABLE");
   });
 
   it("returns 404 when zarr returns empty rows (registry exists)", async () => {

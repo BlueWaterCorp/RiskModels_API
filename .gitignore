@@ -100,6 +100,8 @@ public/openapi.json
 # Data directories (zarr stores, local caches)
 data/
 *.zarr/
+# Small zarr fixtures read by tests (e.g. tests/funds-nav-iso-teo.test.ts).
+!tests/fixtures/**/*.zarr/
 !mcp/data/
 !mcp/data/whitepaper/
 !mcp/data/whitepaper/*.md

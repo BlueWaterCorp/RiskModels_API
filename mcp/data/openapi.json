@@ -5279,7 +5279,7 @@
           "nav_history": {
             "type": "object",
             "nullable": true,
-            "description": "Trailing 12-month yfinance NAV history. `null` when the fund has no yfinance-resolvable ticker (~35% of the universe — institutional SMAs, separately-managed accounts, mutual funds without retail tickers). Pair with `portfolio_history` on the same teos to surface the gap between 13F-derived attribution and realised NAV (intra-quarter trading, fees, cash drag).\n",
+            "description": "Trailing 12-month yfinance NAV history. `null` when the fund has no yfinance-resolvable ticker (~35% of the universe — institutional SMAs, separately-managed accounts, mutual funds without retail tickers), or when the NAV store exists but its dates could not be read, in which case `data_quality_flags` contains `nav_history_undecodable`. Pair with `portfolio_history` on the same teos to surface the gap between 13F-derived attribution and realised NAV (intra-quarter trading, fees, cash drag).\n",
             "required": [
               "lookback_months",
               "n_periods",
@@ -5320,6 +5320,16 @@
                 }
               }
             }
+          },
+          "data_quality_flags": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "nav_history_undecodable"
+              ]
+            },
+            "description": "Codes for blocks that are null or partial because their source data could not be read, as distinct from data that does not exist. Empty when every block loaded.\n"
           },
           "_metadata": {
             "type": "object",
@@ -20920,6 +20930,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RateLimitExceeded"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The fund's NAV store exists but its dates could not be read (`code: NAV_HISTORY_UNDECODABLE`). A server-side data fault, not a fund without NAV history; not billed.\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }

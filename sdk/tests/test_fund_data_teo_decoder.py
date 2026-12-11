@@ -195,3 +195,30 @@ def test_the_p7_silent_misalignment_regression():
     assert decoded != "20454"
     assert decoded.startswith("20")  # 4-digit ISO year
     assert decoded.count("-") == 2   # YYYY-MM-DD shape
+
+
+# ---------------------------------------------------------------------------
+# ISO date strings (ds_nav.zarr, <U10) — RMAPI-50
+# ---------------------------------------------------------------------------
+
+
+def test_decodes_iso_strings():
+    """``<U10`` ISO dates decode directly, with a time suffix trimmed."""
+    arr = _FakeTeoArr(data=np.array(["2010-02-28", "2026-10-31", "2026-11-30T00:00:00"]))
+    out = _decode_teo_array(arr)
+    assert out.dtype == np.dtype("datetime64[D]")
+    assert [str(x) for x in out] == ["2010-02-28", "2026-10-31", "2026-11-30"]
+
+
+def test_iso_strings_keep_nat():
+    arr = _FakeTeoArr(data=np.array(["2026-01-31", "", "NaT"]))
+    out = _decode_teo_array(arr)
+    assert str(out[0]) == "2026-01-31"
+    assert np.isnat(out[1]) and np.isnat(out[2])
+
+
+def test_iso_strings_reject_non_dates():
+    import pytest
+
+    with pytest.raises(ValueError):
+        _decode_teo_array(_FakeTeoArr(data=np.array(["2026-01-31", "not-a-date"])))
