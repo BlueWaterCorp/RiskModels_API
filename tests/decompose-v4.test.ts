@@ -11,10 +11,9 @@ describe("DecomposeV4RequestSchema", () => {
     }
   });
 
-  it("accepts basis=lstar", () => {
+  it("rejects basis=lstar (removed 2026-12-11)", () => {
     const r = DecomposeV4RequestSchema.safeParse({ ticker: "AAPL", basis: "lstar" });
-    expect(r.success).toBe(true);
-    if (r.success) expect(r.data.basis).toBe("lstar");
+    expect(r.success).toBe(false);
   });
 
   it("rejects an unknown basis", () => {
@@ -50,17 +49,5 @@ describe("v4/decompose partition helpers", () => {
     expect(sumDefined(0.21, 0.05)).toBeCloseTo(0.26, 6);
     expect(sumDefined(0.21, null)).toBeCloseTo(0.21, 6);
     expect(sumDefined(null, null)).toBeNull();
-  });
-
-  it("L3 basis partition sums to ~1 (residual splits into style + stock_specific)", () => {
-    // market + sector + subsector + style_l3 + stock_specific_l3 ≈ 1, because
-    // l3_res_er ≈ style_er_l3 + stock_specific_er_l3.
-    const market = 0.55;
-    const sector = 0.13;
-    const subsector = 0.08;
-    const style_l3 = 0.07;
-    const stock_specific_l3 = 0.17;
-    const sum = market + sector + subsector + style_l3 + stock_specific_l3;
-    expect(Math.abs(sum - 1)).toBeLessThan(0.06);
   });
 });
