@@ -109,7 +109,7 @@ gcloud run deploy render-svc \
     --region us-central1 \
     --service-account render-svc@$(gcloud config get-value project).iam.gserviceaccount.com \
     --allow-unauthenticated=false \
-    --min-instances=1 \
+    --min-instances=0 \
     --max-instances=10 \
     --memory=2Gi \
     --cpu=2 \
@@ -177,12 +177,13 @@ gcloud run deploy render-svc \
 - `--allow-unauthenticated=false` — the service is internal; only the Vercel
   front-end (or a service account) should call it. Vercel attaches an
   OIDC token to the call.
-- `--min-instances=1` — keeps one instance always warm. A scale-to-zero
-  cold start is ~2-3s (Python + matplotlib container), which blows the
-  workspace's <5s first-artifact budget. One warm instance removes that
-  penalty; the cost is one always-on Cloud Run instance (small at this
-  CPU/memory). To apply to a running service without a full redeploy:
-  `gcloud run services update render-svc --region us-central1 --min-instances=1`.
+- `--min-instances=0` — scale to zero when idle (Conrad, 2026-12-01; took
+  effect 2026-12-12). One always-warm instance cost ~$2.60/day (~$78/month).
+  Measured 2026-12-12: a render after ~20 min idle took 24 s versus 7 s warm;
+  the riskmodels.net placeholder counts the wait and says a first chart can take
+  about 30 s. After any deploy or `services update`, check that `traffic` points
+  at the new revision: the 12-01 min-0 update created a revision that never took
+  traffic because traffic was pinned to the old one.
 - `--memory=2Gi --cpu=2` — matplotlib + numpy + xarray comfortably fit;
   PDF render uses ~600 MB peak.
 - `--timeout=60s` — render-from-canonical-JSON completes in <3s warm; the
