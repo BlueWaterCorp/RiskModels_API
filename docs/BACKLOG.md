@@ -26,10 +26,20 @@ Process: `BWMACRO/docs/architecture/BACKLOG_LEDGER_CHECKLIST_PROCESS.md`.
 **Impact:** IMPROVEMENT · Long-short sheet, phase 1 (internal). Two pages from reported NAV and N-PORT signed positions over NET_ASSETS: statistics (CAGR, vol, Sharpe, Sortino, max DD, Calmar, best/worst, % positive, beta, 36m beta, correlation, CAPM alpha, up/down capture), monthly grid, rolling 12m, drawdown; long/short/gross/net history, top longs and shorts, sector long/short/net, holdings-implied vs realised beta, ERM3 L3 hedge legs. … **Needs:** engineering.
 From the archived master, row F.27 (`BWMACRO/docs/ceo/archive/MASTER_BACKLOG_2026-10.md`; full text and evidence there). Status at archive: F.27: Moved 2026-10-10 to the RiskModels_API session building the long-short endpoint. Draft code (data and stats modules with each statistic …. Note: owned by the RiskModels_API long-short session.
 
-## RMAPI-3 · Anthropic Connectors directory submission
+## RMAPI-3 · Anthropic Connectors directory: approved 2026-12-15, publish pending
 
-**Impact:** BLOCKED · Anthropic Connectors directory submission. OAuth connector live (E.20). Prep done 2026-09-02: tool title/`readOnlyHint` audit clean; listing copy + portal fields in `RiskModels_API/docs/gtm/anthropic-directory-submissions.md`; `.app/privacy` → `.net/privacy` redirect in `next.config.mjs` (deploy with API). CEO: submit remote MCP `https://riskmodels.app/api/mcp/sse` (OAuth DCR) via Claude.ai Directory … **Needs:** Anthropic directory review.
-From the archived master, row E.24 (`BWMACRO/docs/ceo/archive/MASTER_BACKLOG_2026-10.md`; full text and evidence there). Status at archive: E.24: Deployed 2026-09-02; plugin directory submitted. E.24 blocked: personal Claude Pro has no Organization Directory — needs Blue Water ….
+**Impact:** IMPROVEMENT · The hosted MCP connector (`https://riskmodels.app/api/mcp/sse`, OAuth) was approved as a
+community connector on 2026-12-15 (Directory team email, conrad@bwmacro.com, "Anthropic MCP Directory Follow-Up").
+It is not live until published, so directory users cannot find or add it. **Needs:** Conrad (publish), then engineering.
+
+Steps, in order:
+1. Check the portal listing against the live connector before publishing: description, tagline and tool list
+   (`docs/gtm/anthropic-directory-submissions.md` §2 was last edited 2026-10-10; the filer, fund and
+   selection-vs-drift tools came later). Portal: https://claude.ai/admin-settings/directory/submissions/riskmodels
+2. Conrad publishes from the portal (or replies to the email to have the Directory team publish).
+3. Verify https://claude.ai/directory/connectors/riskmodels loads and Connect from a fresh account lists the tools
+   with data (the unticked "populated reviewer account" item in the submissions doc).
+4. Close this item with a ledger line `[verified: listing live + connect]`; draft channel copy for owner approval.
 
 ## RMAPI-4 · render-svc has no filer loader, so filer artifacts cannot render at an arbitrary as-of
 
