@@ -2,7 +2,7 @@
  "schema_version": "etf-register/1.0",
  "source": "ERM3 erm3/shared/etf_register.py (ETF_HIERARCHY + ETF_METADATA proxies)",
  "generated_by": "scripts/export_etf_register_json.py",
- "n_entries": 137,
+ "n_entries": 142,
  "etfs": {
   "AGG": {
    "role": "macro:fixed_income"
@@ -142,6 +142,9 @@
   "IWS": {
    "role": "broad_market"
   },
+  "IWV": {
+   "role": "broad_market"
+  },
   "IYE": {
    "role": "subsector"
   },
@@ -182,6 +185,9 @@
    "role": "subsector"
   },
   "LQD": {
+   "role": "macro:fixed_income"
+  },
+  "MBB": {
    "role": "macro:fixed_income"
   },
   "MDY": {
@@ -234,6 +240,9 @@
   },
   "RSPT": {
    "role": "subsector"
+  },
+  "SCHB": {
+   "role": "broad_market"
   },
   "SCHD": {
    "role": "style"
@@ -301,6 +310,9 @@
   "VLUE": {
    "role": "style"
   },
+  "VMBS": {
+   "role": "macro:fixed_income"
+  },
   "VNQ": {
    "role": "subsector"
   },
@@ -324,6 +336,9 @@
   },
   "VTV": {
    "role": "style"
+  },
+  "VTWO": {
+   "role": "broad_market"
   },
   "VUG": {
    "role": "style"
