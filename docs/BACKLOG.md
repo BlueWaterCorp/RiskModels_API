@@ -39,8 +39,7 @@ as a custom connector: sign-up, the $20 credit, one tool with data, and the mess
 
 Steps, in order:
 1. Check the portal listing against the live connector before publishing: description, tagline and tool list
-   (`docs/gtm/anthropic-directory-submissions.md` §2 was last edited 2026-10-10; the filer, fund and
-   selection-vs-drift tools came later). Portal: https://claude.ai/admin-settings/directory/submissions/riskmodels
+   (copy to paste: `docs/gtm/anthropic-directory-submissions.md` §2, rewritten 2026-12-19 from the live tools). Portal: https://claude.ai/admin-settings/directory/submissions/riskmodels
 2. Conrad publishes from the portal (or replies to the email to have the Directory team publish).
 3. Verify https://claude.ai/directory/connectors/riskmodels loads and Connect from a fresh account lists the tools
    with data (the unticked "populated reviewer account" item in the submissions doc).

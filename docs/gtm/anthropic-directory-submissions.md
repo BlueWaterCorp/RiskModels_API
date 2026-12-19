@@ -66,11 +66,45 @@ SSOT edits: `RiskModels_API/claude-plugin/`. Publish: `scripts/sync-claude-plugi
 
 ### Listing copy (portal)
 
-- **Name:** RiskModels  
-- **Tagline:** Factor risk, ETF hedges, PIT fundamentals for US equities  
-- **Description:** Hosted MCP for ERM3 L1/L2/L3 variance decomposition, tradeable ETF hedge ratios, portfolio hedges, rankings, and point-in-time quarterly fundamentals with a CAPM cost-of-capital layer. Free connect; metered per call. Realized/historical analytics only — not investment advice.  
-- **Primary use cases:** Equity risk decomposition; hedge construction; PIT fundamentals / WACC; residual screening  
-- **Data handling:** First-party API (riskmodels.app); no PHI  
+Rewritten 2026-12-19 from the 26 live tools. Portal limits: name 100 characters, one-liner 200, description 2,000, at
+least three example prompts (https://claude.com/docs/connectors/building/submission, directory policy 3.E).
+
+**Name:** RiskModels
+
+**One-liner:** US equity factor risk, ETF hedge ratios, portfolio exposure, and fund, 13F and ETF holdings. Read-only, end-of-day data.
+
+**Description:**
+
+```text
+RiskModels gives Claude read-only access to US equity risk data from the ERM3 factor model. It separates each stock's risk into market, sector, subsector and stock-specific parts and gives the ETF hedge ratios for each layer.
+
+What you can do:
+- Stocks: see risk by layer, compare up to 100 tickers, get daily returns split into factor and stock-specific parts, and size an ETF hedge for a position.
+- Portfolios: measure the risk of a long-only or long/short book, find the ETF trades that would offset its market, sector and subsector exposure, and separate stock selection from drift in past results.
+- Funds and managers: look up mutual funds, 13F filers and ETFs, with holdings, concentration, history and active share against style benchmarks.
+- Markets: rank and screen stocks, find peers, and pull macro factor and sector ETF returns.
+- Fundamentals: point-in-time quarterly ratios and cost of capital, using only filings available on the date you choose.
+
+If you link a brokerage account on riskmodels.net, Claude can also read those positions. The connector cannot place trades, move money or change your account.
+
+You sign in with a RiskModels account. New accounts receive $20 of credit with no card required. Most tools charge per call from that credit; current prices are at riskmodels.app/pricing.
+
+Data is historical and updated at end of day. Fund and 13F holdings follow the latest filings, so they lag the market. Results are model estimates for research and information. They are not forecasts or investment advice.
+```
+
+**Use cases / example prompts:**
+
+1. Break down NVDA's risk into market, sector, subsector and stock-specific parts, and show the ETF hedge for a $100,000 position.
+2. Compare the risk of AAPL, MSFT and NVDA side by side.
+3. I am long $50,000 of NVDA and short $30,000 of AMD. What is my market exposure, and which ETF trades would offset it?
+4. Show Fidelity Contrafund's largest holdings and how its returns split between market, sector and stock-specific.
+5. What are Berkshire Hathaway's largest reported 13F positions, and how concentrated is the portfolio?
+
+**Before connecting:** a RiskModels account, created at sign-in. No card or paid plan is needed to start. Linking a brokerage account on riskmodels.net is optional.
+
+**Reads or writes:** reads only.
+
+**Data handling:** first-party API (riskmodels.app). The connector can return the signed-in user's own linked brokerage positions. No health data, no sponsored content, no financial transactions.
 
 ---
 
