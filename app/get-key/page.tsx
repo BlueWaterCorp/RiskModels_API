@@ -731,7 +731,8 @@ function GetKeyPage() {
     return (
       <div className="min-h-screen bg-zinc-950 flex items-center justify-center px-4">
         <div className="w-full max-w-md">
-          <div className="mb-8 text-center">
+          {/* Once the link is sent, the sign-in choices no longer apply. */}
+          {!emailSent && <div className="mb-8 text-center">
             <p className="rm-label">{connecting ? 'Connector' : 'API key'}</p>
             <h1 className="rm-h1 mt-3 !text-[2.25rem]">
               {connecting ? 'Create an account or sign in' : 'Get an API key'}
@@ -756,14 +757,19 @@ function GetKeyPage() {
                 <Link href="/docs/agent-integration" className="rm-link">connector setup</Link>.
               </p>
             )}
-          </div>
+          </div>}
 
           {emailSent ? (
             <div className="rounded-xl border border-zinc-800 bg-zinc-900 p-8 text-center">
               <Mail size={32} className="mx-auto text-blue-400 mb-3" />
-              <h2 className="text-zinc-100 font-semibold text-lg mb-2">Check your inbox</h2>
+              <h1 className="text-zinc-100 font-semibold text-lg mb-2">Check your inbox</h1>
               <p className="text-zinc-400 text-sm">
-                We sent a sign-in link to <span className="text-zinc-200 font-medium">{email}</span>. Click it to continue.
+                We sent a sign-in link to <span className="text-zinc-200 font-medium">{email}</span>. The subject is
+                &ldquo;Your secure login for RiskModels&rdquo;.
+              </p>
+              <p className="text-zinc-400 text-sm mt-3" data-testid="email-link-rules">
+                Open it in this browser within 10 minutes. The link works once. If it is not in your inbox, check your
+                other folders and spam.
               </p>
               <button onClick={() => { setEmailSent(false); setEmail(''); }} className="mt-6 text-xs text-zinc-500 hover:text-zinc-300 transition-colors">
                 Use a different email
@@ -876,7 +882,7 @@ function GetKeyPage() {
               <p className="text-center text-xs text-zinc-500">New accounts are created automatically.</p>
             </div>
           )}
-          {!connecting && <p className="text-xs text-zinc-500 mt-3">
+          {!connecting && !emailSent && <p className="text-xs text-zinc-500 mt-3">
             After sign-in your first API key is created and shown once on this page; usage is under{' '}
             <Link href="/account/usage" className="text-primary hover:underline">
               Account → Usage
