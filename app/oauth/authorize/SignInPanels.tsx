@@ -13,9 +13,9 @@ const FIELD =
   "w-full rounded-sm border border-[var(--rm-rule)] bg-[var(--rm-plate)] px-3 py-2.5 text-sm text-[var(--rm-ink)]";
 
 /**
- * Signed-out view of /oauth/authorize: password sign-in beside account creation.
- * Server-rendered; the password form works without JavaScript. On phones the
- * account panel comes first, because most connector visitors are new.
+ * Signed-out view of /oauth/authorize: account creation beside password sign-in.
+ * Server-rendered; the password form works without JavaScript. Account creation
+ * comes first, because most connector visitors are new.
  */
 export function SignInPanels({
   params,
@@ -32,10 +32,34 @@ export function SignInPanels({
       <div className="w-full max-w-4xl">
         <p className="rm-label">Connect to RiskModels</p>
         <div className="mt-3 grid overflow-hidden rounded-sm border border-[var(--rm-navy)] md:grid-cols-2">
-          <section aria-labelledby="oauth-signin-title" className="bg-[var(--rm-plate)] p-6 sm:p-8">
-            <h1 id="oauth-signin-title" className="rm-h2">
-              Sign in
+          <section
+            aria-labelledby="oauth-create-title"
+            className="flex flex-col bg-[var(--rm-navy)] p-6 text-[var(--rm-on-navy)] sm:p-8"
+          >
+            <h1 id="oauth-create-title" className="rm-h2 !text-[var(--rm-on-navy)]">
+              Create an account
             </h1>
+            <p className="mt-2 text-sm">New to RiskModels? Start here.</p>
+            <ul className="mt-5 list-disc space-y-2 pl-5 text-sm">
+              <li>{`$${STARTER_CREDIT_USD} of credit, no card needed`}</li>
+              <li>Use Google, GitHub, or an email link</li>
+              <li>You return here to approve the connection</li>
+            </ul>
+            <div className="mt-6 md:mt-auto md:pt-6">
+              <Link
+                href={accountHref}
+                data-testid="oauth-create-account"
+                className="flex min-h-[2.75rem] w-full items-center justify-center rounded-sm bg-[var(--rm-on-navy)] px-5 text-[0.9375rem] font-medium text-[var(--rm-navy)] !no-underline hover:opacity-90"
+              >
+                Create an account
+              </Link>
+            </div>
+          </section>
+
+          <section aria-labelledby="oauth-signin-title" className="bg-[var(--rm-plate)] p-6 sm:p-8">
+            <h2 id="oauth-signin-title" className="rm-h2">
+              Sign in
+            </h2>
             <p className="mt-2 text-sm text-[var(--rm-muted)]">For accounts with a password.</p>
             {loginError ? (
               <p className="mt-4 text-sm text-[var(--rm-bad)]" role="alert" data-testid="oauth-login-error">
@@ -89,30 +113,6 @@ export function SignInPanels({
                 Use Google, GitHub, or an email link
               </Link>
             </p>
-          </section>
-
-          <section
-            aria-labelledby="oauth-create-title"
-            className="order-first flex flex-col bg-[var(--rm-navy)] p-6 text-[var(--rm-on-navy)] sm:p-8 md:order-none"
-          >
-            <h2 id="oauth-create-title" className="rm-h2 !text-[var(--rm-on-navy)]">
-              Create an account
-            </h2>
-            <p className="mt-2 text-sm">New to RiskModels? Start here.</p>
-            <ul className="mt-5 list-disc space-y-2 pl-5 text-sm">
-              <li>{`$${STARTER_CREDIT_USD} of credit, no card needed`}</li>
-              <li>Use Google, GitHub, or an email link</li>
-              <li>You return here to approve the connection</li>
-            </ul>
-            <div className="mt-6 md:mt-auto md:pt-6">
-              <Link
-                href={accountHref}
-                data-testid="oauth-create-account"
-                className="flex min-h-[2.75rem] w-full items-center justify-center rounded-sm bg-[var(--rm-on-navy)] px-5 text-[0.9375rem] font-medium text-[var(--rm-navy)] !no-underline hover:opacity-90"
-              >
-                Create an account
-              </Link>
-            </div>
           </section>
         </div>
       </div>
