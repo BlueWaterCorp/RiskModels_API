@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-19 — Smaller MCP responses; no performance figures in the residual signal note
+
+- MCP `riskmodels_get_returns` returns the date, daily return and closing price by default. `include_hedge_ratios: true` adds the daily hedge ratios, explained-risk shares and combined factor returns it used to return. One year of a stock was about 210,000 characters, more than MCP clients display.
+- MCP `riskmodels_get_fund` summarizes the snapshot's daily portfolio series (date range and row count). `include_daily: true` returns the rows.
+- Both responses name what was left out and how to request it. The REST responses of `GET /ticker-returns` and `GET /funds/snapshot/{bw_fund_id}` are unchanged.
+- `capacity_note` on the residual signal endpoints no longer quotes Sharpe ratios; the capacity limit and the "not a standalone strategy" statement stay. The API reference, docs and SDK docstrings match.
+
 ## 2026-12-10 — Fund NAV history served again (RMAPI-50)
 
 - `GET /api/funds/snapshot/{bw_fund_id}` returns `nav_history` (trailing 12 months of month-end NAV) for funds with a NAV store. It had been `null` for every fund: the NAV store's dates are ISO strings, and the reader decoded only numeric dates. `GET /api/funds/{bw_fund_id}/nav` returned 404 for the same reason and now returns the series.

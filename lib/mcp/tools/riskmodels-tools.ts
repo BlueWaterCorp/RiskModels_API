@@ -279,6 +279,62 @@ async function entityWithIncludes(
   return out;
 }
 
+/** Columns riskmodels_get_returns keeps per day unless include_hedge_ratios is true. */
+const RETURNS_CORE_COLUMNS = ["date", "returns_gross", "price_close"] as const;
+
+const isRecord = (x: unknown): x is Record<string, unknown> =>
+  typeof x === "object" && x !== null && !Array.isArray(x);
+
+/**
+ * GET /ticker-returns carries 18 hedge and explained-risk columns per day for a
+ * stock (about 210,000 characters a year as tool text), more than MCP clients
+ * display. Keep the return and price columns and name what was left out.
+ */
+export function compactReturns(payload: Record<string, unknown>): Record<string, unknown> {
+  if (!Array.isArray(payload.data)) return payload;
+  const omitted = new Set<string>();
+  const data = payload.data.map((row) => {
+    if (!isRecord(row)) return row;
+    const kept: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(row)) {
+      if ((RETURNS_CORE_COLUMNS as readonly string[]).includes(key)) kept[key] = value;
+      else omitted.add(key);
+    }
+    return kept;
+  });
+  if (omitted.size === 0) return payload;
+  return {
+    ...payload,
+    data,
+    omitted: { columns: [...omitted], how_to_include: "Call again with include_hedge_ratios: true." },
+  };
+}
+
+/**
+ * The fund snapshot's portfolio_daily block is most of its size (272 daily rows
+ * for a typical fund). Replace the rows with their count and date range.
+ */
+export function compactFundSnapshot(body: Record<string, unknown>): Record<string, unknown> {
+  const snapshot = body.snapshot;
+  if (!isRecord(snapshot) || !isRecord(snapshot.portfolio_daily)) return body;
+  const { rows, ...rest } = snapshot.portfolio_daily;
+  if (!Array.isArray(rows) || rows.length === 0) return body;
+  const teo = (row: unknown) => (isRecord(row) ? (row.teo ?? null) : null);
+  return {
+    ...body,
+    snapshot: {
+      ...snapshot,
+      portfolio_daily: {
+        ...rest,
+        first_teo: teo(rows[0]),
+        last_teo: teo(rows[rows.length - 1]),
+        rows_omitted: rows.length,
+        how_to_include: "Call again with include_daily: true.",
+      },
+    },
+  };
+}
+
 const SNAPSHOT_PARAM = (what: string) =>
   z
     .boolean()
@@ -419,7 +475,7 @@ export function registerRiskModelsTools(
       title: "RiskModels Stock Total Returns",
       annotations: READ_ONLY_TOOL_ANNOTATIONS,
       description:
-        "Use when you need the daily dividend-adjusted total returns of one US stock or ETF over 1-15 years. Not for returns split into factor and residual parts (use riskmodels_get_return_attribution) or residual returns at the recommended hedge depth (use riskmodels_get_residual_returns). Returns, from GET /ticker-returns, the daily return series (decimal, 0.01 = 1%) with each day's L3 market, sector and subsector hedge ratios and explained-risk shares; history is point-in-time. ETFs have three capabilities, any combination per fund: cascade (SPY, sector and subsector hedge legs), priced (daily returns, covariance, beta to SPY) and holdings (look-through); only priced ETFs return rows, and an empty response says why (etf_outside_priced_universe or etf_no_return_history_in_window) and is not billed. " +
+        "Use when you need the daily dividend-adjusted total returns of one US stock or ETF over 1-15 years. Not for returns split into factor and residual parts (use riskmodels_get_return_attribution) or residual returns at the recommended hedge depth (use riskmodels_get_residual_returns). Returns, from GET /ticker-returns, the daily return series (decimal, 0.01 = 1%) with the closing price; include_hedge_ratios adds each day's hedge ratios, explained-risk shares and combined factor returns at L1, L2 and L3 for a stock, which makes the response about six times larger; history is point-in-time. ETFs have three capabilities, any combination per fund: cascade (SPY, sector and subsector hedge legs), priced (daily returns, covariance, beta to SPY) and holdings (look-through); only priced ETFs return rows, and an empty response says why (etf_outside_priced_universe or etf_no_return_history_in_window) and is not billed. " +
         EOD +
         " Price: $0.02 per call plus $0.01 per year of history beyond the first; $0 when no rows return.",
       inputSchema: {
@@ -431,9 +487,17 @@ export function registerRiskModelsTools(
           .max(15)
           .optional()
           .describe("Years of daily history, integer 1-15, e.g. 3 (default 1)"),
+        include_hedge_ratios: z
+          .boolean()
+          .optional()
+          .describe("true adds each day's L1, L2 and L3 hedge ratios and explained-risk shares (large), e.g. true (default false)"),
       },
     },
-    async ({ ticker, years }) => run(() => sdk.getReturns(ticker, { years })),
+    async ({ ticker, years, include_hedge_ratios }) =>
+      run(async () => {
+        const payload = await sdk.getReturns(ticker, { years });
+        return include_hedge_ratios ? payload : compactReturns(payload);
+      }),
   );
 
   server.registerTool(
@@ -1260,10 +1324,14 @@ export function registerRiskModelsTools(
       title: "RiskModels Mutual Fund",
       annotations: READ_ONLY_TOOL_ANNOTATIONS,
       description:
-        "Use when you want a US mutual fund's profile, return decomposition, hedge ratios and style-box ranks, and optionally its full holdings, latest ETF hedge ratios, NAV history, portfolio return history or latest metrics row. Not for finding the bw_fund_id (use riskmodels_search) or comparing the fund with a benchmark (use riskmodels_get_benchmark_fit). Returns { snapshot, holdings, includes, billing }: snapshot from GET /funds/snapshot/{bw_fund_id} (registry details, latest return decomposition and diagnostics, top 25 holdings, L1/L2/L3 ETF hedge ratios, a 12-month portfolio time series and the fund's rank within its style box on each ranked metric), omitted when snapshot is false; holdings, only when holdings_limit is set, from GET /funds/{bw_fund_id}/holdings (latest filed SEC N-PORT report, ranked by absolute market value, signed weights, long/short/net/gross totals and ticker coverage); includes, one block per include value, each the route's own response with its own date fields (teo, end_teo or report_date) or { ok: false, status, error } when that call failed; billing, the list price of each call that succeeded (base_usd, includes_usd, total_usd). Holdings follow the latest N-PORT filing; metrics use end-of-day prices. Price: $0.05 for the snapshot, plus $0.02 for holdings and $0.02 per include value.",
+        "Use when you want a US mutual fund's profile, return decomposition, hedge ratios and style-box ranks, and optionally its full holdings, latest ETF hedge ratios, NAV history, portfolio return history or latest metrics row. Not for finding the bw_fund_id (use riskmodels_search) or comparing the fund with a benchmark (use riskmodels_get_benchmark_fit). Returns { snapshot, holdings, includes, billing }: snapshot from GET /funds/snapshot/{bw_fund_id} (registry details, latest return decomposition and diagnostics, top 25 holdings, L1/L2/L3 ETF hedge ratios, a 12-month portfolio time series and the fund's rank within its style box on each ranked metric; the daily portfolio series is summarized unless include_daily is true), omitted when snapshot is false; holdings, only when holdings_limit is set, from GET /funds/{bw_fund_id}/holdings (latest filed SEC N-PORT report, ranked by absolute market value, signed weights, long/short/net/gross totals and ticker coverage); includes, one block per include value, each the route's own response with its own date fields (teo, end_teo or report_date) or { ok: false, status, error } when that call failed; billing, the list price of each call that succeeded (base_usd, includes_usd, total_usd). Holdings follow the latest N-PORT filing; metrics use end-of-day prices. Price: $0.05 for the snapshot, plus $0.02 for holdings and $0.02 per include value.",
       inputSchema: {
         bw_fund_id: z.string().min(1).describe("Fund id, e.g. BW-FUND-S000019457"),
         snapshot: SNAPSHOT_PARAM("fund"),
+        include_daily: z
+          .boolean()
+          .optional()
+          .describe("true returns the snapshot's daily portfolio series in full (large), e.g. true (default false: its date range and row count)"),
         holdings_limit: z
           .number()
           .int()
@@ -1285,7 +1353,7 @@ export function registerRiskModelsTools(
         lag_basis: LAG_BASIS_PARAM,
       },
     },
-    async ({ bw_fund_id, snapshot = true, holdings_limit, include, history_months, start_date, end_date, lag_basis }) => {
+    async ({ bw_fund_id, snapshot = true, include_daily, holdings_limit, include, history_months, start_date, end_date, lag_basis }) => {
       const wanted = [...new Set<string>(include ?? [])];
       if (!snapshot && holdings_limit === undefined && wanted.length === 0) {
         return toolErrorResult({
@@ -1302,8 +1370,8 @@ export function registerRiskModelsTools(
         attribution_history: { path: `/funds/${id}/attribution-history`, query: attributionQuery, usd: 0.02 },
         metrics: { path: `/funds/${id}`, usd: 0.02 },
       };
-      return run(() =>
-        entityWithIncludes(
+      return run(async () => {
+        const body = await entityWithIncludes(
           sdk,
           {
             snapshot: snapshot ? { path: `/funds/snapshot/${id}`, usd: 0.05 } : undefined,
@@ -1313,8 +1381,9 @@ export function registerRiskModelsTools(
                 : { path: `/funds/${id}/holdings`, query: { limit: holdings_limit }, usd: 0.02 },
           },
           Object.fromEntries(wanted.map((n) => [n, legs[n]!])),
-        ),
-      );
+        );
+        return include_daily ? body : compactFundSnapshot(body);
+      });
     },
   );
 

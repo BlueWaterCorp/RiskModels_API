@@ -1,6 +1,6 @@
 # RiskModels_API Backlog — OPEN items only
 
-**Id prefix:** `RMAPI` · **Next id:** `RMAPI-52`
+**Id prefix:** `RMAPI` · **Next id:** `RMAPI-53`
 
 **If it is in this file, it is open.** Closed work moves to `LEDGER.md` in the PR that closes it — the PR body says
 `Backlog: closes RMAPI-n` (or `Backlog: none`), and the same diff cuts the item and appends
@@ -31,6 +31,11 @@ From the archived master, row F.27 (`BWMACRO/docs/ceo/archive/MASTER_BACKLOG_202
 **Impact:** IMPROVEMENT · The hosted MCP connector (`https://riskmodels.app/api/mcp/sse`, OAuth) was approved as a
 community connector on 2026-12-15 (Directory team email, conrad@bwmacro.com, "Anthropic MCP Directory Follow-Up").
 It is not live until published, so directory users cannot find or add it. **Needs:** Conrad (publish), then engineering.
+
+Checked 2026-12-19: all 26 tools returned data on production through an existing account's connector. Two fixes came
+out of it (response size of `riskmodels_get_returns` / `riskmodels_get_fund`; Sharpe figures in the residual signal
+note): confirm they are deployed before publishing. Do the new-account connect in step 3 before publishing as well,
+as a custom connector: sign-up, the $20 credit, one tool with data, and the message once credit runs out.
 
 Steps, in order:
 1. Check the portal listing against the live connector before publishing: description, tagline and tool list
@@ -248,6 +253,10 @@ Candidates, check before building:
 1. Refresh any filer AUM / size-tier index or cache from the republished stores (separate from RMAPI-12, Baupost's stale 2024 index).
 2. The first FUNDS publish will write consolidated metadata only (Funds_DAG FDAG-115); run the 200-fund / 200-filer parity check against the live endpoints with it.
 
+Live check 2026-12-19 (`GET /13f/filers/search`, `latest_aum_usd`, 9 affected filers): 7 plausible, including Parkwood
+(CIK 0001597823) at $1,450,155,000. Still wrong: LM Advisors (CIK 0002011314) $899,583 across 230 holdings at
+2026-09-30, and Somerset Capital (CIK 0001616009) $8,118 at 2023-12-31. Both are on FDAG-140's second-pass list.
+
 
 ## RMAPI-48 · FINOS Workspace connector: Manager Skill Review widget (suggested by BigQuery) (2026-12-07)
 
@@ -261,3 +270,16 @@ Open before merge: (1) licensed-data review of what the widget shows; (2) the in
 **Needs:** Conrad (owner-side): refresh the app's tools in ChatGPT or the OpenAI app dashboard (or disconnect and reconnect), start a new conversation, then run `riskmodels_get_fund` with `bw_fund_id: "BW-FUND-S000009228"`, `snapshot: false`, `include: ["attribution_history"]`, `start_date: "2021-05-24"`, `end_date: "2026-05-29"`, once with `lag_basis: "report_date"` and once with `"available_at"`. Expected: 1260 sessions each; available_at has 13 null sessions 2022-05-03..05-19.
 
 Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the available_at clock on 2022-05-20, while `ds_ph.zarr` gives filing date 2022-04-27 (asked the Funds Agent 2026-12-10). The available_at column also has no finite session before 2020-01-29.
+
+## RMAPI-52 · MCP descriptions and data that disagree with what the tools return (2026-12-19)
+
+**Impact:** IMPROVEMENT · An agent that trusts the tool text gets something else. Found running all 26 tools on production.
+**Needs:** engineering
+
+1. `riskmodels_get_factor_returns` (kind macro) and `GET /macro-factors` say the default is ten macro factors; the
+   response has 18, adding momentum, quality, low_vol, value, growth, size, dividend and moat. `riskmodels_get_macro_correlation`
+   also returns 18. Decide which is right and make the text, the OpenAPI spec and the default agree.
+2. `riskmodels_get_etf` for SMH returned holdings as of 2026-11-18 on 2026-12-19. Check whether the published ETF
+   holdings store stopped there or the route reads an old vintage; if the store, move the item to its owner.
+3. `riskmodels_get_filer` gives Parkwood two totals in one response: snapshot `total_aum_usd` $1,182,801,000 (mapped
+   positions) and holdings `total_aum_usd` $1,450,155,000 (as filed). The AUM field clean-up above covers the names.

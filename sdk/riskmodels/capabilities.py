@@ -769,8 +769,8 @@ _SDK_METHODS: list[dict[str, Any]] = [
         "description": (
             "User-defined basket aggregator over the Phase D L3 residual mean-reversion signal. "
             "1–500 tickers in one call; equal-weight default; optional weights[] aligned to tickers; "
-            "optional signal_quality_min_quintile gate (Phase B: gross Sharpe lifts from ~0.79 to ~1.28 "
-            "at quintile 5). Returns the weighted aggregate + decile and quality-quintile histograms + "
+            "optional signal_quality_min_quintile gate (5 = cleanest subsector "
+            "tracking). Returns the weighted aggregate + decile and quality-quintile histograms + "
             "per-member rows. Tickers absent from ds_erm3_residual_signal are silently dropped — see "
             "coverage.missing_tickers on the response. Combo-input building block, NOT a standalone strategy."
         ),

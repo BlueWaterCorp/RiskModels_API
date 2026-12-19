@@ -15,7 +15,7 @@ Per-ticker calls + client-side aggregation works, but:
 
 - **Costs scale with basket size** — 50 tickers = 50 round-trips at $0.02 each = $1.00. The basket endpoint is one $0.02 call.
 - **Aggregation isn't trivial** — weighted means must skip nulls, quality-gating across the basket has subtle interactions with the weight normalization, and decile distributions need histogram bookkeeping. Server-side aggregation does it once correctly.
-- **The signal-quality gate has real effect** — Phase B research shows gross Sharpe rises from ~0.79 (universe-wide decile L/S) to ~1.28 within signal_quality_quintile = 5 (the names that track their subsector tightly). The basket endpoint exposes that gate as a one-arg request param.
+- **The signal-quality gate is one parameter** — `signal_quality_min_quintile` keeps only names that track their subsector tightly (signal_quality_quintile = 5 is the tightest).
 
 ## Request
 
@@ -125,7 +125,7 @@ body["coverage"]                         # → what landed in the aggregate
 
 ## Capacity disclosure
 
-Every response carries the same `capacity_note` as the per-ticker surfaces. Phase B finding (`BWMACRO/research/phase_b_minimum_experiment_results.md`): gross Sharpe ~0.79 on a decile long-short with 5-day horizon, rising to ~1.28 in signal_quality_quintile = 5. **Net** of Kissell-Glantz market impact, standalone deployment caps near ~$1M book size — designed as a **combo input**, not a standalone strategy.
+Every response carries the same `capacity_note` as the per-ticker surfaces. **Net** of Kissell-Glantz market impact, standalone deployment caps near ~$1M book size — designed as a **combo input**, not a standalone strategy.
 
 ## Related
 
