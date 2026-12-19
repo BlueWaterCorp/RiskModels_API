@@ -17,13 +17,12 @@
  *     is what the next account sees.
  */
 import Link from "next/link";
-import Script from "next/script";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { appOrigin, getClient, redirectUriRegistered, OAUTH_SCOPE } from "@/lib/oauth/server";
-import { AUTHORIZE_PARAMS, signInPathFor } from "@/lib/oauth/authorize-return";
-import { STARTER_CREDIT_USD } from "@/lib/agent/billing-terms";
-import { TURNSTILE_SCRIPT_URL, turnstileSiteKey } from "@/lib/auth/captcha";
+import { AUTHORIZE_PARAMS } from "@/lib/oauth/authorize-return";
+import { turnstileSiteKey } from "@/lib/auth/captcha";
+import { SignInPanels } from "./SignInPanels";
 
 export const dynamic = "force-dynamic";
 
@@ -93,90 +92,9 @@ export default async function AuthorizePage({
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) {
-    const loginError = str(sp.login_error);
-    // Unset: no widget, no script, form unchanged (and it works without JS).
-    const turnstileKey = turnstileSiteKey();
+    // turnstileKey unset: no widget, no script, form unchanged (and it works without JS).
     return (
-      <main className="min-h-[70vh] flex items-center justify-center px-4 py-10">
-        <div className="max-w-md w-full rounded-xl border border-zinc-800 bg-zinc-950 p-6">
-          <div className="text-xs uppercase tracking-widest text-zinc-500">RiskModels — sign in</div>
-          <h1 className="mt-2 text-xl font-semibold text-zinc-100">Sign in to connect</h1>
-          <p className="mt-3 text-sm text-zinc-400">
-            Have a RiskModels password? Sign in here. No email link, code, or extra verification.
-          </p>
-          {loginError === "rate" ? (
-            <p className="mt-4 text-sm text-amber-200/90" data-testid="oauth-login-error">
-              Too many sign-in attempts. Wait a few minutes and try again.
-            </p>
-          ) : loginError === "captcha" ? (
-            <p className="mt-4 text-sm text-amber-200/90" data-testid="oauth-login-error">
-              The verification check did not complete. Wait for it to finish, then sign in again.
-            </p>
-          ) : loginError ? (
-            <p className="mt-4 text-sm text-red-300" data-testid="oauth-login-error">
-              That email or password did not match.
-            </p>
-          ) : null}
-          <form method="POST" action="/api/oauth/authorize/password" className="mt-5 space-y-3">
-            {AUTHORIZE_PARAMS.map((k) => {
-              const v = str(sp[k]);
-              return v ? <input key={k} type="hidden" name={k} value={v} /> : null;
-            })}
-            <div>
-              <label htmlFor="oauth-email" className="block text-sm font-medium text-zinc-300 mb-1.5">
-                Email
-              </label>
-              <input
-                id="oauth-email"
-                name="email"
-                type="email"
-                required
-                autoComplete="username"
-                className="w-full px-3 py-2.5 rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-100 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="oauth-password" className="block text-sm font-medium text-zinc-300 mb-1.5">
-                Password
-              </label>
-              <input
-                id="oauth-password"
-                name="password"
-                type="password"
-                required
-                autoComplete="current-password"
-                className="w-full px-3 py-2.5 rounded-lg bg-zinc-900 border border-zinc-700 text-zinc-100 text-sm"
-              />
-            </div>
-            {turnstileKey ? (
-              <>
-                {/* Implicit rendering: Turnstile adds a hidden cf-turnstile-response field to this form. */}
-                <div className="cf-turnstile" data-sitekey={turnstileKey} data-theme="dark" data-testid="turnstile-widget" />
-                <Script src={TURNSTILE_SCRIPT_URL} strategy="afterInteractive" />
-              </>
-            ) : null}
-            <button
-              type="submit"
-              className="w-full rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-500 transition-colors"
-            >
-              Sign in
-            </button>
-          </form>
-          <div className="mt-6 border-t border-zinc-800 pt-5">
-            <p className="text-sm font-medium text-zinc-100">New here, or no password?</p>
-            <p className="mt-1 text-sm text-zinc-400">
-              A new account receives {`$${STARTER_CREDIT_USD}`} of credit. No card is needed.
-            </p>
-            <Link
-              href={signInPathFor(sp)}
-              data-testid="oauth-create-account"
-              className="mt-3 block w-full rounded-lg border border-zinc-700 px-4 py-2.5 text-center text-sm font-medium text-zinc-100 hover:bg-zinc-900 transition-colors"
-            >
-              Create an account or use Google, GitHub, or an email link
-            </Link>
-          </div>
-        </div>
-      </main>
+      <SignInPanels params={sp} loginError={str(sp.login_error)} turnstileKey={turnstileSiteKey()} />
     );
   }
 
