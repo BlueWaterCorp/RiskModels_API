@@ -726,12 +726,16 @@ function GetKeyPage() {
 
   // ── Signed-out ───────────────────────────────────────────────────────────────
   if (!user) {
+    // Sent here by a connector (Claude, ChatGPT): the goal is an account, not a key.
+    const connecting = isAuthorizeReturn(explicitNext());
     return (
       <div className="min-h-screen bg-zinc-950 flex items-center justify-center px-4">
         <div className="w-full max-w-md">
           <div className="mb-8 text-center">
-            <p className="rm-label">API key</p>
-            <h1 className="rm-h1 mt-3 !text-[2.25rem]">Get an API key</h1>
+            <p className="rm-label">{connecting ? 'Connector' : 'API key'}</p>
+            <h1 className="rm-h1 mt-3 !text-[2.25rem]">
+              {connecting ? 'Create an account or sign in' : 'Get an API key'}
+            </h1>
             <p className="text-zinc-400 mt-2 text-sm">
               Sign in with Google, GitHub or an email link.
             </p>
@@ -740,11 +744,18 @@ function GetKeyPage() {
               account that holds your key and credits. A different Google or GitHub address opens a separate,
               empty account.
             </p>
-            <p className="mt-3 text-sm leading-relaxed text-zinc-400">
-              A new account receives $20 of credit at sign-in, and the key is shown with a request you can
-              paste into a terminal. No card is needed. An AI assistant can connect without a key:{' '}
-              <Link href="/docs/agent-integration" className="rm-link">connector setup</Link>.
-            </p>
+            {connecting ? (
+              <p className="mt-3 text-sm leading-relaxed text-zinc-400" data-testid="connector-signup-hint">
+                A new account receives $20 of credit at sign-in. No card or API key is needed. You then return to
+                approve the connection.
+              </p>
+            ) : (
+              <p className="mt-3 text-sm leading-relaxed text-zinc-400">
+                A new account receives $20 of credit at sign-in, and the key is shown with a request you can
+                paste into a terminal. No card is needed. An AI assistant can connect without a key:{' '}
+                <Link href="/docs/agent-integration" className="rm-link">connector setup</Link>.
+              </p>
+            )}
           </div>
 
           {emailSent ? (
@@ -865,7 +876,7 @@ function GetKeyPage() {
               <p className="text-center text-xs text-zinc-500">New accounts are created automatically.</p>
             </div>
           )}
-          <p className="text-xs text-zinc-500 mt-3">
+          {!connecting && <p className="text-xs text-zinc-500 mt-3">
             After sign-in your first API key is created and shown once on this page; usage is under{' '}
             <Link href="/account/usage" className="text-primary hover:underline">
               Account → Usage
@@ -875,7 +886,7 @@ function GetKeyPage() {
               Authentication
             </Link>{' '}
             for scopes and billing details.
-          </p>
+          </p>}
         </div>
       </div>
     );
