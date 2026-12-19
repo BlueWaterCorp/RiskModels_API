@@ -22,6 +22,7 @@ import {
   buildHedgeLevels,
   type HedgeLevelsBlock,
 } from "@/lib/risk/hedge-levels";
+import { annualizedVolFromDailyVariance } from "@/lib/risk/annualized-vol";
 import { DEFAULT_USER_SEGMENT } from "@/lib/dal/hedge-recommendation";
 import { resolutionDisclosure, type ResolvedVia } from "@/lib/dal/resolution-disclosure";
 
@@ -558,7 +559,10 @@ async function analyzeTicker(
         result.full_metrics = {
           ticker: symbolRecord.ticker,
           date: teo,
+          // Same value as vol_23d; kept for existing callers.
           volatility: m?.vol_23d ?? null,
+          vol_23d: m?.vol_23d ?? null,
+          vol_252d_ann: annualizedVolFromDailyVariance(m?.stock_var),
           stock_var: m?.stock_var ?? null,
           // L1
           l1_mkt_hr: m?.l1_mkt_hr ?? null,

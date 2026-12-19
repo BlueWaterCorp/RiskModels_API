@@ -453,7 +453,7 @@ export function registerRiskModelsTools(
       title: "RiskModels Multi-Ticker Comparison",
       annotations: READ_ONLY_TOOL_ANNOTATIONS,
       description:
-        "Use when you want 2-100 stocks side by side on market, sector, subsector and residual risk. Not for one stock (use riskmodels_decompose) or a weighted portfolio (use riskmodels_analyze_portfolio). Returns, from POST /batch/analyze, each ticker's explained-risk shares and hedge ratios by layer, with chart-ready data. " +
+        "Use when you want 2-100 stocks side by side on market, sector, subsector and residual risk. Not for one stock (use riskmodels_decompose) or a weighted portfolio (use riskmodels_analyze_portfolio). Returns, from POST /batch/analyze, each ticker's explained-risk shares and hedge ratios by layer, with chart-ready data. Two annualized volatilities: vol_252d_ann covers the trailing year, the same window as the risk shares, and vol_23d covers the last 23 trading days, so one large move can put it far above the yearly figure (volatility repeats vol_23d). A small negative sector or subsector share means that ETF did not reduce the stock's risk. " +
         EOD +
         " Price: $0.015 per ticker, minimum $0.03 per call.",
       inputSchema: {

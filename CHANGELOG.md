@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-19 — Comparison shows one-year and 23-day volatility
+
+- `POST /batch/analyze` `full_metrics` (and MCP `riskmodels_compare`) adds `vol_252d_ann`, annualized volatility over the trailing 252 trading days, and `vol_23d`. `volatility` is unchanged and equals `vol_23d`; it was returned without its window beside one-year risk shares.
+- The `riskmodels_compare` description states both windows and what a small negative sector or subsector share means.
+
 ## 2026-12-19 — Creating an account from a connector
 
 - The connector sign-in page (`/oauth/authorize`) has a "Create an account" button and states the $20 credit. It showed an email and password form, with account creation behind a small "Use Google, GitHub, or an email link instead" link.
