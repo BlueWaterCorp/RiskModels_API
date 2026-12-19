@@ -1778,6 +1778,24 @@ components:
           type: number
           format: float
           nullable: true
+          description: Same value as `vol_23d`; kept for existing callers.
+        vol_23d:
+          type: number
+          format: float
+          nullable: true
+          description: Annualised realised volatility (23 trading days), decimal fraction.
+        vol_252d_ann:
+          type: number
+          format: float
+          nullable: true
+          description: >
+            Annualised volatility over the trailing 252 trading days, decimal fraction:
+            `sqrt(stock_var * 252)`. Same window as the explained-risk shares.
+        stock_var:
+          type: number
+          format: float
+          nullable: true
+          description: Trailing 252-day variance of daily returns (daily, not annualised).
         l1_market_hr:
           type: number
           format: float
