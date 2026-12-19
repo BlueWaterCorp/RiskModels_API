@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-19 — Creating an account from a connector
+
+- The connector sign-in page (`/oauth/authorize`) has a "Create an account" button and states the $20 credit. It showed an email and password form, with account creation behind a small "Use Google, GitHub, or an email link instead" link.
+- `/get-key` describes account creation, not API keys, when a connector sent the user there. After sign-in the user returns to approve the connection, as before.
+
 ## 2026-12-19 — Smaller MCP responses; no performance figures in the residual signal note
 
 - MCP `riskmodels_get_returns` returns the date, daily return and closing price by default. `include_hedge_ratios: true` adds the daily hedge ratios, explained-risk shares and combined factor returns it used to return. One year of a stock was about 210,000 characters, more than MCP clients display.

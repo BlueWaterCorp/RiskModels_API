@@ -6,8 +6,9 @@
  *     BEFORE redirecting anywhere (never bounce errors to an unvalidated URI).
  *  2. If the user has no `.app` Supabase session, render a server-side email +
  *     password form on this page (no client JS, no magic link). Directory
- *     reviewers sign in with the account supplied in the submission. Google,
- *     GitHub, and email-link sign-in stay one link away at `/get-key`.
+ *     reviewers sign in with the account supplied in the submission. New users
+ *     get a "Create an account" button to `/get-key` (Google, GitHub, email
+ *     link), which returns them here.
  *  3. Render a minimal consent screen that names the signed-in account;
  *     "Allow" POSTs to /api/oauth/authorize/decision, which mints the
  *     single-use auth code and redirects back to the client's redirect_uri.
@@ -21,6 +22,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { appOrigin, getClient, redirectUriRegistered, OAUTH_SCOPE } from "@/lib/oauth/server";
 import { AUTHORIZE_PARAMS, signInPathFor } from "@/lib/oauth/authorize-return";
+import { STARTER_CREDIT_USD } from "@/lib/agent/billing-terms";
 import { TURNSTILE_SCRIPT_URL, turnstileSiteKey } from "@/lib/auth/captcha";
 
 export const dynamic = "force-dynamic";
@@ -100,7 +102,7 @@ export default async function AuthorizePage({
           <div className="text-xs uppercase tracking-widest text-zinc-500">RiskModels — sign in</div>
           <h1 className="mt-2 text-xl font-semibold text-zinc-100">Sign in to connect</h1>
           <p className="mt-3 text-sm text-zinc-400">
-            Use the email and password for this RiskModels account. No email link, code, or extra verification.
+            Have a RiskModels password? Sign in here. No email link, code, or extra verification.
           </p>
           {loginError === "rate" ? (
             <p className="mt-4 text-sm text-amber-200/90" data-testid="oauth-login-error">
@@ -160,11 +162,19 @@ export default async function AuthorizePage({
               Sign in
             </button>
           </form>
-          <p className="mt-4 text-xs text-zinc-500">
-            <Link href={signInPathFor(sp)} className="text-zinc-400 hover:underline">
-              Use Google, GitHub, or an email link instead
+          <div className="mt-6 border-t border-zinc-800 pt-5">
+            <p className="text-sm font-medium text-zinc-100">New here, or no password?</p>
+            <p className="mt-1 text-sm text-zinc-400">
+              A new account receives {`$${STARTER_CREDIT_USD}`} of credit. No card is needed.
+            </p>
+            <Link
+              href={signInPathFor(sp)}
+              data-testid="oauth-create-account"
+              className="mt-3 block w-full rounded-lg border border-zinc-700 px-4 py-2.5 text-center text-sm font-medium text-zinc-100 hover:bg-zinc-900 transition-colors"
+            >
+              Create an account or use Google, GitHub, or an email link
             </Link>
-          </p>
+          </div>
         </div>
       </main>
     );
