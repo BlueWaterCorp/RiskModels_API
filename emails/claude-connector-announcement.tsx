@@ -1,6 +1,6 @@
 import { Body, Button, Container, Head, Heading, Hr, Html, Img, Link, Preview, Section, Text } from "@react-email/components";
 import * as React from "react";
-import { BASE_URL, LEGAL_ENTITY, LEGAL_MAILING_ADDRESS, RISKMODELS_WORDMARK_URL } from "./constants";
+import { BASE_URL, LEGAL_ENTITY, LEGAL_MAILING_ADDRESS, RISKMODELS_WORDMARK_URL, SUPPORT_EMAIL } from "./constants";
 import { styles } from "./feed-shared";
 
 /** One-time product update to account holders, sent by scripts/send-account-announcement.ts. */
@@ -22,14 +22,25 @@ export const CLAUDE_CONNECTOR_EXAMPLES = [
 /** What the recipient can spend: an existing balance, or the starter credit granted when they connect. */
 export type AnnouncementCredit = { kind: "balance"; usd: number } | { kind: "on_connect"; usd: number };
 
-/** The credit sentence for one recipient. Balances round down, and under $1 no amount is stated. */
-export function creditSentence(credit: AnnouncementCredit): string {
-  const usd = Math.floor(credit.usd + 1e-6);
-  if (usd < 1) return "Questions use your RiskModels balance.";
-  return credit.kind === "on_connect"
-    ? `You get $${usd} of RiskModels credit when you connect.`
-    : `You have $${usd} of RiskModels credit in your account.`;
+/** The recipient's credit to the penny, rounded down; null under $1, when no amount is stated. */
+export function creditAmount(credit: AnnouncementCredit): string | null {
+  const cents = Math.floor(credit.usd * 100 + 1e-6);
+  return cents < 100 ? null : `$${(cents / 100).toFixed(2)}`;
 }
+
+const CreditSentence = ({ credit }: { credit: AnnouncementCredit }) => {
+  const amount = creditAmount(credit);
+  if (!amount) return <>Questions use your RiskModels balance.</>;
+  return credit.kind === "on_connect" ? (
+    <>
+      You get <strong>{amount}</strong> of RiskModels credit when you connect.
+    </>
+  ) : (
+    <>
+      You have <strong>{amount}</strong> of RiskModels credit in your account.
+    </>
+  );
+};
 
 const Questions = ({ items }: { items: string[] }) => (
   <>
@@ -66,7 +77,7 @@ export const ClaudeConnectorAnnouncementEmail = ({
           <strong>{CLAUDE_CONNECTOR_FIRST_QUESTION}</strong>
         </Text>
         <Text style={styles.paragraph}>
-          {creditSentence(credit)} Comparing three stocks takes about 5 cents or less from it. After that, the data is
+          <CreditSentence credit={credit} /> Comparing three stocks takes about 5 cents or less from it. After that, the data is
           yours for Claude to work with: ask as many follow-ups on those numbers as you like, at no extra charge from
           us.
         </Text>
@@ -94,6 +105,10 @@ export const ClaudeConnectorAnnouncementEmail = ({
           Conrad Gann
           <br />
           RiskModels
+          <br />
+          <Link href={`mailto:${SUPPORT_EMAIL}`} style={styles.link}>
+            {SUPPORT_EMAIL}
+          </Link>
         </Text>
         <Hr style={styles.hr} />
         <Text style={styles.small}>

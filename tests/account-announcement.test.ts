@@ -20,7 +20,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 import { POST } from "@/app/api/email-preferences/route";
-import { creditSentence } from "@/emails/claude-connector-announcement";
+import { creditAmount } from "@/emails/claude-connector-announcement";
 import {
   accountUnsubscribeHeaders,
   accountUnsubscribeToken,
@@ -111,13 +111,12 @@ describe("selectAnnouncementRecipients", () => {
   });
 });
 
-describe("creditSentence", () => {
-  it("states the recipient's own amount and never overstates it", () => {
-    expect(creditSentence({ kind: "on_connect", usd: 20 })).toBe("You get $20 of RiskModels credit when you connect.");
-    expect(creditSentence({ kind: "balance", usd: 20 })).toBe("You have $20 of RiskModels credit in your account.");
-    expect(creditSentence({ kind: "balance", usd: 19.97 })).toContain("$19 ");
-    for (const usd of [0.99, 0, -3]) {
-      expect(creditSentence({ kind: "balance", usd })).toBe("Questions use your RiskModels balance.");
-    }
+describe("creditAmount", () => {
+  it("states the amount to the penny, never rounds up, and is silent under $1", () => {
+    expect(creditAmount({ kind: "on_connect", usd: 20 })).toBe("$20.00");
+    expect(creditAmount({ kind: "balance", usd: 4860 })).toBe("$4860.00");
+    expect(creditAmount({ kind: "balance", usd: 19.979 })).toBe("$19.97");
+    expect(creditAmount({ kind: "balance", usd: 19.99 })).toBe("$19.99");
+    for (const usd of [0.99, 0, -3]) expect(creditAmount({ kind: "balance", usd })).toBeNull();
   });
 });
