@@ -20,6 +20,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 import { POST } from "@/app/api/email-preferences/route";
+import { creditSentence } from "@/emails/claude-connector-announcement";
 import {
   accountUnsubscribeHeaders,
   accountUnsubscribeToken,
@@ -107,5 +108,16 @@ describe("selectAnnouncementRecipients", () => {
     );
     expect(recipients).toEqual([{ id: "ok-new", email: "b@firm.com" }, { id: "ok-old", email: "a@firm.com" }]);
     expect(skipped).toEqual({ duplicate: 1, unconfirmed: 1, internal: 2, opted_out: 2, banned: 1, already_attempted: 1 });
+  });
+});
+
+describe("creditSentence", () => {
+  it("states the recipient's own amount and never overstates it", () => {
+    expect(creditSentence({ kind: "on_connect", usd: 20 })).toBe("You get $20 of RiskModels credit when you connect.");
+    expect(creditSentence({ kind: "balance", usd: 20 })).toBe("You have $20 of RiskModels credit in your account.");
+    expect(creditSentence({ kind: "balance", usd: 19.97 })).toContain("$19 ");
+    for (const usd of [0.99, 0, -3]) {
+      expect(creditSentence({ kind: "balance", usd })).toBe("Questions use your RiskModels balance.");
+    }
   });
 });

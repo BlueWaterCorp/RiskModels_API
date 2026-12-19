@@ -21,7 +21,12 @@ import {
   type AnnouncementUser,
   type EngagementState,
 } from "@/lib/account-announcement";
-import { CLAUDE_CONNECTOR_SUBJECT, ClaudeConnectorAnnouncementEmail } from "@/emails/claude-connector-announcement";
+import { STARTER_CREDIT_USD } from "@/lib/agent/billing-terms";
+import {
+  CLAUDE_CONNECTOR_SUBJECT,
+  ClaudeConnectorAnnouncementEmail,
+  type AnnouncementCredit,
+} from "@/emails/claude-connector-announcement";
 
 const CAMPAIGN = "announcement-claude-connector";
 const MAX_FAILURES = 3;
@@ -62,8 +67,18 @@ async function allUsers(): Promise<AnnouncementUser[]> {
   }
 }
 
+/** Read just before each send. An account with no billing row gets the starter credit when it connects. */
+async function creditFor(userId: string): Promise<AnnouncementCredit> {
+  const { data, error } = await admin.from("agent_accounts").select("balance_usd").eq("user_id", userId).maybeSingle();
+  if (error) throw new Error(`balance: ${error.message}`);
+  return data ? { kind: "balance", usd: Number(data.balance_usd ?? 0) } : { kind: "on_connect", usd: STARTER_CREDIT_USD };
+}
+
 async function sendOne(resend: Resend, to: AnnouncementRecipient, idempotencyKey: string): Promise<string> {
-  const email = React.createElement(ClaudeConnectorAnnouncementEmail, { unsubscribeUrl: accountUnsubscribePageUrl(to.id) });
+  const email = React.createElement(ClaudeConnectorAnnouncementEmail, {
+    unsubscribeUrl: accountUnsubscribePageUrl(to.id),
+    credit: await creditFor(to.id),
+  });
   const result = await resend.emails.send(
     {
       from: "Conrad at RiskModels <service@riskmodels.app>",

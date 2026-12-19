@@ -4,47 +4,90 @@ import { BASE_URL, LEGAL_ENTITY, LEGAL_MAILING_ADDRESS, RISKMODELS_WORDMARK_URL 
 import { styles } from "./feed-shared";
 
 /** One-time product update to account holders, sent by scripts/send-account-announcement.ts. */
-export const CLAUDE_CONNECTOR_SUBJECT = "RiskModels now works inside Claude";
+export const CLAUDE_CONNECTOR_SUBJECT = "Approved: RiskModels is now in Claude's connector directory";
 export const CLAUDE_CONNECTOR_URL = "https://claude.ai/directory/connectors/riskmodels";
 
+export const CLAUDE_CONNECTOR_FIRST_QUESTION = "How should I think about stock risk? Use NVDA as an example.";
+export const CLAUDE_CONNECTOR_FOLLOW_UPS = [
+  "Explain that as if I'm new to investing.",
+  "If NVDA is 10% of my portfolio and falls 20%, what happens?",
+  "Which part of that risk could I diversify away?",
+];
 export const CLAUDE_CONNECTOR_EXAMPLES = [
   "Compare the risk of AAPL, MSFT and NVDA side by side.",
   "How much of MSFT's risk comes from the market, its sector, and the company itself?",
   "How volatile has TSLA been lately compared with the past year?",
 ];
 
-export const ClaudeConnectorAnnouncementEmail = ({ unsubscribeUrl }: { unsubscribeUrl: string }) => (
+/** What the recipient can spend: an existing balance, or the starter credit granted when they connect. */
+export type AnnouncementCredit = { kind: "balance"; usd: number } | { kind: "on_connect"; usd: number };
+
+/** The credit sentence for one recipient. Balances round down, and under $1 no amount is stated. */
+export function creditSentence(credit: AnnouncementCredit): string {
+  const usd = Math.floor(credit.usd + 1e-6);
+  if (usd < 1) return "Questions use your RiskModels balance.";
+  return credit.kind === "on_connect"
+    ? `You get $${usd} of RiskModels credit when you connect.`
+    : `You have $${usd} of RiskModels credit in your account.`;
+}
+
+const Questions = ({ items }: { items: string[] }) => (
+  <>
+    {items.map((q) => (
+      <Text key={q} style={{ ...styles.paragraph, margin: "0 0 8px", paddingLeft: "12px" }}>
+        • {q}
+      </Text>
+    ))}
+  </>
+);
+
+export const ClaudeConnectorAnnouncementEmail = ({
+  unsubscribeUrl,
+  credit,
+}: {
+  unsubscribeUrl: string;
+  credit: AnnouncementCredit;
+}) => (
   <Html lang="en">
     <Head />
-    <Preview>Connect it once, then ask about stock risk in plain English.</Preview>
+    <Preview>Ask about stock risk in plain English, using the RiskModels account you already have.</Preview>
     <Body style={styles.main}>
       <Container style={styles.container}>
         <Img src={RISKMODELS_WORDMARK_URL} width="162" height="30" alt="RiskModels" style={styles.logo} />
-        <Heading style={styles.heading}>RiskModels now works inside Claude</Heading>
+        <Heading style={styles.heading}>Anthropic approved RiskModels for Claude&apos;s connector directory</Heading>
         <Text style={styles.paragraph}>Hi,</Text>
         <Text style={styles.paragraph}>
-          RiskModels is now listed in Claude&apos;s connector directory. Connect it once, then ask about stock risk in
-          plain English and get answers from our data.
+          Good news to share: in December, Anthropic reviewed and approved RiskModels for the connector directory in
+          Claude, its AI assistant. You already have a RiskModels account, so you can connect it now, ask about stock
+          risk in plain English and get answers from our data.
         </Text>
-        <Section style={{ margin: "0 0 20px" }}>
+        <Text style={{ ...styles.paragraph, margin: "0 0 8px" }}>A good first question:</Text>
+        <Text style={styles.banner}>
+          <strong>{CLAUDE_CONNECTOR_FIRST_QUESTION}</strong>
+        </Text>
+        <Text style={styles.paragraph}>
+          {creditSentence(credit)} Comparing three stocks takes about 5 cents or less from it. After that, the data is
+          yours for Claude to work with: ask as many follow-ups on those numbers as you like, at no extra charge from
+          us.
+        </Text>
+        <Section style={{ margin: "0 0 12px" }}>
           <Button style={styles.button} href={CLAUDE_CONNECTOR_URL}>
             Connect RiskModels
           </Button>
         </Section>
         <Text style={styles.paragraph}>
-          Sign in with the email address this was sent to, so you use your existing account and balance.
+          Sign in with the email address this was sent to, so you use your existing account.
         </Text>
         <Text style={{ ...styles.paragraph, margin: "0 0 8px" }}>
-          <strong>Three questions to try</strong>
+          <strong>Follow-ups to try after the NVDA question</strong>
         </Text>
-        {CLAUDE_CONNECTOR_EXAMPLES.map((q) => (
-          <Text key={q} style={{ ...styles.paragraph, margin: "0 0 8px", paddingLeft: "12px" }}>
-            • {q}
-          </Text>
-        ))}
+        <Questions items={CLAUDE_CONNECTOR_FOLLOW_UPS} />
+        <Text style={{ ...styles.paragraph, margin: "16px 0 8px" }}>
+          <strong>More questions</strong>
+        </Text>
+        <Questions items={CLAUDE_CONNECTOR_EXAMPLES} />
         <Text style={{ ...styles.paragraph, margin: "16px 0" }}>
-          Questions use your RiskModels balance; comparing three stocks costs about 5 cents. The data is end-of-day, and
-          the connector cannot place trades.
+          The data is end-of-day, and the connector cannot place trades.
         </Text>
         <Text style={styles.paragraph}>Reply and tell me what you asked and whether the answer helped.</Text>
         <Text style={styles.paragraph}>
