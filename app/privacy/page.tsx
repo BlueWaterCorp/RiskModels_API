@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 // Every statement here should match what the code does; check the code before
 // changing a sentence, and update "Last updated".
 
-const LAST_UPDATED = 'November 30, 2026';
+const LAST_UPDATED = 'December 19, 2026';
 
 type Item = { label: string; text: string; href?: string };
 type Section = { title: string; intro?: string; items?: Item[]; paragraphs?: string[] };
@@ -83,8 +83,9 @@ const sections: Section[] = [
         label: 'Feed email',
         text: 'Send the Event Ledger editions and feed notices to confirmed addresses only. Each address confirms by clicking a link before it receives anything.',
       },
+      { label: 'Product updates', text: 'Occasional emails to account holders about new features and ways to use RiskModels. Every one has an unsubscribe link.' },
       {
-        label: 'Marketing email',
+        label: 'Feed list marketing email',
         text: 'Only if the signup you confirm ticked the separate marketing box; the confirmation email says whether it did. Unsubscribing from the feed turns it off too.',
       },
       {
@@ -149,6 +150,7 @@ const sections: Section[] = [
         text: 'Revoke API keys in your account at any time. Removing RiskModels from an AI client stops its access; ask us if you also want its sign-in revoked on our side.',
       },
       { label: 'Brokerage connections', text: 'Disconnect through your account or the Plaid Portal.' },
+      { label: 'Product updates', text: 'Use the unsubscribe link in any product update, or email service@riskmodels.app. Emails about your account and billing continue.' },
       {
         label: 'Feed and marketing email',
         text: 'Every feed email has an unsubscribe link, which stops all feed email to that address and turns off marketing email for it too. To stop marketing email only, or to delete your feed list record and profile entirely, email service@riskmodels.app; we complete deletion within 30 days.',

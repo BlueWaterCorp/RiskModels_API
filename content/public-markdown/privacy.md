@@ -1,6 +1,6 @@
 ---
 title: "Privacy Policy"
-updated: "2026-11-30"
+updated: "2026-12-19"
 ---
 
 Privacy
@@ -9,7 +9,7 @@ Privacy
 
 Blue Water Macro Corp. (RiskModels)
 
-Last updated: November 30, 2026
+Last updated: December 19, 2026
 
 This policy covers riskmodels.app, the RiskModels API, the RiskModels MCP connector used from AI clients, and the RiskModels SDKs. It explains what we collect, why, who we share it with, how long we keep it, and the choices you have.
 
@@ -34,7 +34,8 @@ This policy covers riskmodels.app, the RiskModels API, the RiskModels MCP connec
 - Security and reliability: Rate-limit requests, detect abuse and diagnose errors.
 - Support and service emails: Answer your questions and tell you about your account.
 - Feed email: Send the Event Ledger editions and feed notices to confirmed addresses only. Each address confirms by clicking a link before it receives anything.
-- Marketing email: Only if the signup you confirm ticked the separate marketing box; the confirmation email says whether it did. Unsubscribing from the feed turns it off too.
+- Product updates: Occasional emails to account holders about new features and ways to use RiskModels. Every one has an unsubscribe link.
+- Feed list marketing email: Only if the signup you confirm ticked the separate marketing box; the confirmation email says whether it did. Unsubscribing from the feed turns it off too.
 - Improve the product: Understand which endpoints and tickers are used, mostly in aggregate.
 - Marketing measurement: Measure which campaigns bring sign-ups.
 
@@ -73,6 +74,7 @@ We may also disclose information when required by law or to protect our rights a
 - Access, correction and deletion: Email service@riskmodels.app to get a copy of your data, correct it, or delete your account. We complete deletion within 30 days, except records we must keep for billing, tax or legal reasons.
 - Keys and connectors: Revoke API keys in your account at any time. Removing RiskModels from an AI client stops its access; ask us if you also want its sign-in revoked on our side.
 - Brokerage connections: Disconnect through your account or the brokerage connection provider’s portal.
+- Product updates: Use the unsubscribe link in any product update, or email service@riskmodels.app. Emails about your account and billing continue.
 - Feed and marketing email: Every feed email has an unsubscribe link, which stops all feed email to that address and turns off marketing email for it too. To stop marketing email only, or to delete your feed list record and profile entirely, email service@riskmodels.app; we complete deletion within 30 days.
 - Cookies: Visitors in the EEA, UK and Switzerland choose whether to allow analytics and advertising cookies in a banner; until they accept, those tags run without cookies. Anyone can block or delete cookies in their browser settings; the API and connector do not need them.
 

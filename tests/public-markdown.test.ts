@@ -76,7 +76,7 @@ describe("public Markdown", () => {
       expect(content, page).toMatch(/^# /m);
       expect(content, page).not.toMatch(/\{\{[A-Z_]+\}\}/);
     }
-    expect(matter(await (await routeResponse("/privacy")).text()).data.updated).toBe("2026-11-30");
+    expect(matter(await (await routeResponse("/privacy")).text()).data.updated).toBe("2026-12-19");
   });
 
   it("negotiates GET and HEAD, varies HTML, and honors Accept quality", async () => {

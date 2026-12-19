@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-19 — Product updates to account holders
+
+- The privacy policy states that account holders may receive occasional product updates, each with an unsubscribe link.
+- `/email-preferences` unsubscribes any account, including accounts that never used the API, and supports one-click unsubscribe from mail clients.
+
 ## 2026-12-19 — Comparison shows one-year and 23-day volatility
 
 - `POST /batch/analyze` `full_metrics` (and MCP `riskmodels_compare`) adds `vol_252d_ann`, annualized volatility over the trailing 252 trading days, and `vol_23d`. `volatility` is unchanged and equals `vol_23d`; it was returned without its window beside one-year risk shares.
