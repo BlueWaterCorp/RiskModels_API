@@ -72,6 +72,8 @@ export function selectAnnouncementRecipients(
   engagement: Map<string, EngagementState>,
   feedUnsubscribed: Set<string>,
   alreadyAttempted: Set<string>,
+  /** Accounts whose balance cannot pay for a first question. */
+  outOfCredit: Set<string> = new Set(),
 ): { recipients: AnnouncementRecipient[]; skipped: Record<string, number> } {
   const skipped: Record<string, number> = {};
   const recipients: AnnouncementRecipient[] = [];
@@ -86,6 +88,7 @@ export function selectAnnouncementRecipients(
       : state?.paused_at || feedUnsubscribed.has(email) ? "opted_out"
       : u.banned_until ? "banned"
       : alreadyAttempted.has(u.id) ? "already_attempted"
+      : outOfCredit.has(u.id) ? "out_of_credit"
       : seen.has(email) ? "duplicate"
       : null;
     if (reason) {

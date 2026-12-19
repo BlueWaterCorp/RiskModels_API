@@ -30,6 +30,8 @@ import {
 
 const CAMPAIGN = "announcement-claude-connector";
 const MAX_FAILURES = 3;
+/** The three-stock comparison suggested in the email costs $0.045. */
+const MIN_BALANCE_USD = 0.05;
 /** email_logs.status allows only sent, failed, bounced and delivered; a row starts as failed until Resend accepts the email. */
 const ATTEMPTING = { status: "failed", metadata: { error: "send not confirmed" } };
 
@@ -110,16 +112,18 @@ async function main() {
     return;
   }
 
-  const [engagement, feed, logged] = await Promise.all([
+  const [engagement, feed, logged, accounts] = await Promise.all([
     allRows<EngagementState & { user_id: string }>("api_email_engagement", "user_id,excluded,paused_at"),
     allRows<{ email: string; unsubscribed_at: string | null }>("feed_waitlist", "email,unsubscribed_at"),
     allRows<{ user_id: string }>("email_logs", "user_id", ["email_type", CAMPAIGN]),
+    allRows<{ user_id: string; balance_usd: number | string | null }>("agent_accounts", "user_id,balance_usd"),
   ]);
   const { recipients, skipped } = selectAnnouncementRecipients(
     users,
     new Map(engagement.map((e) => [e.user_id, e])),
     new Set(feed.filter((f) => f.unsubscribed_at).map((f) => f.email.toLowerCase())),
     new Set(logged.map((l) => l.user_id)),
+    new Set(accounts.filter((a) => Number(a.balance_usd ?? 0) < MIN_BALANCE_USD).map((a) => a.user_id)),
   );
   console.log(JSON.stringify({ accounts: users.length, skipped, eligible: recipients.length }));
   if (!args.send) return;
