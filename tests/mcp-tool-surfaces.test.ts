@@ -6,6 +6,8 @@ import {
   HOSTED_ONLY_TOOL_NAMES,
   INCLUDE_HISTORY_MONTHS,
   RISKMODELS_TOOL_NAMES,
+  compactFundSnapshot,
+  compactReturns,
   historyStartDate,
   includeFailure,
   registerRiskModelsTools,
@@ -495,5 +497,54 @@ describe("entity include values: response shape and billing", () => {
     });
     expect(includeFailure(new Error("fetch failed"))).toEqual({ ok: false, status: null, error: "fetch failed" });
     expect(historyStartDate(24, new Date("2026-10-15T12:00:00Z"))).toBe("2024-10-15");
+  });
+});
+
+describe("default response size", () => {
+  const parse = (res: { content: Array<{ text?: string }> }) => JSON.parse(res.content[0]!.text!);
+  const day = { date: "2026-12-18", returns_gross: 0.025, price_close: 141.22 };
+  const risk = { l1_cfr: 0.01, l3_mkt_hr: -0.84, l3_res_er: 0.44 };
+  const stock = { ticker: "NVDA", data: [{ ...day, ...risk }], api_call: { path: "/ticker-returns" } };
+  const sdk = (over: Record<string, unknown>) => {
+    const handlers = new Map<string, (args: any) => Promise<any>>();
+    registerRiskModelsTools(over as never, {
+      registerTool: (name, _config, handler) => void handlers.set(name, handler),
+      registerResource: () => {},
+    });
+    return handlers;
+  };
+
+  it("returns keep date, return and price, name the omitted columns, and restore them on request", async () => {
+    const get = sdk({ getReturns: async () => stock }).get("riskmodels_get_returns")!;
+    const body = parse(await get({ ticker: "NVDA" }));
+    expect(body.data).toEqual([day]);
+    expect(body.omitted.columns).toEqual(Object.keys(risk));
+    expect(body.omitted.how_to_include).toContain("include_hedge_ratios");
+    expect(body.api_call).toEqual(stock.api_call);
+    expect(parse(await get({ ticker: "NVDA", include_hedge_ratios: true }))).toEqual(stock);
+  });
+
+  it("returns with nothing to omit (ETFs, empty or unexpected payloads) pass through unchanged", () => {
+    for (const payload of [{ data: [day] }, { data: [], reason: "etf_outside_priced_universe" }, { error: "x" }]) {
+      expect(compactReturns(payload)).toBe(payload);
+    }
+  });
+
+  it("fund snapshot summarizes the daily series, keeps the rest, and restores the rows on request", async () => {
+    const rows = [{ teo: "2025-05-30" }, { teo: "2026-06-30" }];
+    const snapshot = { fund_name: "F", portfolio_daily: { n_periods: 2, rows }, portfolio_history: { rows } };
+    const get = sdk({ call: async () => snapshot }).get("riskmodels_get_fund")!;
+    const body = parse(await get({ bw_fund_id: "BW-FUND-S000019457" }));
+    expect(body.snapshot.portfolio_daily).toMatchObject({
+      n_periods: 2,
+      first_teo: "2025-05-30",
+      last_teo: "2026-06-30",
+      rows_omitted: 2,
+    });
+    expect(body.snapshot.portfolio_daily.rows).toBeUndefined();
+    expect(body.snapshot.portfolio_history).toEqual({ rows });
+    expect(body.billing.total_usd).toBe(0.05);
+    expect(parse(await get({ bw_fund_id: "BW-FUND-S000019457", include_daily: true })).snapshot).toEqual(snapshot);
+    for (const b of [{ includes: {} }, { snapshot: { portfolio_daily: null } }]) expect(compactFundSnapshot(b)).toBe(b);
   });
 });

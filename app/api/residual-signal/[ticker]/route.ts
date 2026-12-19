@@ -7,7 +7,7 @@
  * The signal is the L3 orthogonal residual's 5-day mean-reversion factor —
  * a combo-input building block for multi-signal alpha stacks, NOT a
  * standalone strategy. Every response carries `capacity_note` with the
- * explicit gross-Sharpe + market-impact capacity disclosure.
+ * explicit market-impact capacity disclosure.
  *
  * @see lib/risk/residual-signal-service.ts
  * @see BWMACRO/research/phase_b_minimum_experiment_results.md

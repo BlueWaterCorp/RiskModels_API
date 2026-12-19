@@ -25,7 +25,7 @@ Every tool is read-only (`readOnlyHint: true`, `destructiveHint: false`, `openWo
 | `riskmodels_get_stock_snapshot` | `GET /metrics/{ticker}` | $0.005 |
 | `riskmodels_decompose` | `POST /decompose` (optional `dollars` adds ETF hedge notionals) | $0.005 |
 | `riskmodels_compare` | `POST /batch/analyze` (2-100 tickers) | $0.015/ticker, min $0.03 |
-| `riskmodels_get_returns` | `GET /ticker-returns` (daily returns with daily L3 hedge ratios and explained risk) | $0.02 + $0.01/extra year |
+| `riskmodels_get_returns` | `GET /ticker-returns` (daily returns and closing prices; `include_hedge_ratios: true` adds daily hedge ratios and explained risk) | $0.02 + $0.01/extra year |
 | `riskmodels_get_return_attribution` | `GET /returns-decomposition` | $0.04 + $0.01/extra year |
 | `riskmodels_get_residual_returns` | `GET /lstar` (1 ticker) or `POST /batch/lstar` (2-100) | 1 ticker: $0.02 + $0.01/extra year; 2-100: $0.015/ticker + $0.0075/ticker/extra year, min $0.03 |
 | `riskmodels_get_residual_signal` | `POST /signals/residual-reversion/basket` | $0.02 |
@@ -43,7 +43,7 @@ Every tool is read-only (`readOnlyHint: true`, `destructiveHint: false`, `openWo
 | `riskmodels_search` | `GET /tickers`, `/data/etf/search`, `/funds/search`, `/13f/filers/search` by `type` | Free |
 | `riskmodels_resolve_security_identity` | `GET /identity/resolve` (point-in-time identity and corporate-action carry, SEC-cited, coverage-labelled) | Free |
 | `riskmodels_get_filer` | `GET /13f/filers/{id}/snapshot` (+ `/holdings` when `holdings_top` is set; + one GET per `include` value, see below) | $0.05 snapshot (+$0.02 holdings, +$0.02 per include) |
-| `riskmodels_get_fund` | `GET /funds/snapshot/{id}` (+ `/funds/{id}/holdings` when `holdings_limit` is set; + one GET per `include` value, see below) | $0.05 snapshot (+$0.02 holdings, +$0.02 per include) |
+| `riskmodels_get_fund` | `GET /funds/snapshot/{id}` (daily portfolio series summarized unless `include_daily: true`; + `/funds/{id}/holdings` when `holdings_limit` is set; + one GET per `include` value, see below) | $0.05 snapshot (+$0.02 holdings, +$0.02 per include) |
 | `riskmodels_get_etf` | `GET /data/etf/{ticker}` (+ `/holdings` when `holdings_top` is set; `snapshot: false` for holdings only) | Free |
 | `riskmodels_get_benchmark_fit` | `GET /data/benchmark-fit` | $0.02 |
 | `riskmodels_get_factor_returns` | `GET /macro-factors` (`kind=macro`) or `GET /etf/factor-returns` (`kind=sector_etf`) | $0.005 macro / $0.02 sector ETF |

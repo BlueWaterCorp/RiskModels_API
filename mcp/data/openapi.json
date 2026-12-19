@@ -10898,7 +10898,7 @@
     "/residual-signal/{ticker}": {
       "get": {
         "summary": "Residual mean-reversion factor — snapshot + history for one ticker",
-        "description": "Phase D residual mean-reversion factor. `residual_z_5d` is the trailing 5-day cumulative L3 orthogonal residual return, z-scored by the stock's own 60-day residual volatility (negative = oversold, positive = overbought).\n\nA combo-input factor building block for multi-signal alpha stacks — NOT a standalone strategy. Gross Sharpe ~0.79 (decile long-short, 5-day horizon), ~1.28 within the high-subsector-ER quintile; net of market-impact costs, standalone capacity caps near ~$1M book. Every response carries `capacity_note` with this disclosure.\n\n**Billing:** $0.02 per request.\n",
+        "description": "Phase D residual mean-reversion factor. `residual_z_5d` is the trailing 5-day cumulative L3 orthogonal residual return, z-scored by the stock's own 60-day residual volatility (negative = oversold, positive = overbought).\n\nA combo-input factor building block for multi-signal alpha stacks — NOT a standalone strategy. Net of market-impact costs, standalone capacity caps near ~$1M book. Every response carries `capacity_note` with this disclosure.\n\n**Billing:** $0.02 per request.\n",
         "operationId": "getResidualSignal",
         "tags": [
           "Risk Metrics"
@@ -11298,7 +11298,7 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 5,
-                    "description": "Optional gate on `signal_quality_quintile`. Phase B: gross Sharpe rises from ~0.79 (universe) to ~1.28 at quintile 5. Members below this still appear in `members[]` with `passed_quality_gate=false` but do NOT contribute to the aggregate.\n"
+                    "description": "Optional gate on `signal_quality_quintile` (5 = cleanest subsector tracking). Members below this still appear in `members[]` with `passed_quality_gate=false` but do NOT contribute to the aggregate.\n"
                   }
                 }
               },

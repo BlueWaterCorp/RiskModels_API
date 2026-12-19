@@ -7,7 +7,7 @@
  *
  * Product framing: a combo-input factor building block for multi-signal alpha
  * stacks, NOT a standalone tradeable strategy. Every response carries an
- * explicit gross-Sharpe + capacity disclosure. No buy/sell surface, no
+ * explicit capacity disclosure, with no performance figures. No buy/sell surface, no
  * tradeable-alpha figure.
  */
 
@@ -23,12 +23,11 @@ import {
  * Phase B: gross Sharpe ~0.79 (decile L-S, H=5d) rising to ~1.28 in the
  * top subsector-ER quintile; net of Kissell-Glantz market impact, standalone
  * deployment caps near ~$1M book. Designed to be combined with other signals.
+ * The Sharpe figures stay here: responses and public docs do not quote them.
  */
 export const RESIDUAL_SIGNAL_CAPACITY_NOTE =
   "Informational factor for multi-signal alpha stacks; not investment advice. " +
-  "Gross Sharpe ~0.79 (decile long-short, 5-day horizon), ~1.28 within the " +
-  "high-subsector-ER quintile (signal_quality_quintile = 5). Net of " +
-  "market-impact costs, standalone deployment caps near ~$1M book size — " +
+  "Net of market-impact costs, standalone deployment caps near ~$1M book size — " +
   "intended as a combo input, not a standalone strategy.";
 
 export const RESIDUAL_SIGNAL_METHODOLOGY_LINK =

@@ -7806,9 +7806,7 @@ paths:
 
 
         A combo-input factor building block for multi-signal alpha stacks — NOT
-        a standalone strategy. Gross Sharpe ~0.79 (decile long-short, 5-day
-        horizon), ~1.28 within the high-subsector-ER quintile; net of
-        market-impact costs, standalone capacity caps near ~$1M book. Every
+        a standalone strategy. Net of market-impact costs, standalone capacity caps near ~$1M book. Every
         response carries `capacity_note` with this disclosure.
 
 
@@ -8074,8 +8072,8 @@ paths:
                   minimum: 1
                   maximum: 5
                   description: >
-                    Optional gate on `signal_quality_quintile`. Phase B: gross Sharpe
-                    rises from ~0.79 (universe) to ~1.28 at quintile 5. Members below
+                    Optional gate on `signal_quality_quintile` (5 = cleanest
+                    subsector tracking). Members below
                     this still appear in `members[]` with `passed_quality_gate=false`
                     but do NOT contribute to the aggregate.
             examples:

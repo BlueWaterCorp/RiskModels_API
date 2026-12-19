@@ -1278,8 +1278,7 @@ class RiskModelsClient:
         Calls ``POST /signals/residual-reversion/basket``. Equal-weight default;
         supply ``weights`` aligned 1:1 with ``tickers`` for custom weighting.
         ``signal_quality_min_quintile`` (1–5) optionally gates low-quality members
-        out of the aggregate (Phase B: gross Sharpe lifts from ~0.79 to ~1.28 at
-        quintile 5). Tickers absent from ds_erm3_residual_signal are silently
+        out of the aggregate (5 = cleanest subsector tracking). Tickers absent from ds_erm3_residual_signal are silently
         dropped — see ``coverage.missing_tickers`` on the response.
 
         Companion to ``get_residual_signal``-style per-ticker calls. The basket
@@ -1457,8 +1456,7 @@ class RiskModelsClient:
 
         The signal is the L3 orthogonal residual's 5-day mean-reversion factor
         (Phase D). It is a **combo-input building block** for multi-signal
-        alpha stacks — informative pre-cost (gross Sharpe ~0.79) but not a
-        standalone strategy; net-of-impact capacity caps near ~$1M book. Every
+        alpha stacks, not a standalone strategy; net-of-impact capacity caps near ~$1M book. Every
         response carries ``capacity_note`` with the full disclosure.
 
         Args:
