@@ -26,15 +26,16 @@ Process: `BWMACRO/docs/architecture/BACKLOG_LEDGER_CHECKLIST_PROCESS.md`.
 **Impact:** IMPROVEMENT · Long-short sheet, phase 1 (internal). Two pages from reported NAV and N-PORT signed positions over NET_ASSETS: statistics (CAGR, vol, Sharpe, Sortino, max DD, Calmar, best/worst, % positive, beta, 36m beta, correlation, CAPM alpha, up/down capture), monthly grid, rolling 12m, drawdown; long/short/gross/net history, top longs and shorts, sector long/short/net, holdings-implied vs realised beta, ERM3 L3 hedge legs. … **Needs:** engineering.
 From the archived master, row F.27 (`BWMACRO/docs/ceo/archive/MASTER_BACKLOG_2026-10.md`; full text and evidence there). Status at archive: F.27: Moved 2026-10-10 to the RiskModels_API session building the long-short endpoint. Draft code (data and stats modules with each statistic …. Note: owned by the RiskModels_API long-short session.
 
-## RMAPI-3 · Anthropic Connectors directory: approved 2026-12-15, publish pending
+## RMAPI-3 · Anthropic Connectors directory: updated listing in review since 2026-12-19
 
 **Impact:** IMPROVEMENT · The hosted MCP connector (`https://riskmodels.app/api/mcp/sse`, OAuth) was approved as a
 community connector on 2026-12-15 (Directory team email, conrad@bwmacro.com, "Anthropic MCP Directory Follow-Up").
-It is not live until published, so directory users cannot find or add it. **Needs:** Conrad (publish), then engineering.
+It is not live until published, so directory users cannot find or add it. Conrad resubmitted it on 2026-12-19 with new
+text and the current tool list; the portal shows "In review". **Needs:** Anthropic review, then Conrad (new-account test, publish), then engineering.
 
 Checked 2026-12-19: all 26 tools returned data on production through an existing account's connector. Two fixes came
 out of it (response size of `riskmodels_get_returns` / `riskmodels_get_fund`; Sharpe figures in the residual signal
-note): confirm they are deployed before publishing. Do the new-account connect in step 3 before publishing as well,
+note); both are deployed and confirmed live (#602). Do the new-account connect in step 3 before publishing as well,
 as a custom connector: sign-up, the $20 credit, one tool with data, and the message once credit runs out.
 
 Steps, in order:

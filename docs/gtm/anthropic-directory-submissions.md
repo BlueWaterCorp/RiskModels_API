@@ -66,7 +66,8 @@ SSOT edits: `RiskModels_API/claude-plugin/`. Publish: `scripts/sync-claude-plugi
 
 ### Listing copy (portal)
 
-Rewritten 2026-12-19 from the 26 live tools. Portal limits: name 100 characters, one-liner 200, description 2,000, at
+Rewritten 2026-12-19 from the 26 live tools and resubmitted for review the same day. The description matches the
+portal's count of 1,939 characters. Portal limits: name 100 characters, one-liner 200, description 2,000, at
 least three example prompts (https://claude.com/docs/connectors/building/submission, directory policy 3.E).
 
 **Name:** RiskModels
@@ -77,8 +78,6 @@ least three example prompts (https://claude.com/docs/connectors/building/submiss
 
 ```text
 RiskModels gives Claude read-only access to US equity risk data from the ERM3 factor model. It separates each stock's risk into market, sector, subsector and stock-specific parts and gives the ETF hedge ratios for each layer.
-
-What you can do:
 - Stocks: see risk by layer, compare up to 100 tickers, get daily returns split into factor and stock-specific parts, and size an ETF hedge for a position.
 - Portfolios: measure the risk of a long-only or long/short book, find the ETF trades that would offset its market, sector and subsector exposure, and separate stock selection from drift in past results.
 - Funds and managers: look up mutual funds, 13F filers and ETFs, with holdings, concentration, history and active share against style benchmarks.
@@ -90,17 +89,20 @@ If you link a brokerage account on riskmodels.net, Claude can also read those po
 You sign in with a RiskModels account. New accounts receive $20 of credit with no card required. Most tools charge per call from that credit; current prices are at riskmodels.app/pricing.
 
 Data is historical and updated at end of day. Fund and 13F holdings follow the latest filings, so they lag the market. Results are model estimates for research and information. They are not forecasts or investment advice.
+
+Try asking:
+- Break down NVDA's risk into market, sector, subsector and stock-specific parts, and show the ETF hedge for a $100,000 position.
+- Compare the risk of AAPL, MSFT and NVDA side by side.
+- I am long $50,000 of NVDA and short $30,000 of AMD. What is my market exposure, and which ETF trades would offset it?
+- Show Fidelity Contrafund's largest holdings and Berkshire Hathaway's largest reported 13F positions.
 ```
 
-**Use cases / example prompts:**
+**Use cases (shown to reviewers only, three at most):** analyze single-stock risk; analyze portfolio risk; research
+point-in-time fundamentals. The public example prompts are in the description.
 
-1. Break down NVDA's risk into market, sector, subsector and stock-specific parts, and show the ETF hedge for a $100,000 position.
-2. Compare the risk of AAPL, MSFT and NVDA side by side.
-3. I am long $50,000 of NVDA and short $30,000 of AMD. What is my market exposure, and which ETF trades would offset it?
-4. Show Fidelity Contrafund's largest holdings and how its returns split between market, sector and stock-specific.
-5. What are Berkshire Hathaway's largest reported 13F positions, and how concentrated is the portfolio?
+**Prerequisites (text proposed for the portal; the submitted wording was not recorded):** A RiskModels account, which users can create when they connect. New accounts receive $20 of credit with no card required, and most tools charge per call from that credit. Users connect to the hosted MCP server and approve access through OAuth. No local installation or manually entered API key is required. Linking a brokerage account on riskmodels.net is optional and only needed to read the user's own positions.
 
-**Before connecting:** a RiskModels account, created at sign-in. No card or paid plan is needed to start. Linking a brokerage account on riskmodels.net is optional.
+**Tool list:** synced from the server 2026-12-19 (26 tools, 5 prompts). Sync again after any change to tool or prompt names.
 
 **Reads or writes:** reads only.
 
