@@ -764,7 +764,12 @@ function GetKeyPage() {
               <Mail size={32} className="mx-auto text-blue-400 mb-3" />
               <h1 className="text-zinc-100 font-semibold text-lg mb-2">Check your inbox</h1>
               <p className="text-zinc-400 text-sm">
-                We sent a sign-in link to <span className="text-zinc-200 font-medium">{email}</span>. Click it to continue.
+                We sent a sign-in link to <span className="text-zinc-200 font-medium">{email}</span>. The subject is
+                &ldquo;Your secure login for RiskModels&rdquo;.
+              </p>
+              <p className="text-zinc-400 text-sm mt-3" data-testid="email-link-rules">
+                Open it in this browser within 10 minutes. The link works once. If it is not in your inbox, check your
+                other folders and spam.
               </p>
               <button onClick={() => { setEmailSent(false); setEmail(''); }} className="mt-6 text-xs text-zinc-500 hover:text-zinc-300 transition-colors">
                 Use a different email
