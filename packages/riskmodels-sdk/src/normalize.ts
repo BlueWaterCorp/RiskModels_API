@@ -4,6 +4,7 @@ import type {
   DecompositionComponent,
   LayerExposure,
   PortfolioRiskIndexBlock,
+  RecommendedHedge,
   RiskLayer,
   RiskModelsResult,
   SuggestedChart,
@@ -156,15 +157,68 @@ export function plainEnglishForComponents(
   fallbackTicker = "This position",
 ): string {
   const ticker = components.find((component) => component.ticker)?.ticker ?? fallbackTicker;
-  const ranked = [...components]
-    .filter((component) => component.explained_risk !== null)
-    .sort((a, b) => (b.explained_risk ?? 0) - (a.explained_risk ?? 0));
-  if (ranked.length === 0) {
+  const pct = (value: number) => `${(value * 100).toFixed(1)}%`;
+  const factors = components
+    .filter((c) => c.layer !== "residual" && c.explained_risk !== null)
+    .map((c) => `${c.label.toLowerCase()}${c.hedge_etf ? ` (${c.hedge_etf})` : ""} ${pct(c.explained_risk ?? 0)}`);
+  if (factors.length === 0) {
     return `${ticker} was decomposed into market, sector, subsector, and residual layers.`;
   }
-  const top = ranked[0];
-  const pct = ((top.explained_risk ?? 0) * 100).toFixed(1);
-  return `${ticker} is primarily a ${top.label.toLowerCase()} bet: ${pct}% of explained variance sits in that layer.`;
+  const residual = components.find((c) => c.layer === "residual")?.explained_risk ?? null;
+  return (
+    `Share of ${ticker}'s return variance over the trailing year: ${factors.join(", ")}.` +
+    (residual !== null
+      ? ` The remaining ${pct(residual)} is not explained by these ETFs; it includes company-specific moves and any shared influence the model does not capture.`
+      : "")
+  );
+}
+
+const usd = (value: number) => `$${Math.round(value).toLocaleString("en-US")}`;
+
+/**
+ * ETF legs at the server's recommended level for a long stock position, with the side in words.
+ * Undefined when the response names no recommended level or that level has no usable ratio.
+ */
+export function recommendedHedgeFromLevels(
+  hedgeLevels: unknown,
+  dollars: number,
+): RecommendedHedge | undefined {
+  if (!isRecord(hedgeLevels)) return undefined;
+  const level = hedgeLevels.recommended_level;
+  if (level !== "L1" && level !== "L2" && level !== "L3") return undefined;
+  const snapshot = (hedgeLevels as unknown as HedgeLevelsBlock)[level];
+  if (!isRecord(snapshot) || !isRecord(snapshot.hedge_etfs)) return undefined;
+  const legs = notionalsFromLevelSnapshot(dollars, snapshot)
+    .filter((leg) => leg.hedge_usd !== 0)
+    .map((leg) => ({
+      etf: leg.etf,
+      side: leg.hedge_usd < 0 ? ("short" as const) : ("long" as const),
+      dollars: Math.round(Math.abs(leg.hedge_usd) * 100) / 100,
+      hedge_ratio: leg.hr,
+    }));
+  if (legs.length === 0) return undefined;
+  return { level, position_usd: dollars, legs, variance_remaining: num(snapshot.residual_er) };
+}
+
+function plainEnglishForHedge(
+  ticker: string,
+  dollars: number,
+  hedge: RecommendedHedge | undefined,
+): string {
+  if (!hedge) {
+    return `No recommended hedge level is available for ${ticker}. The hedge_notional amounts are the L3 legs for a ${usd(dollars)} long position; a positive amount is dollars to short.`;
+  }
+  const legs = [...hedge.legs]
+    .sort((a, b) => b.dollars - a.dollars)
+    .map((leg) => `${leg.side} ${usd(leg.dollars)} of ${leg.etf}`);
+  const left = hedge.variance_remaining;
+  return (
+    `Model hedge for a ${usd(dollars)} long position in ${ticker}, at the recommended level (${hedge.level}): ${legs.join(" and ")}.` +
+    (left !== null && left >= 0 && left <= 1
+      ? ` Over the trailing year this left ${(left * 100).toFixed(1)}% of the stock's return variance, which is ${Math.round((1 - Math.sqrt(left)) * 100)}% lower volatility. That is a fit to past data, not a forecast.`
+      : "") +
+    " The separate hedge_notional amounts are the L3 legs, where a positive amount is dollars to short."
+  );
 }
 
 export function normalizeHedgeLevel(raw: unknown): HedgeLevelId {
@@ -266,6 +320,7 @@ export function normalizeHedgePositionResult<TRaw>(
   const exposure = isRecord(record.exposure) ? (record.exposure as unknown as LayerExposure) : {};
   const components = componentsFromExposure(exposure, ticker, dollars);
   const hedgeLevelsBlock = isRecord(record.hedge_levels) ? record.hedge_levels : undefined;
+  const recommendedHedge = recommendedHedgeFromLevels(hedgeLevelsBlock, dollars);
   const chartData = chartDataFromComponents(
     components.filter((component) => component.layer !== "residual"),
     "hedge_notional",
@@ -276,6 +331,7 @@ export function normalizeHedgePositionResult<TRaw>(
       ticker,
       components,
       hedge: isRecord(record.hedge) ? (record.hedge as Record<string, number>) : undefined,
+      ...(recommendedHedge ? { recommended_hedge: recommendedHedge } : {}),
       metadata: {
         ...(metadataFromRaw(raw) ?? {}),
         ...(hedgeLevelsBlock ? { hedge_levels: hedgeLevelsBlock } : {}),
@@ -283,7 +339,7 @@ export function normalizeHedgePositionResult<TRaw>(
     },
     chart_data: chartData,
     suggested_chart: "bar",
-    plain_english: `${ticker ?? "This position"} hedge notionals are scaled to a $${dollars.toLocaleString("en-US")} stock position.`,
+    plain_english: plainEnglishForHedge(ticker ?? "this stock", dollars, recommendedHedge),
     api_call: apiCallWithLineage(raw, apiCall),
   };
 }

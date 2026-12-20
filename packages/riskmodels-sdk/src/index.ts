@@ -22,6 +22,7 @@ export type {
   PortfolioRiskIndexBlock,
   PortfolioRiskResponse,
   PortfolioVarianceDecomposition,
+  RecommendedHedge,
   RiskLayer,
   RiskModelsClientOptions,
   RiskModelsResult,
