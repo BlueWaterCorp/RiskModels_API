@@ -8,7 +8,17 @@ export interface DecompositionComponent {
   explained_risk: number | null;
   hedge_ratio: number | null;
   hedge_etf: string | null;
+  /** L3 leg for a long position, in dollars to short: positive = short, the opposite sign to `hedge_ratio`. */
   hedge_notional?: number | null;
+}
+
+/** ETF hedge of a long stock position at the recommended level. `dollars` is always positive; `side` gives the direction. */
+export interface RecommendedHedge {
+  level: "L1" | "L2" | "L3";
+  position_usd: number;
+  legs: Array<{ etf: string; side: "short" | "long"; dollars: number; hedge_ratio: number }>;
+  /** Share of the stock's trailing-year return variance left at this level, 0 to 1. */
+  variance_remaining: number | null;
 }
 
 export interface ChartDatum {
@@ -41,6 +51,7 @@ export interface RiskModelsResult<TRaw = unknown> {
     tickers?: string[];
     components: DecompositionComponent[];
     hedge?: Record<string, number>;
+    recommended_hedge?: RecommendedHedge;
     portfolio?: unknown;
     metadata?: Record<string, unknown>;
   };

@@ -431,7 +431,7 @@ export function registerRiskModelsTools(
       title: "RiskModels Single-Stock Decomposition",
       annotations: READ_ONLY_TOOL_ANNOTATIONS,
       description:
-        "Use when you want one stock's risk split into market, sector, subsector and residual layers, or the ETF hedge legs for a dollar position in it. Not for several stocks (use riskmodels_compare) or a portfolio (use riskmodels_analyze_portfolio). Returns, from POST /decompose, each layer's explained-risk share, hedge ratio and hedge ETF, chart-ready data and a one-line summary; with dollars it returns the ETF hedge notionals for that position at each level (hedge ratio times dollars). " +
+        "Use when you want one stock's risk split into market, sector, subsector and residual layers, or the ETF hedge legs for a dollar position in it. Not for several stocks (use riskmodels_compare) or a portfolio (use riskmodels_analyze_portfolio). Returns, from POST /decompose, each layer's explained-risk share, hedge ratio and hedge ETF, chart-ready data and a plain-English summary. The residual share is the part these ETFs do not explain, which is not the same as company news alone. With dollars it adds recommended_hedge: the ETF legs at the recommended level for a long position of that size, each with side (short or long) and dollars. The per-layer hedge_notional amounts are the L3 legs, where positive means dollars to short. The figures change only after the next market close, so follow-up questions about the same stock need no second call. " +
         EOD +
         " Price: $0.005 per call.",
       inputSchema: {
@@ -1591,7 +1591,7 @@ Then run the four live examples:
     },
     ({ ticker, dollars }) =>
       promptText(
-        `Use riskmodels_decompose with ticker ${ticker || "NVDA"} and dollars ${dollars || "10000"} to hedge a $${dollars || "10000"} ${ticker || "NVDA"} position. Explain the ETF legs.`,
+        `Use riskmodels_decompose with ticker ${ticker || "NVDA"} and dollars ${dollars || "10000"} to hedge a $${dollars || "10000"} ${ticker || "NVDA"} position. Explain the legs in recommended_hedge.`,
       ),
   );
 

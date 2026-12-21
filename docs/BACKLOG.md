@@ -285,10 +285,3 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
    positions) and holdings `total_aum_usd` $1,450,155,000 (as filed). The AUM field clean-up above covers the names.
 4. `riskmodels_get_return_attribution` for one year of one stock returned 70.8 KB (NVDA, 2026-12-19), more than MCP
    clients display. Return a summary by default and the daily rows on request, as #602 did for `riskmodels_get_returns`.
-
-## RMAPI-53 · Hedge dollars from `riskmodels_decompose` have the opposite sign to the documented rule (2026-12-19)
-
-**Impact:** MATERIAL · With `dollars`, MCP `riskmodels_decompose` (SDK `hedgePosition`) returns `hedge_notional = -hedge_ratio * dollars`, so a positive number means dollars to short. `SEMANTIC_ALIASES.md`, `README_API.md` and the tool description say `position x hedge ratio`, where negative is short. For $10,000 of NVDA on 2026-12-18 the response has `hedge_ratio` -0.84 for SPY next to `hedge_notional` +8,429. A reader who applies the documented rule trades the wrong way.
-**Needs:** DECISION · flip the sign to match the documents (changes a published SDK value; `packages/riskmodels-sdk/src/normalize.ts` `componentsFromExposure` and its test), or keep it and add a field that states the side.
-
-The dollar amounts are also the L3 legs when `recommended_level` is L2; state the level beside them.

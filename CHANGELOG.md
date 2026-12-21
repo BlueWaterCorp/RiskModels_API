@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-19 — Recommended hedge with side and dollars
+
+- MCP `riskmodels_decompose` with `dollars` (SDK `hedgePosition`) adds `normalized.recommended_hedge`: the ETF legs at the recommended level, each with `side` (short or long) and positive `dollars`. The existing `hedge_notional` amounts are unchanged; they are the L3 legs and use positive for dollars to short, the opposite sign to `hedge_ratio`.
+- `plain_english` states that hedge in words. Without `dollars` it lists each layer's share of return variance and calls the residual the part these ETFs do not explain.
+
 ## 2026-12-19 — Product updates to account holders
 
 - The privacy policy states that account holders may receive occasional product updates, each with an unsubscribe link.
