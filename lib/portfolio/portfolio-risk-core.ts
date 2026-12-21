@@ -195,6 +195,31 @@ export function groupTickersBySymbol(
   return out;
 }
 
+/**
+ * Positions with every ticker on one model symbol merged into the first, so
+ * math that squares or pairs weights treats GOOG + GOOGL as one holding of
+ * that series. Tickers without a symbol (dropped positions) pass through.
+ */
+export function mergePositionsBySymbol(
+  positions: readonly { ticker: string; weight: number }[],
+  symbolFor: (ticker: string) => string | null | undefined,
+): { ticker: string; weight: number }[] {
+  const out: { ticker: string; weight: number }[] = [];
+  const bySymbol = new Map<string, { ticker: string; weight: number }>();
+  for (const p of positions) {
+    const sym = symbolFor(p.ticker);
+    const held = sym ? bySymbol.get(sym) : undefined;
+    if (held) {
+      held.weight += p.weight;
+      continue;
+    }
+    const row = { ticker: p.ticker, weight: p.weight };
+    if (sym) bySymbol.set(sym, row);
+    out.push(row);
+  }
+  return out;
+}
+
 export function netPositionsByTicker(
   positions: { ticker: string; weight: number }[],
 ): { ticker: string; weight: number }[] {
@@ -455,7 +480,12 @@ export async function runPortfolioRiskComputation(
       l3_sub_er: m?.l3_sub_er ?? null,
       l3_res_er: m?.l3_res_er ?? null,
       vol_23d: m?.vol_23d ?? null,
-      price_close: m?.price_close ?? null,
+      // A class modelled through a sibling (BRK-A through BRK-B) has no
+      // close of its own here; the sibling's would be the wrong price.
+      price_close: sym.is_modelled_class === false ? null : m?.price_close ?? null,
+      ...(sym.is_modelled_class === false
+        ? { price_withheld: true, modelled_ticker: sym.modelled_ticker ?? null }
+        : {}),
       // Lstar-dispatched residual return + level pick. Surfaced on every
       // per-row payload (cheap — already in MetricsV3); the portfolio-level
       // Lstar-aware attribution further down uses these to dispatch ERs.

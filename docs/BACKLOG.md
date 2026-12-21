@@ -317,6 +317,14 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
 3. Four tickers (`ARTC`, `PAAC`, `ARTCW`, `CCXIW`) are blocked by `WRONG_REGISTRY_LABELS` until ERM3 corrects the labels. The block lifts by itself; then delete the entries.
 4. A dated book keeps a ticker when today's holder is among conflicting candidates, because some old-ticker records are unreliable.
 
+## RMAPI-62 · Two portfolio edge cases left by the RMAPI-60 review (2026-12-21)
+
+**Impact:** IMPROVEMENT · rare books get a one-day return history or drop an ETF they hold twice under two names.
+**Needs:** nothing
+
+1. `resolveDailySeriesWithCoverageFallback` in `canonical-snapshot.ts` takes the strictest coverage tier that has any day. One old fully covered day wins over twenty recent days at the next tier, so a 20-day lookback returns one stale day. Pick the tier by days inside the lookback.
+2. `signed-exposure-data.ts` maps ETF history with `etfBySymbol` (one label per symbol). Holding both names of a renamed ETF (SPLG and SPYM) drops one as having no returns. Merge the two into one position before the covariance, since identical columns make it singular.
+
 ## RMAPI-61 · Partial books in the Python SDK, and two contract errors (2026-12-21)
 
 **Impact:** IMPROVEMENT · the Python SDK rescales partial books to 100% and totals volatility without the missing names.

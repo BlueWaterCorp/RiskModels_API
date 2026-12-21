@@ -269,6 +269,35 @@ describe("buildCanonicalPortfolioSnapshot", () => {
     expect(r.body.attribution.gross.length).toBe(5);
     for (const g of r.body.attribution.gross) expect(g).toBeCloseTo(0.01, 10);
     expect(vi.mocked(fetchBatchHistory).mock.lastCall![0]).toEqual(["FSYM_GOOG"]);
+    // One series held twice is one residual exposure: no diversification credit.
+    expect(r.body.snapshot.diversification.correlation_adjusted.residual_er).toBeCloseTo(0.15, 10);
+  });
+
+  it("nets repeated lots of one ticker before weighting daily returns and positions", async () => {
+    const msft = mockCoreOk.perTicker.MSFT;
+    vi.mocked(runPortfolioRiskComputation).mockResolvedValue({
+      ...mockCoreOk,
+      weights: new Map([["GOOG", 0.5], ["MSFT", 0.5]]),
+      perTicker: { GOOG: { ...msft, weight: 0.5, symbol: "FSYM_GOOG" }, MSFT: { ...msft, weight: 0.5 } },
+      summary: { total_positions: 3, resolved: 2, errors: 0 },
+    });
+    const teos = ["2026-01-12", "2026-01-13", "2026-01-14"];
+    const up = teos.map(() => ({ g: 0.01, l1: 0.006, l2: 0.0015, l3: 0.0005, rr: 0.002, vol: 0.2 }));
+    const flat = teos.map(() => ({ g: 0, l1: 0, l2: 0, l3: 0, rr: 0, vol: 0.2 }));
+    vi.mocked(fetchBatchHistory).mockResolvedValue([
+      ...historyRowsForOneTicker("FSYM_GOOG", teos, up),
+      ...historyRowsForOneTicker("FSYM_MSFT", teos, flat),
+    ]);
+    const r = await buildCanonicalPortfolioSnapshot({
+      positions: [{ ticker: "GOOG", weight: 0.1 }, { ticker: "GOOG", weight: 0.4 }, { ticker: "MSFT", weight: 0.5 }],
+      lookbackDays: 3,
+      mode: "frozen",
+      benchmark: null,
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    for (const g of r.body.attribution.gross) expect(g).toBeCloseTo(0.005, 12);
+    expect(r.body.snapshot.positions.map((p) => [p.ticker, p.weight])).toEqual([["GOOG", 0.5], ["MSFT", 0.5]]);
   });
 
   it("refuses to value a projected share class's share count at its sibling's price (BRK-A)", async () => {
@@ -288,7 +317,7 @@ describe("buildCanonicalPortfolioSnapshot", () => {
     if (r.ok) return;
     expect(r.status).toBe(400);
     expect(r.details).toEqual([
-      expect.objectContaining({ ticker: "BRK-A", reason: "price_unavailable", detail: expect.stringContaining("BRK-B") }),
+      expect.objectContaining({ ticker: "BRK-A", reason: "price_unavailable", detail: expect.stringMatching(/BRK-B.*portfolio as weights/) }),
     ]);
     expect(fetchLatestMetricsWithFallback).not.toHaveBeenCalled();
   });

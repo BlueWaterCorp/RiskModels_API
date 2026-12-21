@@ -14,6 +14,8 @@ import {
 } from "@/lib/dal/risk-engine-v3";
 import {
   groupTickersBySymbol,
+  mergePositionsBySymbol,
+  netPositionsByTicker,
   normalizeWeights,
   type MissingWeightedPosition,
   runPortfolioRiskComputation,
@@ -206,7 +208,7 @@ export async function resolveSnapshotPortfolioToWeights(
     if (resolved.is_modelled_class === false) {
       unpriced.push({
         ticker: r.ticker, shares: r.shares, reason: "price_unavailable",
-        detail: `${r.ticker} is modelled through ${resolved.modelled_ticker ?? "another share class"}, whose price differs; send this position as a weight.`,
+        detail: `${r.ticker} is modelled through ${resolved.modelled_ticker ?? "another share class"}, whose price differs; send the portfolio as weights.`,
       });
       continue;
     }
@@ -498,8 +500,10 @@ export async function buildCanonicalPortfolioSnapshot(input: {
   const partial = core.errorsList.length > 0;
   // Keep the original frozen weights for complete snapshots. For partial
   // snapshots, use the core's netted weights and whole-book coverage.
-  const weightMap = partial ? core.weights : new Map(submitted.map((p) => [p.ticker, p.weight]));
-  const resolvedTickers = partial ? Object.keys(core.perTicker) : submitted.map((p) => p.ticker);
+  // Repeated lots of one ticker are one holding: net them like the core does.
+  const nettedSubmitted = netPositionsByTicker(submitted);
+  const weightMap = partial ? core.weights : new Map(nettedSubmitted.map((p) => [p.ticker, p.weight]));
+  const resolvedTickers = partial ? Object.keys(core.perTicker) : nettedSubmitted.map((p) => p.ticker);
   const symbolFor = (ticker: string) => String(core.perTicker[ticker].symbol);
 
   const startDate = new Date();
@@ -550,7 +554,7 @@ export async function buildCanonicalPortfolioSnapshot(input: {
 
   let timeSeriesCaveat: string | undefined;
   if (teoS.length > 0 && coverageTierUsed < 1 - 1e-9) {
-    timeSeriesCaveat = `Daily return / attribution lines include only dates where at least ${(coverageTierUsed * 100).toFixed(0)}% of portfolio weight had full gross + factor strips; holdings missing that day were dropped and the rest ${partial ? "kept their shares of the whole submitted book" : "were reweighted to sum to one for that day's portfolio return (frozen weights elsewhere)"}.`;
+    timeSeriesCaveat = `Daily return / attribution lines include only dates where at least ${(coverageTierUsed * 100).toFixed(0)}% of ${partial ? "the modelled holdings' weight" : "portfolio weight"} had full gross + factor strips; holdings missing that day were dropped and the rest ${partial ? "kept their shares of the whole submitted book" : "were reweighted to sum to one for that day's portfolio return (frozen weights elsewhere)"}.`;
   }
 
   const { cumulative, drawdown } = compoundAndDrawdown(gS);
@@ -633,7 +637,11 @@ export async function buildCanonicalPortfolioSnapshot(input: {
   }
 
   const diversification = computeDiversificationMetrics({
-    positions: partial ? Array.from(weightMap, ([ticker, weight]) => ({ ticker, weight })) : submitted,
+    // GOOG + GOOGL on one series are one residual exposure, not two.
+    positions: mergePositionsBySymbol(
+      Array.from(weightMap, ([ticker, weight]) => ({ ticker, weight })),
+      (t) => (core.perTicker[t]?.symbol as string | undefined) ?? null,
+    ),
     tickerMetrics,
     etfCorrelations,
     windowDays: lookbackDays,

@@ -16,7 +16,7 @@ import {
   PortfolioRiskSnapshotRequestSchema,
   type PortfolioRiskSnapshotRequest,
 } from "@/lib/api/schemas";
-import { runPortfolioRiskComputation, type MissingWeightedPosition } from "@/lib/portfolio/portfolio-risk-core";
+import { mergePositionsBySymbol, runPortfolioRiskComputation, type MissingWeightedPosition } from "@/lib/portfolio/portfolio-risk-core";
 import { computeDiversificationMetrics, type DiversificationTickerMetrics } from "@/lib/portfolio/portfolio-diversification";
 import { fetchEtfCorrelationMatrices } from "@/lib/portfolio/portfolio-diversification-etf-returns";
 import { buildRiskSnapshotPdf } from "@/lib/portfolio/risk-snapshot-pdf";
@@ -186,7 +186,10 @@ async function buildSnapshotResponse(
     );
 
     const diversification = computeDiversificationMetrics({
-      positions: Array.from(core.weights, ([ticker, weight]) => ({ ticker, weight })),
+      positions: mergePositionsBySymbol(
+        Array.from(core.weights, ([ticker, weight]) => ({ ticker, weight })),
+        (t) => (core.perTicker[t]?.symbol as string | undefined) ?? null,
+      ),
       tickerMetrics,
       etfCorrelations,
       windowDays: validation.window_days,
