@@ -3,11 +3,12 @@ import chalk from "chalk";
 import { loadConfig } from "../lib/config.js";
 import { apiRootFromUserBase } from "../lib/api-url.js";
 import { apiFetchOptionalAuth } from "../lib/api-client.js";
+import { resolveApiAuth } from "../lib/credentials.js";
 import { printResults } from "../lib/display.js";
 
 export function tickersCommand(): Command {
   return new Command("tickers")
-    .description("Ticker universe search (GET /tickers, no auth required)")
+    .description("Ticker universe search (GET /tickers; only the whole universe with --metadata needs a key)")
     .option("--search <q>", "Match symbol or company name")
     .option("--mag7", "MAG7 names only")
     .option("--metadata", "Include sector / ETF metadata")
@@ -24,7 +25,7 @@ export function tickersCommand(): Command {
       if (opts.array) query.array = opts.array;
 
       try {
-        const { body } = await apiFetchOptionalAuth(apiRoot, "GET", "/tickers", { query });
+        const { body } = await apiFetchOptionalAuth(apiRoot, "GET", "/tickers", { query, auth: resolveApiAuth(cfg) });
         printResults(body, json);
       } catch (e) {
         console.error(chalk.red(e instanceof Error ? e.message : String(e)));

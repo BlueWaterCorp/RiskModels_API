@@ -1,6 +1,6 @@
 # RiskModels_API Backlog — OPEN items only
 
-**Id prefix:** `RMAPI` · **Next id:** `RMAPI-57`
+**Id prefix:** `RMAPI` · **Next id:** `RMAPI-58`
 
 **If it is in this file, it is open.** Closed work moves to `LEDGER.md` in the PR that closes it — the PR body says
 `Backlog: closes RMAPI-n` (or `Backlog: none`), and the same diff cuts the item and appends
@@ -70,11 +70,6 @@ From the archived master, row O.11 (`BWMACRO/docs/ceo/archive/MASTER_BACKLOG_202
 
 **Impact:** MATERIAL · `_fund_identity()` falls back silently when `funds.json` missing [`_fund_data.py:603–617`] — returns `{}` so `fund_name=bw_fund_id` (e.g. `BW-FUND-S000004988`) and `equity_style_9box=None` in renders. In Cloud Run, `FUNDS_DAG_DATA_ROOT` is not set so the fallback sibling path doesn't resolve. Same trigger as O.9 — bundle the fix (set the env + bake the JSON to a GCS-mounted root). **Needs:** engineering.
 From the archived master, row P.2 (`BWMACRO/docs/ceo/archive/MASTER_BACKLOG_2026-10.md`; full text and evidence there). Status at archive: P.2: Open — overlaps O.9 operational half.
-
-## RMAPI-10 · `/api/tickers?include_metadata=true` is an unauthenticated whole-universe metadata dump
-
-**Impact:** MATERIAL · `/api/tickers?include_metadata=true` — unauthenticated whole-universe dump of company name + EODHD-derived sector, no limit param, `Access-Control-Allow-Origin: *`, 5-min CDN cache. Reference metadata is B(e)-permitted to *display* but this is neither per-symbol nor authenticated. `mag7=true` variant (7 symbols) is fine. Needs a consumer check first — `lib/llms-txt.ts` documents it as public JSON **Needs:** engineering.
-From the archived master, row V.9 (`BWMACRO/docs/ceo/archive/MASTER_BACKLOG_2026-10.md`; full text and evidence there). Status at archive: V.9: Open. ~2h.
 
 ## RMAPI-11 · EODHD Exhibit B posture: signed PDF links, the free tier, and print-render price columns
 
@@ -298,3 +293,8 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
 3. `SQ` is held by `BW-SVPDJ6JAQTBW9`, EQC Liquidating Trust, with no filings; a reader expects Block (`XYZ`).
 4. API: when the listed security is closed, say so (`delisted`, closing date, company name) and do not serve periods after the close as its own.
 5. 4,696 store rows carry the symbol id as their display ticker (ERM3-204). `/fundamentals/ACVA` still answers directly, and `answered_by` never shows an id.
+
+## RMAPI-57 · Unmetered signed-in routes ignore a key's own rate limit (2026-12-20)
+
+**Impact:** HYGIENE · `authenticateRequest` (`lib/supabase/auth-helper.ts`) reads a per-minute limit only from a `rate:N` scope and otherwise uses 60, while the metered routes use the key's `rate_limit_per_minute`. An org key set to 120 is refused at 61 on `/balance`, `/estimate` and the full `/tickers` list; a key set to 30 is allowed 60.
+**Needs:** engineering. Use the validated key's limit, after checking which stored limits are below 60.

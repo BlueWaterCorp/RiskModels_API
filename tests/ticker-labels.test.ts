@@ -8,9 +8,12 @@ vi.mock("@/lib/dal/risk-engine-v3", () => ({
   fetchTradingCalendar: vi.fn(async () => []),
 }));
 
+vi.mock("@/lib/supabase/auth-helper", () => ({ authenticateRequest: vi.fn() }));
+
 import { NextRequest } from "next/server";
+import { authenticateRequest } from "@/lib/supabase/auth-helper";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { GET } from "@/app/api/tickers/route";
+import { GET, OPTIONS } from "@/app/api/tickers/route";
 import { searchTickers } from "@/lib/dal/ticker-search";
 
 type Row = Record<string, unknown>;
@@ -104,7 +107,68 @@ function stubSupabase() {
 
 beforeEach(() => {
   mirrorTickers = [];
-  vi.mocked(createAdminClient).mockReturnValue(stubSupabase() as never);
+  vi.mocked(createAdminClient).mockClear().mockReturnValue(stubSupabase() as never);
+  vi.mocked(authenticateRequest).mockReset().mockResolvedValue({ user: { id: "u1" }, error: null } as never);
+});
+
+describe("GET /api/tickers access", () => {
+  const get = (q: string) => GET(new NextRequest(`http://test/api/tickers${q}`));
+  const refuse = () =>
+    vi.mocked(authenticateRequest).mockResolvedValue({ user: null, error: "No valid authentication method found" });
+
+  it.each(["?include_metadata=true", "?array=ticker&include_metadata=true", "?search=&include_metadata=true", "?mag7=1&include_metadata=true"])(
+    "the whole universe with metadata is refused without a key: %s",
+    async (q) => {
+      refuse();
+      const res = await get(q);
+      expect(res.status).toBe(401);
+      expect((await res.json()).error).toBe("Unauthorized");
+      expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(createAdminClient).not.toHaveBeenCalled();
+    },
+  );
+
+  it("a keyed answer is never stored in a shared cache", async () => {
+    const res = await get("?include_metadata=true");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+  });
+
+  it.each<Record<string, string>>([
+    { "X-API-Key": "rm_user_x" },
+    { Authorization: "bearer rm_user_x" },
+    { Authorization: "Bearer rm_user_x" },
+  ])(
+    "passes the key on from any accepted header: %o",
+    async (headers) => {
+      await GET(new NextRequest("http://test/api/tickers?include_metadata=true", { headers }));
+      const sent = vi.mocked(authenticateRequest).mock.calls[0]![0];
+      expect(sent.headers.get("authorization")).toBe("Bearer rm_user_x");
+    },
+  );
+
+  it("a rate-limited key gets 429, not a bad-key answer", async () => {
+    vi.mocked(authenticateRequest).mockResolvedValue({ user: null, error: "Rate limit exceeded. Try again at 2026-12-21T06:00:00.000Z" });
+    const res = await get("?include_metadata=true");
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBe("60");
+  });
+
+  it("another site may send its key", async () => {
+    const res = await OPTIONS();
+    expect(res.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    expect(res.headers.get("Access-Control-Allow-Headers")).toContain("Authorization");
+  });
+
+  it.each(["", "?mag7=true", "?mag7=true&include_metadata=true", "?search=NVDA&include_metadata=true"])(
+    "stays open without a key: %s",
+    async (q) => {
+      refuse();
+      const res = await get(q);
+      expect(res.status).toBe(200);
+      expect(authenticateRequest).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("GET /api/tickers?include_metadata=true", () => {

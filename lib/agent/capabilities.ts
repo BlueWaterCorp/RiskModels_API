@@ -609,7 +609,7 @@ export const CAPABILITIES: Capability[] = [
         type: "boolean",
         required: false,
         description:
-          "Include company name, sector, and sector_etf per ticker. Enriched from internal sources when symbols lacks company_name.",
+          "Include company name, sector, and sector_etf per ticker. For the whole universe (array=ticker without search or mag7) this needs an API key or a signed-in session. Enriched from internal sources when symbols lacks company_name.",
         default: false,
       },
     },
