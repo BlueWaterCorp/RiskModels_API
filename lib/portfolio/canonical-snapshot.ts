@@ -73,6 +73,8 @@ export type CanonicalSnapshotResponse = {
       ticker: string;
       weight: number;
       symbol: string;
+      /** Ticker whose series answers this holding, when it is another share class (BRK-B for BRK-A). */
+      modelled_ticker?: string;
       teo: string | null;
       l3_mkt_er: number | null;
       l3_sec_er: number | null;
@@ -578,6 +580,7 @@ export async function buildCanonicalPortfolioSnapshot(input: {
       ticker: t,
       weight,
       symbol: String(pt.symbol ?? ""),
+      ...(typeof pt.modelled_ticker === "string" ? { modelled_ticker: pt.modelled_ticker } : {}),
       teo: (pt.teo as string) ?? null,
       l3_mkt_er: (pt.l3_mkt_er as number) ?? null,
       l3_sec_er: (pt.l3_sec_er as number) ?? null,
@@ -593,10 +596,13 @@ export async function buildCanonicalPortfolioSnapshot(input: {
   }
   perPositions.sort((a, b) => b.weight - a.weight);
 
-  // Share classes on one model series (GOOG + GOOGL) are one name here.
-  const maxW = mergePositionsBySymbol(perPositions, (t) => (core.perTicker[t]?.symbol as string | undefined) ?? null)
-    .reduce<number | undefined>((m, p) => (m == null || p.weight > m ? p.weight : m), undefined);
-  const highSingle = maxW != null && maxW > 0.4;
+  // Share classes on one model series (GOOG + GOOGL) are one name here, and a
+  // missing holding's weight still counts (weightMap keeps it in partial books).
+  const maxW = mergePositionsBySymbol(
+    Array.from(weightMap, ([ticker, weight]) => ({ ticker, weight })),
+    (t) => (core.perTicker[t]?.symbol as string | undefined) ?? null,
+  ).reduce<number | undefined>((m, p) => (m == null || p.weight > m ? p.weight : m), undefined);
+  const highSingle = maxW != null && maxW > 0.4 + 1e-9;
 
   // ── Diversification-adjusted decomposition ───────────────────────────────
   // `core.portfolioER` is the naive position-weighted sum (treats the book as

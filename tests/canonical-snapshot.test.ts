@@ -279,6 +279,52 @@ describe("buildCanonicalPortfolioSnapshot", () => {
     expect(r.body.snapshot.diversification.correlation_adjusted.residual_er).toBeCloseTo(0.52 * 0.15, 10);
   });
 
+  it("counts a missing holding's weight in the single-name flag and names a projected class's series", async () => {
+    vi.mocked(runPortfolioRiskComputation).mockResolvedValue({
+      ...mockCoreOk,
+      weights: new Map([["BRK-A", 0.2], ["UNKNOWN", 0.8]]),
+      perTicker: { "BRK-A": { ...mockCoreOk.perTicker.MSFT, weight: 0.2, symbol: "FSYM_BRKB", modelled_ticker: "BRK-B", price_close: null, price_withheld: true } },
+      summary: { total_positions: 2, resolved: 1, errors: 1 },
+      errorsList: [{ ticker: "UNKNOWN", weight: 0.8, error: "Symbol not found", reason: "symbol_not_found" }],
+    });
+    vi.mocked(fetchBatchHistory).mockResolvedValue(
+      historyRowsForOneTicker("FSYM_BRKB", ["2026-01-13", "2026-01-14"], [0, 1].map(() => ({ g: 0.01, l1: 0.006, l2: 0.0015, l3: 0.0005, rr: 0.002, vol: 0.2 }))),
+    );
+    const r = await buildCanonicalPortfolioSnapshot({
+      positions: [{ ticker: "BRK-A", weight: 0.2 }, { ticker: "UNKNOWN", weight: 0.8 }],
+      lookbackDays: 2,
+      mode: "frozen",
+      benchmark: null,
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.body.risk_summary.concentration.high_single_name).toBe(true);
+    expect(r.body.snapshot.positions).toEqual([expect.objectContaining({ ticker: "BRK-A", modelled_ticker: "BRK-B" })]);
+  });
+
+  it("does not flag a shared series that is 40% up to rounding noise", async () => {
+    const msft = mockCoreOk.perTicker.MSFT;
+    const w: Record<string, number> = { GOOG: 0.2, GOOGL: 0.2 + 1e-12, AAPL: 0.3, MSFT: 0.3 - 1e-12 };
+    vi.mocked(runPortfolioRiskComputation).mockResolvedValue({
+      ...mockCoreOk,
+      weights: new Map(Object.entries(w)),
+      perTicker: Object.fromEntries(Object.entries(w).map(([t, x]) => [t, { ...msft, weight: x, symbol: t === "GOOGL" ? "FSYM_GOOG" : `FSYM_${t}` }])),
+      summary: { total_positions: 4, resolved: 4, errors: 0 },
+    });
+    const teos = ["2026-01-13", "2026-01-14"];
+    const daily = teos.map(() => ({ g: 0.01, l1: 0.006, l2: 0.0015, l3: 0.0005, rr: 0.002, vol: 0.2 }));
+    vi.mocked(fetchBatchHistory).mockResolvedValue(["GOOG", "AAPL", "MSFT"].flatMap((t) => historyRowsForOneTicker(`FSYM_${t}`, teos, daily)));
+    const r = await buildCanonicalPortfolioSnapshot({
+      positions: Object.entries(w).map(([ticker, weight]) => ({ ticker, weight })),
+      lookbackDays: 2,
+      mode: "frozen",
+      benchmark: null,
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.body.risk_summary.concentration.high_single_name).toBe(false);
+  });
+
   it("nets repeated lots of one ticker before weighting daily returns and positions", async () => {
     const msft = mockCoreOk.perTicker.MSFT;
     vi.mocked(runPortfolioRiskComputation).mockResolvedValue({
