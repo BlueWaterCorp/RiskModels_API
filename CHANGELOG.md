@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-20 — The full ticker list is complete
+
+- `GET /tickers` without `search` or `mag7` stopped at 10,000 of about 17,100 tickers and left out NVDA, MSFT and SPY, among others. It now returns all of them, delisted ones included, and an incomplete read is an error.
+
 ## 2026-12-20 — Full ticker list with names and sectors needs a key
 
 - `GET /tickers?include_metadata=true` for the whole universe needs an API key or a signed-in session and returns 401 without one. It is still free. `search`, `mag7=true` (with or without metadata), `array=teo` and the plain symbol list still need no key.

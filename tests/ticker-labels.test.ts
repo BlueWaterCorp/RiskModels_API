@@ -93,19 +93,33 @@ function stubSupabase() {
         limit = n;
         return q;
       };
+      // Like the database: a page never exceeds the row cap, whatever is asked.
+      let page: [number, number] | null = null;
+      q.range = (from: number, to: number) => {
+        page = [from, Math.min(to + 1, from + rowCap)];
+        return q;
+      };
       const rows = () => {
-        const out = base.filter((r) => filters.every((f) => f(r)));
+        let out = base.filter((r) => filters.every((f) => f(r)));
+        if (page) out = out.slice(...page);
         return limit === null ? out : out.slice(0, limit);
       };
       q.maybeSingle = async () => ({ data: rows()[0] ?? null, error: null });
       (q as { then?: unknown }).then = (resolve: (v: unknown) => unknown) =>
-        Promise.resolve({ data: rows(), error: null }).then(resolve);
+        Promise.resolve(
+          page && page[0] >= failFrom ? { data: null, error: { message: "timeout" } } : { data: rows(), error: null },
+        ).then(resolve);
       return q;
     },
   };
 }
 
+let rowCap = 10_000;
+let failFrom = Infinity;
+
 beforeEach(() => {
+  rowCap = 10_000;
+  failFrom = Infinity;
   mirrorTickers = [];
   vi.mocked(createAdminClient).mockClear().mockReturnValue(stubSupabase() as never);
   vi.mocked(authenticateRequest).mockReset().mockResolvedValue({ user: { id: "u1" }, error: null } as never);
@@ -169,6 +183,22 @@ describe("GET /api/tickers access", () => {
       expect(authenticateRequest).not.toHaveBeenCalled();
     },
   );
+});
+
+describe("GET /api/tickers full list", () => {
+  it.each(["", "?include_metadata=true"])("reads past the database's row cap: %s", async (q) => {
+    rowCap = 3;
+    const body = await (await GET(new NextRequest(`http://test/api/tickers${q}`))).json();
+    expect(body.tickers).toEqual(SYMBOLS.map((r) => r.ticker as string).sort());
+    if (q) expect(Object.keys(body.metadata).sort()).toEqual(body.tickers);
+  });
+
+  it("a failed page is an error, not a shorter list", async () => {
+    rowCap = 3;
+    failFrom = 3;
+    const res = await GET(new NextRequest("http://test/api/tickers"));
+    expect(res.status).toBe(500);
+  });
 });
 
 describe("GET /api/tickers?include_metadata=true", () => {
