@@ -11,7 +11,6 @@ import {
   type V3MetricKey,
 } from "@/lib/dal/risk-engine-v3";
 import { DEFAULT_USER_SEGMENT } from "@/lib/dal/hedge-recommendation";
-import { getDataLicenseMode } from "@/lib/data-license";
 import { computeHedgeRecommendationSnapshot } from "@/lib/risk/hedge-recommendation-service";
 import {
   aggregatePortfolioHedgeLevels,
@@ -490,8 +489,7 @@ export async function runPortfolioRiskComputation(
       vol_23d: m?.vol_23d ?? null,
       // A class modelled through a sibling (BRK-A through BRK-B) has no
       // close of its own here; the sibling's would be the wrong price.
-      // license_free mode serves no raw closes (as /metrics does).
-      price_close: sym.is_modelled_class === false || getDataLicenseMode() === "license_free" ? null : m?.price_close ?? null,
+      price_close: sym.is_modelled_class === false ? null : m?.price_close ?? null,
       ...(sym.is_modelled_class === false
         ? { price_withheld: true, modelled_ticker: sym.modelled_ticker ?? null }
         : {}),

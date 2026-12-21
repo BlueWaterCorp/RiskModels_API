@@ -84,21 +84,6 @@ describe("runPortfolioRiskComputation with two share classes on one model symbol
     expect(r.perTicker.GOOGL).toMatchObject({ price_close: null, price_withheld: true, modelled_ticker: "GOOG" });
   });
 
-  it("serves no raw close in license_free mode", async () => {
-    vi.stubEnv("DATA_LICENSE_MODE", "license_free");
-    try {
-      const r = await runPortfolioRiskComputation(
-        [{ ticker: "GOOG", weight: 1 }],
-        { timeSeries: false, years: 1, includeHedgeRatios: false },
-      );
-      expect(r.status).toBe("ok");
-      if (r.status !== "ok") return;
-      expect(r.perTicker.GOOG.price_close).toBeNull();
-    } finally {
-      vi.unstubAllEnvs();
-    }
-  });
-
   it("reads the shared symbol's latest metrics once for both classes", async () => {
     vi.mocked(fetchLatestMetricsWithFallback).mockClear();
     await runPortfolioRiskComputation(
