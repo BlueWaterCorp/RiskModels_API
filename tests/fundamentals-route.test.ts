@@ -349,6 +349,9 @@ describe("GET /api/fundamentals/[ticker]", () => {
 
   it("share-class sibling: GOOGL is answered with GOOG, disclosed, without class-specific values", async () => {
     onlyGoogInStore();
+    vi.mocked(getFundamentalsSensitivityGrid).mockImplementation(async (t: string) =>
+      t === GOOG_ID ? ({ period_end_date: "2025-09-30", cells: [] } as never) : null,
+    );
     vi.mocked(resolveSymbolByTicker).mockResolvedValue({
       symbol: GOOG_ID,
       ticker: "GOOGL",
@@ -371,7 +374,7 @@ describe("GET /api/fundamentals/[ticker]", () => {
     expect(body.market_cap.value).toBeNull();
     expect(body.rows).toHaveLength(1);
     expect(Object.keys(body.rows[0].sec_facts)).toEqual(["revenue"]);
-    expect(vi.mocked(getFundamentalsSensitivityGrid).mock.calls[0][0]).toBe(GOOG_ID);
+    expect(body.sensitivity_grid.period_end_date).toBe("2025-09-30");
     // The internal id is a lookup key only.
     expect(JSON.stringify(body)).not.toContain(GOOG_ID);
   });

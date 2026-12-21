@@ -8278,7 +8278,7 @@
             }
           },
           "404": {
-            "description": "Ticker not present in the fundamentals panel.",
+            "description": "Neither the ticker nor a live sibling share class has readable fundamentals. Renamed and reassigned tickers are not followed.",
             "content": {
               "application/json": {
                 "schema": {

@@ -112,13 +112,24 @@ export const GET = withBilling(
 
     try {
       const fetchStart = performance.now();
-      const result = await getResolvedFundamentals(ticker, {
-        asOf,
-        periods,
-        erp,
-        taxRate: tax_rate,
-        rfTenor: rf_tenor,
-      });
+      const readGrid = (key: string) =>
+        getFundamentalsSensitivityGrid(key, {
+          asOf,
+          erpGrid: erp_grid ?? DEFAULT_ERP_GRID,
+          rfTenorGrid: rf_tenor_grid ?? RF_TENORS,
+          taxRate: tax_rate,
+        });
+      // Started together, so the rows and the grid read the same opened store.
+      const [result, ownGrid] = await Promise.all([
+        getResolvedFundamentals(ticker, {
+          asOf,
+          periods,
+          erp,
+          taxRate: tax_rate,
+          rfTenor: rf_tenor,
+        }),
+        grid ? readGrid(ticker) : Promise.resolve(null),
+      ]);
 
       if (!result) {
         const metadata = await getRiskMetadata();
@@ -133,14 +144,7 @@ export const GET = withBilling(
       const [metadata, marketCap, sensitivityGrid] = await Promise.all([
         getRiskMetadata(),
         fetchCurrentMarketCap(ticker, result.resolution),
-        grid
-          ? getFundamentalsSensitivityGrid(result.storeKey, {
-              asOf,
-              erpGrid: erp_grid ?? DEFAULT_ERP_GRID,
-              rfTenorGrid: rf_tenor_grid ?? RF_TENORS,
-              taxRate: tax_rate,
-            })
-          : Promise.resolve(null),
+        grid && result.storeKey !== ticker ? readGrid(result.storeKey) : Promise.resolve(ownGrid),
       ]);
 
       // Licensing gate: every row is reduced to the contract allowlist here.
