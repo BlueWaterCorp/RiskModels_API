@@ -56,9 +56,9 @@ export function fundamentalsTitle(r: Pick<ResolvedFundamentals, "ticker" | "answ
   return who ? `${r.ticker} (data: ${who})` : r.ticker;
 }
 
-/** Internal labels of retired rows (`WB_OLD`, `COG#2`) are not tickers. */
+/** Internal labels are not tickers: retired rows (`WB_OLD`, `COG#2`) and symbol ids used as a label (`BW-...`). */
 const publicTicker = (t: string | null | undefined): string | null =>
-  t && /^[A-Z][A-Z0-9.-]*$/.test(t) ? t : null;
+  t && /^(?!BW-)[A-Z][A-Z0-9.-]*$/.test(t) ? t : null;
 
 export async function getResolvedFundamentals(
   ticker: string,

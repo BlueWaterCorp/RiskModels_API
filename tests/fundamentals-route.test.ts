@@ -509,6 +509,28 @@ describe("GET /api/fundamentals/[ticker]", () => {
     expect(JSON.stringify(body)).not.toContain(FB.symbol);
   });
 
+  it("a market cap older than the current release is not served for another ticker", async () => {
+    onlyMetaInStore();
+    vi.mocked(resolveSymbolByTicker).mockResolvedValue(FB as never);
+    vi.mocked(fetchLatestMetricsWithFallback).mockResolvedValue({
+      teo: "2026-06-30", // METADATA.data_as_of is 2026-07-03
+      metrics: { market_cap: 700 },
+    } as never);
+    const body = await (await fundamentalsGET(req("/api/fundamentals/FB"), fakeContext)).json();
+    expect(body.market_cap.value).toBeNull();
+  });
+
+  it("a symbol id used as the store's label is never served; the name stands alone", async () => {
+    onlyMetaInStore();
+    vi.mocked(resolveSymbolByTicker).mockResolvedValue(FB as never);
+    vi.mocked(fundamentalsStoreTicker).mockResolvedValue(FB.symbol);
+    const res = await fundamentalsGET(req("/api/fundamentals/FB"), fakeContext);
+    const body = await res.json();
+    expect(body.answered_by).toEqual({ ticker: null, name: "Meta Platforms Inc Class A" });
+    expect(JSON.stringify(body)).not.toContain(FB.symbol);
+    expect(res.headers.get("X-Ticker-Holder-Ticker")).toBeNull();
+  });
+
   it("a delisted company's last market cap is not served as current", async () => {
     onlyMetaInStore();
     vi.mocked(resolveSymbolByTicker).mockResolvedValue({

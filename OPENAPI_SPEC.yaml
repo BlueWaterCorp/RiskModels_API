@@ -1232,7 +1232,7 @@ components:
             `GET /ticker-returns`.
         delisted:
           type: boolean
-          description: "With `answered_by`, when known: whether the answering company is delisted. `market_cap.value` is null when `true`."
+          description: "With `answered_by`, when known: whether the answering company is delisted. `market_cap.value` is null when `true`, and whenever the latest value predates `data_as_of`."
         ticker_reassigned:
           type: boolean
           description: "`true` when the ticker belongs to another security today, named in `current_holder`, and its previous holder answers (`FB`)."

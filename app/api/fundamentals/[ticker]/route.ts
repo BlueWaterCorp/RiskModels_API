@@ -51,7 +51,7 @@ import { SERVED_HISTORY_START, historyAvailableFromError } from "@/lib/dal/serve
  * a CURRENT snapshot, not PIT per quarter (the fundamentals store carries no
  * price plane). Best-effort: null on any failure, never fails the request.
  * Withheld when a sibling share class answers (ERM3-88), as on /metrics, and for
- * a delisted company, whose last market cap is not current.
+ * a delisted company or a stale row, whose last market cap is not current.
  */
 async function fetchCurrentMarketCap(
   ticker: string,
@@ -66,6 +66,11 @@ async function fetchCurrentMarketCap(
       ["market_cap"],
       "daily",
     );
+    if (resolution) {
+      // Answering for another ticker: serve the cap only from the current release's date.
+      const { data_as_of } = await getRiskMetadata();
+      if (!latest?.teo || !data_as_of || latest.teo < data_as_of) return null;
+    }
     const v = latest?.metrics?.market_cap;
     return typeof v === "number" && Number.isFinite(v) ? v : null;
   } catch (err) {
