@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCorsHeaders } from "@/lib/cors";
 import { withBilling, BillingContext } from "@/lib/agent/billing-middleware";
-import { getResolvedFundamentals } from "@/lib/dal/fundamentals-subject";
-import { isShareClassSibling, resolutionDisclosureHeaders } from "@/lib/dal/resolution-disclosure";
+import { fundamentalsTitle, getResolvedFundamentals } from "@/lib/dal/fundamentals-subject";
+import { resolutionDisclosureHeaders } from "@/lib/dal/resolution-disclosure";
 import { sanitizeFundamentalsRow } from "@/lib/api/fundamentals-contract";
 import { FundamentalsRequestSchema } from "@/lib/api/schemas";
 import { SERVED_HISTORY_START, historyAvailableFromError } from "@/lib/dal/served-history";
@@ -85,10 +85,8 @@ export const GET = withBilling(async (request: NextRequest, _context: BillingCon
     ) as unknown as ModelScaffoldRow[];
 
     const wb = buildWorkbook(
-      // The file outlives its headers, so the sheet itself names the class that answered.
-      isShareClassSibling(result.resolution)
-        ? `${ticker} (${result.resolution?.modelled_ticker} data, share-class sibling)`
-        : result.ticker,
+      // The file outlives its headers, so the sheet itself names whose data it is.
+      fundamentalsTitle(result),
       rows,
       asOf,
       erpUsed,
@@ -102,6 +100,9 @@ export const GET = withBilling(async (request: NextRequest, _context: BillingCon
       headers: {
         ...getCorsHeaders(origin),
         ...resolutionDisclosureHeaders(result.resolution),
+        ...(result.answered_by?.ticker
+          ? { "X-Ticker-Holder-Ticker": result.answered_by.ticker }
+          : {}),
         "Content-Type":
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "Content-Disposition": `attachment; filename="${ticker}_model_scaffold.xlsx"`,

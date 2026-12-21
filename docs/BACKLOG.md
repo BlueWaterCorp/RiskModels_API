@@ -1,6 +1,6 @@
 # RiskModels_API Backlog — OPEN items only
 
-**Id prefix:** `RMAPI` · **Next id:** `RMAPI-56`
+**Id prefix:** `RMAPI` · **Next id:** `RMAPI-57`
 
 **If it is in this file, it is open.** Closed work moves to `LEDGER.md` in the PR that closes it — the PR body says
 `Backlog: closes RMAPI-n` (or `Backlog: none`), and the same diff cuts the item and appends
@@ -286,11 +286,11 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
 4. `riskmodels_get_return_attribution` for one year of one stock returned 70.8 KB (NVDA, 2026-12-19), more than MCP
    clients display. Return a summary by default and the daily rows on request, as #602 did for `riskmodels_get_returns`.
 
-## RMAPI-55 · Renamed, reassigned and delisted tickers are not found on `/fundamentals` (2026-12-20)
+## RMAPI-56 · Tickers the fundamentals store lists directly: stale, empty or unnamed rows (2026-12-20)
 
-**Impact:** IMPROVEMENT · `/fundamentals/FB` returns 404 while `/metrics/FB` answers with Meta Platforms. RMAPI-54 covered share classes and dot notation only.
-**Needs:** engineering
+**Impact:** MATERIAL · `/fundamentals` answers these with a normal 200, so a reader cannot tell. Read on the production store 2026-12-20.
+**Needs:** engineering, with ERM3 for item 1
 
-Before `lib/dal/fundamentals-subject.ts` accepts these answers: name the answering company (today `ticker_reassigned` names only the
-new holder; a coordinated rename such as SPLG to SPYM drops `modelled_ticker` because `resolved_via` is unset), put the same note
-in the Excel scaffold, and withhold or date a delisted holder's market cap (CTRA), which would read as `current_snapshot`.
+1. `CTRA` and `COG` end at 2021-09-30, although Coterra Energy traded until 2026-05-07. Find where its later filings went (ERM3).
+2. `SQ` (now `XYZ`) returns no rows and `BBBY` a row without a cost of equity. Decide between an empty 200 and the current ticker's data.
+3. `UTX` returns RTX's rows to 2026-09-30 with no `answered_by`: the store lists it as an older label of the same security.

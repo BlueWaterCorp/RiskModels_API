@@ -2,18 +2,21 @@
  * Fundamentals lookup with the API's shared ticker resolution (RMAPI-54).
  *
  * The fundamentals store is keyed by its own ticker labels, so a ticker the
- * registry answers through notation (BRK.B) or a share-class sibling (GOOGL,
- * answered with GOOG) missed there and returned 404 while /metrics answered.
+ * registry answers through notation (BRK.B), a share-class sibling (GOOGL,
+ * answered with GOOG) or an old ticker (FB, answered with Meta Platforms) missed
+ * there and returned 404 while /metrics answered.
  *
  * The store is asked for the requested ticker first, then for its dash spelling
  * (the store's own), so BRK.A and BRK-A always give the same answer. Only a ticker
  * the store definitely does not list goes to the resolver: a failed read stays a
  * miss, never another security's data.
- * Renamed, reassigned and delisted tickers (FB, SPLG, CTRA) are still not found:
- * they need a disclosure that names the answering company (RMAPI-55).
+ * An answer from the resolver always names the company it belongs to
+ * (`answered_by`); one that cannot be named or was not verified is not served
+ * (RMAPI-55).
  */
 import {
   fundamentalsStoreHas,
+  fundamentalsStoreTicker,
   getFundamentalsForTicker,
   type FundamentalsResult,
 } from "@/lib/dal/fundamentals-zarr-reader";
@@ -36,9 +39,26 @@ export function dashSpelling(ticker: string): string {
 export interface ResolvedFundamentals extends FundamentalsResult {
   /** Key that found the row in the store: the ticker, its dash spelling, or the sibling's symbol id. Never serve it. */
   storeKey: string;
-  /** Registry row of the sibling class that answered; null when the security itself did. */
+  /** Registry row that answered through the resolver; null when the ticker itself is listed. */
   resolution: ResolvedRow | null;
+  /** With `resolution`: whose fundamentals these are. */
+  answered_by: AnsweredBy | null;
 }
+
+export interface AnsweredBy {
+  ticker: string | null;
+  name: string | null;
+}
+
+/** `GOOGL (data: GOOG, Alphabet Inc)` where only a title fits; the bare ticker otherwise. */
+export function fundamentalsTitle(r: Pick<ResolvedFundamentals, "ticker" | "answered_by">): string {
+  const who = [r.answered_by?.ticker, r.answered_by?.name].filter(Boolean).join(", ");
+  return who ? `${r.ticker} (data: ${who})` : r.ticker;
+}
+
+/** Internal labels are not tickers: retired rows (`WB_OLD`, `COG#2`) and symbol ids used as a label (`BW-...`). */
+const publicTicker = (t: string | null | undefined): string | null =>
+  t && /^(?!BW-)[A-Z][A-Z0-9.-]*$/.test(t) ? t : null;
 
 export async function getResolvedFundamentals(
   ticker: string,
@@ -47,20 +67,36 @@ export async function getResolvedFundamentals(
   const dash = dashSpelling(ticker);
   for (const key of new Set([ticker, dash])) {
     const own = await getFundamentalsForTicker(key, opts);
-    if (own) return { ticker, rows: own.rows, storeKey: key, resolution: null };
+    if (own) return { ticker, rows: own.rows, storeKey: key, resolution: null, answered_by: null };
     if ((await fundamentalsStoreHas(key)) !== false) return null;
   }
 
-  const resolution = await resolveSymbolByTicker(dash);
-  if (!resolution || !isShareClassSibling(resolution) || resolution.sibling_delisted) return null;
-  const sibling = await getFundamentalsForTicker(resolution.symbol, opts);
-  if (!sibling) return null;
+  const resolution = await resolveSymbolByTicker(dash, { disclosing: true });
+  if (!resolution || resolution.sibling_delisted || resolution.resolution_degraded) return null;
+  const [found, storeTicker] = await Promise.all([
+    getFundamentalsForTicker(resolution.symbol, opts),
+    fundamentalsStoreTicker(resolution.symbol),
+  ]);
+  if (!found) return null;
+  const answered_by: AnsweredBy = {
+    ticker: publicTicker(resolution.modelled_ticker) ?? publicTicker(storeTicker),
+    name: resolution.name,
+  };
+  if (!answered_by.ticker && !answered_by.name) return null;
   // The store may have been republished with the ticker since it was found missing.
   if ((await fundamentalsStoreHas(dash)) !== false) return null;
-  const rows = sibling.rows.map((row) => {
-    const sec_facts = { ...row.sec_facts };
-    for (const f of CLASS_SPECIFIC_SEC_FACTS) delete sec_facts[f];
-    return { ...row, sec_facts };
-  });
-  return { ticker, rows, storeKey: resolution.symbol, resolution: { ...resolution, ticker } };
+  const rows = !isShareClassSibling(resolution)
+    ? found.rows
+    : found.rows.map((row) => {
+        const sec_facts = { ...row.sec_facts };
+        for (const f of CLASS_SPECIFIC_SEC_FACTS) delete sec_facts[f];
+        return { ...row, sec_facts };
+      });
+  return {
+    ticker,
+    rows,
+    storeKey: resolution.symbol,
+    resolution: { ...resolution, ticker },
+    answered_by,
+  };
 }

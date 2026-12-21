@@ -15,8 +15,8 @@ import {
   readFilerHoldingsTopN,
 } from "@/lib/dal/funds-zarr-reader";
 import { fetchMacroFactorSeriesRows } from "@/lib/dal/macro-factors";
-import { getResolvedFundamentals } from "@/lib/dal/fundamentals-subject";
-import { resolutionDisclosure } from "@/lib/dal/resolution-disclosure";
+import { fundamentalsTitle, getResolvedFundamentals } from "@/lib/dal/fundamentals-subject";
+import { isShareClassSibling, resolutionDisclosure } from "@/lib/dal/resolution-disclosure";
 import { sanitizeFundamentalsRow } from "@/lib/api/fundamentals-contract";
 import {
   resolveSymbolByTicker,
@@ -322,9 +322,16 @@ async function execGetFundamentals(
       rfTenor: args.rf_tenor,
     }),
     ...resolutionDisclosure(result.resolution),
-    ...(result.resolution
+    ...(result.answered_by
       ? {
-          share_class_note: `Data is for ${result.resolution.modelled_ticker}, another share class of the same company. EPS and share counts are left out because they differ by class, not because they are unreported.`,
+          answered_by: result.answered_by,
+          answered_by_note: `These figures belong to ${fundamentalsTitle(result)}; say so when quoting them.`,
+        }
+      : {}),
+    ...(isShareClassSibling(result.resolution)
+      ? {
+          share_class_note:
+            "The answering row is another share class of the same company. EPS and share counts are left out because they differ by class, not because they are unreported.",
         }
       : {}),
   };
