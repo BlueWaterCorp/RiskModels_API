@@ -66,7 +66,7 @@ Config file: `~/.config/riskmodels/config.json`
 | `riskmodels correlation post\|metrics` | `POST /api/correlation`, `GET /api/metrics/{ticker}/correlation` |
 | `riskmodels macro-factors` | `GET /api/macro-factors` (daily macro returns, no ticker) |
 | `riskmodels rankings snapshot\|badge\|top` | Rankings endpoints |
-| `riskmodels tickers` | Universe search (`GET /api/tickers`, no auth) |
+| `riskmodels tickers` | Universe search (`GET /api/tickers`; no auth except the whole universe with `--metadata`) |
 | `riskmodels health` | `GET /api/health` (no auth) |
 | `riskmodels estimate` | `POST /api/estimate` (pre-flight cost) |
 | `riskmodels schema` | PostgREST OpenAPI (direct mode only) |
