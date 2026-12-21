@@ -611,12 +611,26 @@ describe("default response size", () => {
     const body = parse(await get({ ticker: "NVDA" }));
     expect(body.ticker).toBe("NVDA");
     expect(body.dates).toBeUndefined();
-    expect(body.summary).toMatchObject({ n_days: 2, n_days_left_out: 1, first_date: payload.dates[0], last_date: payload.dates[2] });
-    const sum = body.summary.sum_of_daily_returns;
+    const { gross_return, attribution, lstar_residual } = body.summary;
+    expect(attribution).toMatchObject({ n_days: 2, first_date: payload.dates[0], last_date: payload.dates[2] });
+    const sum = attribution.sum_of_daily_returns;
     expect(sum.l1_factor_return + sum.l2_factor_return + sum.l3_factor_return + sum.l3_residual_return).toBeCloseTo(sum.gross_return, 5);
-    expect(body.summary.gross_return_compounded).toBeCloseTo((1 + payload.gross_return[0]!) * (1 + payload.gross_return[2]!) - 1, 5);
+    // The day without a residual still counts in the stock's own return.
+    expect(gross_return.n_days).toBe(3);
+    expect(gross_return.compounded).toBeCloseTo(payload.gross_return.reduce((a, r) => a * (1 + r), 1) - 1, 5);
+    expect(lstar_residual.n_days).toBe(3);
     expect(body.omitted.daily_arrays).toContain("lstar");
     expect(parse(await get({ ticker: "NVDA", include_daily: true }))).toEqual(payload);
+  });
+
+  it("return attribution stays short when no day has every layer", () => {
+    const { summary, ...rest } = compactAttribution({ ...NVDA_ATTRIBUTION, l3_residual_return: [null, null, null] }) as {
+      summary: { gross_return: { n_days: number }; attribution: { n_days: number; sum_of_daily_returns: Record<string, unknown> } };
+    } & Record<string, unknown>;
+    expect(rest.dates).toBeUndefined();
+    expect(summary.gross_return.n_days).toBe(3);
+    expect(summary.attribution.n_days).toBe(0);
+    expect(summary.attribution.sum_of_daily_returns.gross_return).toBeNull();
   });
 
   it("return attribution leaves an unexpected or empty body alone", () => {

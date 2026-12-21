@@ -313,32 +313,47 @@ export function compactReturns(payload: Record<string, unknown>): Record<string,
 /**
  * GET /returns-decomposition returns 12 or more daily arrays (about 60,000
  * characters a year), more than MCP clients display. Replace them with period
- * totals over the days on which every return is present, so the parts still add
- * up: gross = l1 + l2 + l3 factor + l3 residual, day by day and in the sums.
+ * totals. The gross return uses every day it is known; the sums use only days
+ * on which every layer is present, so gross = l1 + l2 + l3 factor + l3 residual.
  */
 export function compactAttribution(payload: Record<string, unknown>): Record<string, unknown> {
   const { dates, gross_return: gross } = payload;
   if (!Array.isArray(dates) || !Array.isArray(gross) || dates.length === 0) return payload;
-  const n = dates.length;
-  const daily = Object.keys(payload).filter((k) => Array.isArray(payload[k]) && (payload[k] as unknown[]).length === n);
-  const series = daily.filter((k) => k.endsWith("_return"));
-  const at = (k: string, i: number) => (payload[k] as unknown[])[i];
-  const days = [...dates.keys()].filter((i) => series.every((k) => Number.isFinite(at(k, i))));
-  if (days.length === 0) return payload;
-  const rest = Object.fromEntries(Object.entries(payload).filter(([k]) => !daily.includes(k)));
+  const daily = Object.keys(payload).filter(
+    (k) => Array.isArray(payload[k]) && (payload[k] as unknown[]).length === dates.length,
+  );
+  const at = (k: string, i: number) => (payload[k] as unknown[])[i] as number;
+  const known = (keys: string[]) => [...dates.keys()].filter((i) => keys.every((k) => Number.isFinite(at(k, i))));
+  const range = (days: number[]) => ({
+    first_date: days.length ? dates[days[0]!] : null,
+    last_date: days.length ? dates[days[days.length - 1]!] : null,
+    n_days: days.length,
+  });
   const round = (x: number) => Number(x.toFixed(6));
+  const sum = (k: string, days: number[]) => (days.length ? round(days.reduce((acc, i) => acc + at(k, i), 0)) : null);
+
+  const LSTAR = "lstar_residual_return";
+  const layers = daily.filter((k) => k.endsWith("_return") && k !== LSTAR);
+  const grossDays = known(["gross_return"]);
+  const layerDays = known(layers);
+  const lstarDays = daily.includes(LSTAR) ? known([LSTAR]) : null;
   return {
-    ...rest,
+    ...Object.fromEntries(Object.entries(payload).filter(([k]) => !daily.includes(k))),
     summary: {
-      first_date: dates[days[0]!],
-      last_date: dates[days[days.length - 1]!],
-      n_days: days.length,
-      n_days_left_out: n - days.length,
-      gross_return_compounded: round(days.reduce((acc, i) => acc * (1 + (at("gross_return", i) as number)), 1) - 1),
-      sum_of_daily_returns: Object.fromEntries(
-        series.map((k) => [k, round(days.reduce((acc, i) => acc + (at(k, i) as number), 0))]),
-      ),
-      note: "Sums of daily returns are not compounded: gross_return = l1_factor_return + l2_factor_return + l3_factor_return + l3_residual_return.",
+      gross_return: {
+        ...range(grossDays),
+        compounded: grossDays.length
+          ? round(grossDays.reduce((acc, i) => acc * (1 + at("gross_return", i)), 1) - 1)
+          : null,
+      },
+      attribution: {
+        ...range(layerDays),
+        sum_of_daily_returns: Object.fromEntries(layers.map((k) => [k, sum(k, layerDays)])),
+      },
+      ...(lstarDays
+        ? { lstar_residual: { ...range(lstarDays), sum_of_daily_returns: sum(LSTAR, lstarDays) } }
+        : {}),
+      note: "attribution covers the days on which every layer is known. Its sums are not compounded and, within rounding, gross_return = l1_factor_return + l2_factor_return + l3_factor_return + l3_residual_return.",
     },
     omitted: { daily_arrays: daily, how_to_include: "Call again with include_daily: true." },
   };
@@ -540,7 +555,7 @@ export function registerRiskModelsTools(
       title: "RiskModels Return Attribution (factor vs residual)",
       annotations: READ_ONLY_TOOL_ANNOTATIONS,
       description:
-        "Use when you need one stock's return split into market, sector and subsector factor returns and the residual (stock-specific) return. Not for raw total returns (use riskmodels_get_returns) or residual returns for many stocks (use riskmodels_get_residual_returns). Returns, from GET /returns-decomposition, the date range, the compounded gross return and, for each component, the sum of its daily returns (decimal; the factor and residual sums add up to the gross sum); include_daily returns every day instead, which is about 60,000 characters a year; include_lstar adds the residual series at each day's recommended hedge depth. " +
+        "Use when you need one stock's return split into market, sector and subsector factor returns and the residual (stock-specific) return. Not for raw total returns (use riskmodels_get_returns) or residual returns for many stocks (use riskmodels_get_residual_returns). Returns, from GET /returns-decomposition, the date range, the compounded gross return and, for each component, the sum of its daily returns (decimal; the factor and residual sums add up to the gross sum); include_daily returns every day instead, which is about 60,000 characters a year; include_lstar adds the sum of the residual at each day's recommended hedge depth, and with include_daily its daily series and levels. " +
         EOD +
         " Price: $0.04 per call plus $0.01 per year of history beyond the first.",
       inputSchema: {

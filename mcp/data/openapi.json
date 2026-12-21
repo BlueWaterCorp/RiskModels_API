@@ -18809,7 +18809,8 @@
                             "nullable": true
                           },
                           "adj_mv": {
-                            "type": "number"
+                            "type": "number",
+                            "description": "Market value in dollars. For State Street (SPDR) funds and QQQ this is currently a percentage of the fund, as are aum_reported and aum_erm3; weight is correct."
                           },
                           "weight": {
                             "type": "number",

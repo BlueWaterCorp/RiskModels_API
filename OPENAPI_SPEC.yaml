@@ -12793,7 +12793,7 @@ paths:
                         bw_sym_id: { type: string }
                         ticker: { type: string, nullable: true, description: "Current ticker for bw_sym_id; null when unresolved." }
                         name: { type: string, nullable: true }
-                        adj_mv: { type: number }
+                        adj_mv: { type: number, description: "Market value in dollars. For State Street (SPDR) funds and QQQ this is currently a percentage of the fund, as are aum_reported and aum_erm3; weight is correct." }
                         weight: { type: number, nullable: true }
             text/csv:
               schema:
