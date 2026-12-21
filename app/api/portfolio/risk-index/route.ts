@@ -127,7 +127,8 @@ export const POST = withBilling(
         rows,
         format,
         filename: `portfolio_risk_${positions.length}pos.csv`,
-        includeAllCsvColumns: core.errorsList.length > 0,
+        // Every row gets the price_withheld columns when any row has them.
+        includeAllCsvColumns: core.errorsList.length > 0 || rows.some((r) => "price_withheld" in r),
         extraHeaders: getCorsHeaders(origin) as Record<string, string>,
       });
     }

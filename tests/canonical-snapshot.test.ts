@@ -269,7 +269,9 @@ describe("buildCanonicalPortfolioSnapshot", () => {
     expect(r.body.attribution.gross.length).toBe(5);
     for (const g of r.body.attribution.gross) expect(g).toBeCloseTo(0.01, 10);
     expect(vi.mocked(fetchBatchHistory).mock.lastCall![0]).toEqual(["FSYM_GOOG"]);
-    // One series held twice is one residual exposure: no diversification credit.
+    // One series held twice is one name for the concentration flag (2 x 50%)
+    // and one residual exposure: no diversification credit.
+    expect(r.body.risk_summary.concentration.high_single_name).toBe(true);
     expect(r.body.snapshot.diversification.correlation_adjusted.residual_er).toBeCloseTo(0.15, 10);
   });
 
@@ -296,6 +298,7 @@ describe("buildCanonicalPortfolioSnapshot", () => {
     });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
+    expect(r.body.attribution.gross).toHaveLength(3);
     for (const g of r.body.attribution.gross) expect(g).toBeCloseTo(0.005, 12);
     expect(r.body.snapshot.positions.map((p) => [p.ticker, p.weight])).toEqual([["GOOG", 0.5], ["MSFT", 0.5]]);
   });
@@ -316,6 +319,7 @@ describe("buildCanonicalPortfolioSnapshot", () => {
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(r.status).toBe(400);
+    expect(r.error).toMatch(/BRK-A is modelled through BRK-B.*portfolio as weights/);
     expect(r.details).toEqual([
       expect.objectContaining({ ticker: "BRK-A", reason: "price_unavailable", detail: expect.stringMatching(/BRK-B.*portfolio as weights/) }),
     ]);

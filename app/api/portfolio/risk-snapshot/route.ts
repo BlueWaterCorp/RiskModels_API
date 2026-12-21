@@ -27,7 +27,7 @@ import { transitionFootnotes, transitionPositions, type PositionTransition } fro
 
 export const dynamic = "force-dynamic";
 
-const CACHE_NS = "risk_snapshot_rmapi59";
+const CACHE_NS = "risk_snapshot_rmapi60";
 
 type CachePayload = PortfolioRiskSnapshotCache;
 

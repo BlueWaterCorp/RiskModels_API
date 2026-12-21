@@ -222,7 +222,9 @@ export async function resolveSnapshotPortfolioToWeights(
   }
   if (unpriced.length) {
     return {
-      ok: false, error: `Could not resolve price_close for ${unpriced[0].ticker}`, status: 400, details: unpriced,
+      ok: false,
+      error: `Could not resolve price_close for ${unpriced[0].ticker}${unpriced[0].detail ? `: ${unpriced[0].detail}` : ""}`,
+      status: 400, details: unpriced,
     };
   }
   return { ok: true, positions: normalizeWeights(notional) };
@@ -591,7 +593,9 @@ export async function buildCanonicalPortfolioSnapshot(input: {
   }
   perPositions.sort((a, b) => b.weight - a.weight);
 
-  const maxW = perPositions[0]?.weight;
+  // Share classes on one model series (GOOG + GOOGL) are one name here.
+  const maxW = mergePositionsBySymbol(perPositions, (t) => (core.perTicker[t]?.symbol as string | undefined) ?? null)
+    .reduce<number | undefined>((m, p) => (m == null || p.weight > m ? p.weight : m), undefined);
   const highSingle = maxW != null && maxW > 0.4;
 
   // ── Diversification-adjusted decomposition ───────────────────────────────
