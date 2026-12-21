@@ -29,7 +29,7 @@
     },
     "factors": {
       "type": "array",
-      "description": "Macro factor keys (lowercase canonical: bitcoin, gold, oil, dxy, vix, ust10y2y). Server normalizes aliases (e.g. btc → bitcoin). Omit to use all six.",
+      "description": "Factor keys, lowercase. Macro: inflation, term_spread, short_rates, credit, oil, gold, usd, volatility, bitcoin, vix_spot. Style: momentum, quality, low_vol, value, growth, size, dividend, moat. Server normalizes aliases (e.g. btc → bitcoin, dxy → usd, vix → vix_spot, ust10y2y → term_spread). Omit to use all 18.",
       "items": {
         "type": "string",
         "minLength": 1

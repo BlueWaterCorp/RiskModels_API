@@ -8,7 +8,7 @@ import { printResults } from "../lib/display.js";
 export function macroFactorsCommand(): Command {
   return new Command("macro-factors")
     .description("Daily macro factor returns from macro_factors (GET /macro-factors, no ticker)")
-    .option("--factors <list>", "Comma-separated factor keys (default: all six)")
+    .option("--factors <list>", "Comma-separated factor keys (default: all 18, 10 macro and 8 style)")
     .option("--start <date>", "Inclusive YYYY-MM-DD")
     .option("--end <date>", "Inclusive YYYY-MM-DD")
     .action(
