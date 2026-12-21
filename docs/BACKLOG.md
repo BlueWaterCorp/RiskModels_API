@@ -1,6 +1,6 @@
 # RiskModels_API Backlog — OPEN items only
 
-**Id prefix:** `RMAPI` · **Next id:** `RMAPI-56`
+**Id prefix:** `RMAPI` · **Next id:** `RMAPI-57`
 
 **If it is in this file, it is open.** Closed work moves to `LEDGER.md` in the PR that closes it — the PR body says
 `Backlog: closes RMAPI-n` (or `Backlog: none`), and the same diff cuts the item and appends
@@ -294,3 +294,8 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
 Before `lib/dal/fundamentals-subject.ts` accepts these answers: name the answering company (today `ticker_reassigned` names only the
 new holder; a coordinated rename such as SPLG to SPYM drops `modelled_ticker` because `resolved_via` is unset), put the same note
 in the Excel scaffold, and withhold or date a delisted holder's market cap (CTRA), which would read as `current_snapshot`.
+
+## RMAPI-56 · Accounts with addresses nobody controls: a November sign-up wave bounced the first all-account email (2026-12-20)
+
+**Impact:** MATERIAL · The connector announcement (`email_type` `announcement-claude-connector`) bounced or was suppressed for 15 of 179 sends (8%), and Resend rejected 3 Gmail addresses as invalid. All 18 accounts were created 2026-11-03 to 2026-11-21 and signed in only on the day they were created. That window has 226 sign-ups against about 10 per half-month before September. 5 have used the API, 0 hold a key and 218 carry no attribution. Every account's `email_confirmed_at` falls within 0.1 s of `created_at`, so "confirmed" does not show that anyone opened a mail sent to the address. Sign-in mail comes from the same sender, so a high bounce rate can send customers' sign-in links to spam.
+**Needs:** check the Supabase setting that confirms email on sign-up, and the sign-up path these accounts used; exclude accounts that have never signed in after day one and never used the API from bulk mail; decide whether to delete the wave accounts. September 16 to October 31 shows a smaller wave (103 sign-ups, 79 signed in on day one only, 11 used the API).
