@@ -315,4 +315,70 @@ describe("GET /api/fundamentals/[ticker]", () => {
     // Billed per-call surface: response must not be publicly cacheable.
     expect(res.headers.get("Cache-Control")).toContain("private");
   });
+
+  // RMAPI-54: GOOGL is not in the store; the registry answers it with GOOG.
+  const GOOG_ID = "BW-BBG009S3NB30";
+  function onlyGoogInStore() {
+    vi.mocked(getFundamentalsForTicker).mockImplementation(async (t: string) =>
+      t === GOOG_ID || t === "GOOG"
+        ? {
+            ticker: t,
+            rows: [
+              {
+                ...CLEAN_ROW,
+                sec_facts: Object.fromEntries(
+                  ["eps_basic", "shares_outstanding_sec", "revenue"].map((k) => [
+                    k,
+                    { value: 1, source: "us_gaap" },
+                  ]),
+                ),
+              } as never,
+            ],
+          }
+        : null,
+    );
+    vi.mocked(fetchLatestMetricsWithFallback).mockResolvedValue({
+      teo: "2026-12-18",
+      metrics: { market_cap: 3_425_231_175_680 },
+    } as never);
+  }
+
+  it("share-class sibling: GOOGL is answered with GOOG, disclosed, without class-specific values", async () => {
+    onlyGoogInStore();
+    vi.mocked(resolveSymbolByTicker).mockResolvedValue({
+      symbol: GOOG_ID,
+      ticker: "GOOGL",
+      modelled_ticker: "GOOG",
+      is_modelled_class: false,
+      resolved_via: "share_class_sibling",
+    } as never);
+
+    const res = await fundamentalsGET(req("/api/fundamentals/GOOGL?grid=true"), fakeContext);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("X-Ticker-Holder-Ticker")).toBe("GOOG");
+    const body = await res.json();
+    expect(body).toMatchObject({
+      ticker: "GOOGL",
+      requested_ticker: "GOOGL",
+      modelled_ticker: "GOOG",
+      resolved_via: "share_class_sibling",
+      price_withheld: true,
+    });
+    expect(body.market_cap.value).toBeNull();
+    expect(body.rows).toHaveLength(1);
+    expect(Object.keys(body.rows[0].sec_facts)).toEqual(["revenue"]);
+    expect(vi.mocked(getFundamentalsSensitivityGrid).mock.calls[0][0]).toBe(GOOG_ID);
+    // The internal id is a lookup key only.
+    expect(JSON.stringify(body)).not.toContain(GOOG_ID);
+  });
+
+  it("a ticker the store knows is answered directly, with no disclosure fields", async () => {
+    onlyGoogInStore();
+    vi.mocked(resolveSymbolByTicker).mockResolvedValue({ symbol: GOOG_ID, ticker: "GOOG" } as never);
+    const body = await (await fundamentalsGET(req("/api/fundamentals/GOOG"), fakeContext)).json();
+    expect(getFundamentalsForTicker).toHaveBeenCalledTimes(1);
+    expect(body).not.toHaveProperty("resolved_via");
+    expect(body.rows[0].sec_facts).toHaveProperty("eps_basic");
+    expect(body.market_cap.value).toBe(3_425_231_175_680);
+  });
 });

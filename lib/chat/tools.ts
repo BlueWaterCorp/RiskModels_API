@@ -15,7 +15,8 @@ import {
   readFilerHoldingsTopN,
 } from "@/lib/dal/funds-zarr-reader";
 import { fetchMacroFactorSeriesRows } from "@/lib/dal/macro-factors";
-import { getFundamentalsForTicker } from "@/lib/dal/fundamentals-zarr-reader";
+import { getResolvedFundamentals } from "@/lib/dal/fundamentals-subject";
+import { resolutionDisclosure } from "@/lib/dal/resolution-disclosure";
 import { sanitizeFundamentalsRow } from "@/lib/api/fundamentals-contract";
 import {
   resolveSymbolByTicker,
@@ -297,7 +298,7 @@ async function execGetFundamentals(
   erpSupplied: boolean,
 ) {
   const asOf = args.as_of ?? new Date().toISOString().slice(0, 10);
-  const result = await getFundamentalsForTicker(args.ticker, {
+  const result = await getResolvedFundamentals(args.ticker, {
     asOf,
     periods: args.periods,
     erp: args.erp,
@@ -310,15 +311,18 @@ async function execGetFundamentals(
   const rows = result.rows.map((row) =>
     sanitizeFundamentalsRow(row as unknown as Record<string, unknown>),
   );
-  return shapeFundamentalsToolResult({
-    ticker: result.ticker,
-    asOf,
-    rows,
-    erp: args.erp,
-    erpSupplied,
-    taxRate: 0.21,
-    rfTenor: args.rf_tenor,
-  });
+  return {
+    ...shapeFundamentalsToolResult({
+      ticker: result.ticker,
+      asOf,
+      rows,
+      erp: args.erp,
+      erpSupplied,
+      taxRate: 0.21,
+      rfTenor: args.rf_tenor,
+    }),
+    ...resolutionDisclosure(result.resolution),
+  };
 }
 
 /** Pure shaping of the get_fundamentals tool payload (unit-tested). */

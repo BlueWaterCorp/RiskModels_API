@@ -1365,6 +1365,58 @@
             "type": "string",
             "example": "AAPL"
           },
+          "resolved_via": {
+            "type": "string",
+            "enum": [
+              "most_recent_holder",
+              "share_class_sibling"
+            ],
+            "description": "Present only when the requested ticker has no row of its own. `share_class_sibling`: another share class of the same company answers it (e.g. `GOOGL` answered with `GOOG`, named in `modelled_ticker`). The betas are the sibling's, `market_cap.value` is null, and `eps_basic` and `shares_outstanding_sec` are left out of `sec_facts`. Same rule as `GET /metrics/{ticker}`.\n"
+          },
+          "requested_ticker": {
+            "type": "string",
+            "description": "With `resolved_via: share_class_sibling`: the ticker requested (e.g. `GOOGL`)."
+          },
+          "modelled_ticker": {
+            "type": "string",
+            "nullable": true,
+            "description": "With `resolved_via`: the answering security's own ticker when it differs from the request (e.g. `GOOG`)."
+          },
+          "price_withheld": {
+            "type": "boolean",
+            "description": "With `resolved_via: share_class_sibling`: `true`; `market_cap.value` is null."
+          },
+          "share_class": {
+            "type": "string",
+            "nullable": true,
+            "description": "With `share_class_sibling`: the requested class letter, when known (e.g. `A` for `BRK-A`)."
+          },
+          "modelled_share_class": {
+            "type": "string",
+            "nullable": true,
+            "description": "With `share_class_sibling`: the answering class letter, when known."
+          },
+          "delisted": {
+            "type": "boolean",
+            "description": "Present when a former holder of the ticker answers: whether that security is delisted."
+          },
+          "ticker_reassigned": {
+            "type": "boolean",
+            "description": "`true` when the ticker now belongs to another security, named in `current_holder` (e.g. `FB`, answered with Meta Platforms)."
+          },
+          "current_holder": {
+            "type": "object",
+            "description": "With `ticker_reassigned`: the security that holds the ticker now.",
+            "properties": {
+              "symbol": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string",
+                "nullable": true
+              }
+            }
+          },
           "name": {
             "type": "string",
             "nullable": true,

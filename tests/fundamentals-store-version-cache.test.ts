@@ -171,7 +171,7 @@ describe("fundamentals cache keys carry store_version (ERM3-97)", () => {
     expect(revenueOf(pack)).toEqual([AAPL.revenue]);
     const keys = [...redis.keys()];
     expect(keys).toContain("riskmodels:fundamentals_zarr:row_identity_v2:store_version=v1aaaa:ticker=AAPL");
-    expect(keys).toContain("riskmodels:fundamentals_zarr:row_pack_v8:store_version=v1aaaa:symbol=BW-T-AAPL");
+    expect(keys).toContain("riskmodels:fundamentals_zarr:row_pack_v9:store_version=v1aaaa:symbol=BW-T-AAPL");
     expect(keys.every((k) => k.includes("store_version=v1aaaa"))).toBe(true);
   });
 
@@ -232,7 +232,7 @@ describe("fundamentals cache keys carry store_version (ERM3-97)", () => {
     const v1Packs = [...redis.keys()].filter((k) => k.includes(":row_pack_") && k.includes("v1aaaa"));
     expect(v1Packs).toEqual([]);
     expect([...redis.keys()]).toContain(
-      "riskmodels:fundamentals_zarr:row_pack_v8:store_version=v2bbbb:symbol=BW-T-AAPL",
+      "riskmodels:fundamentals_zarr:row_pack_v9:store_version=v2bbbb:symbol=BW-T-AAPL",
     );
   });
 
@@ -269,7 +269,7 @@ describe("fundamentals cache keys carry store_version (ERM3-97)", () => {
     const pack = await _readRowPackCachedForTest("MSFT");
     expect(revenueOf(pack)).toEqual([MSFT.revenue]);
     expect([...redis.keys()]).toContain(
-      "riskmodels:fundamentals_zarr:row_pack_v8:store_version=unversioned:symbol=BW-T-MSFT",
+      "riskmodels:fundamentals_zarr:row_pack_v9:store_version=unversioned:symbol=BW-T-MSFT",
     );
   });
 
