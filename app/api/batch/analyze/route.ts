@@ -234,13 +234,23 @@ export const POST = withBilling(
       if (hasFullMetrics) {
         for (const r of results) {
           if (r.status === "success" && r.full_metrics) {
-            rows.push({ ticker: r.ticker, ...r.full_metrics, ...(r.ticker_reassigned ? { ticker_reassigned: true } : {}) });
+            rows.push({
+              ticker: r.ticker,
+              ...r.full_metrics,
+              ...(r.ticker_reassigned ? { ticker_reassigned: true } : {}),
+              ...(r.resolution_degraded ? { resolution_degraded: true } : {}),
+            });
           }
         }
       } else if (hasHedgeRatios) {
         for (const r of results) {
           if (r.status === "success" && r.hedge_ratios) {
-            rows.push({ ticker: r.ticker, ...r.hedge_ratios, ...(r.ticker_reassigned ? { ticker_reassigned: true } : {}) });
+            rows.push({
+              ticker: r.ticker,
+              ...r.hedge_ratios,
+              ...(r.ticker_reassigned ? { ticker_reassigned: true } : {}),
+              ...(r.resolution_degraded ? { resolution_degraded: true } : {}),
+            });
           }
         }
       } else {
@@ -253,6 +263,7 @@ export const POST = withBilling(
                 ticker: r.ticker,
                 date: dates![i],
                 ...(r.ticker_reassigned ? { ticker_reassigned: true } : {}),
+                ...(r.resolution_degraded ? { resolution_degraded: true } : {}),
                 gross_return: values?.[i] ?? null,
                 l1: l1?.[i] ?? null,
                 l2: l2?.[i] ?? null,
@@ -274,6 +285,7 @@ export const POST = withBilling(
           error_code: r.error_code,
           error: r.error,
           ...(r.refusal ? { reason: r.reason, refusal: JSON.stringify(r.refusal) } : {}),
+          ...(r.resolution_degraded ? { resolution_degraded: true } : {}),
           ...(r.ticker_reassigned ? { ticker_reassigned: true } : {}),
         });
       }
@@ -284,7 +296,7 @@ export const POST = withBilling(
         rows,
         format,
         filename,
-        includeAllCsvColumns: results.some((r) => r.status === "error" || r.ticker_reassigned),
+        includeAllCsvColumns: results.some((r) => r.status === "error" || r.ticker_reassigned || r.resolution_degraded),
         extraHeaders: {
           ...getCorsHeaders(origin),
           "X-Data-Fetch-Latency-Ms": String(fetchLatency),

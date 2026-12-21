@@ -100,7 +100,10 @@ vi.mock("@/lib/supabase/admin", () => ({
     },
   }),
 }));
-vi.mock("@/lib/dal/risk-engine-v3", () => ({ resolveSymbolByTicker: vi.fn(async () => null) }));
+vi.mock("@/lib/dal/risk-engine-v3", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/dal/risk-engine-v3")>()),
+  resolveSymbolByTicker: vi.fn(async () => null),
+}));
 
 const seen: Array<Array<{ ticker: string; value: number }>> = [];
 vi.mock("@/lib/portfolio/signed-exposure-data", () => ({
@@ -381,6 +384,56 @@ describe("POST /api/portfolio/exposure with a dated book", () => {
     const { body } = await post({ positions: [{ ticker: "SPCX", value: 10 }], as_of: "2026-03-31" });
     expect(seen.at(-1)).toEqual([{ ticker: "SPCK", value: 10 }]);
     expect(body.transitions[0]).toMatchObject({ status: "rewritten", source_bw_sym_id: ETF, event_ids: [] });
+  });
+
+  it.each([false, true])("keeps TM and drops LB with stale open aliases at a 2019 model date (explicit holding date %s)", async (explicit) => {
+    const toyota = "BW-BBG000BPH299";
+    const lBrands = "BW-BBG000BNGTQ7";
+    const landBridge = "BW-BBG01N59HNH6";
+    symbolRows.push({ symbol: toyota, ticker: "TM", name: "Toyota" }, { symbol: landBridge, ticker: "LB", name: "LandBridge" });
+    aliasRows.push(
+      legacy(toyota, "TM", "2006-01-03", null),
+      legacy(THERIVA.bw_sym_id, "TM", "2012-03-12", null),
+      legacy(lBrands, "LB", "2013-04-02", null),
+    );
+    masterRows.push(master(toyota, "TM", "TOYOTA MOTOR CORP/", "0001094517"), THERIVA, master(lBrands, "BBWI", "L Brands", "0000701985"),
+      master(landBridge, "LB", "LandBridge", "0001995807", "2024-06-28"));
+    try {
+      const { status, body } = await post({
+        positions: [{ ticker: "TM", value: 60 }, { ticker: "LB", value: -40 }],
+        as_of: "2019-01-02",
+        ...(explicit ? { positions_as_of: "2019-01-02" } : {}),
+      });
+      expect(status).toBe(200);
+      expect(seen.at(-1)).toEqual([{ ticker: "TM", value: 60 }]);
+      expect(body.transitions).toContainEqual(expect.objectContaining({
+        submitted_ticker: "LB", outcome: "held_security_differs_from_current_holder", as_of: "2019-01-02",
+      }));
+    } finally {
+      symbolRows.splice(-2);
+      aliasRows.splice(-3);
+      masterRows.splice(-4);
+    }
+  });
+
+  it.each([false, true])("keeps LB in 2025, after LandBridge took it, despite an unclosed L Brands alias (explicit holding date %s)", async (explicit) => {
+    const lBrands = "BW-BBG000BNGTQ7";
+    const landBridge = "BW-BBG01N59HNH6";
+    symbolRows.push({ symbol: landBridge, ticker: "LB", name: "LandBridge" });
+    aliasRows.push(legacy(lBrands, "LB", "2013-04-02", null));
+    masterRows.push(master(lBrands, "BBWI", "L Brands", "0000701985"), master(landBridge, "LB", "LandBridge", "0001995807", "2024-06-28"));
+    try {
+      const { status } = await post({
+        positions: [{ ticker: "LB", value: -40 }], as_of: "2025-01-02",
+        ...(explicit ? { positions_as_of: "2025-01-02" } : {}),
+      });
+      expect(status).toBe(200);
+      expect(seen.at(-1)).toEqual([{ ticker: "LB", value: -40 }]);
+    } finally {
+      symbolRows.splice(-1);
+      aliasRows.splice(-1);
+      masterRows.splice(-2);
+    }
   });
 
   it("positions_as_of prices META as the certain security despite overlapping held-date labels", async () => {

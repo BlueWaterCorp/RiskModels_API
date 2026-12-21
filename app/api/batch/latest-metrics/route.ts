@@ -56,7 +56,7 @@ export const GET = withBilling(
     const refusals = new Map<string, TickerRefusal>();
     for (const t of tickerList) {
       const row = await resolveSymbolByTicker(t, { refusals });
-      if (row) {
+      if (row && !row.resolution_degraded) {
         resolved.push({ ticker: row.ticker, symbol: row.symbol });
       }
     }

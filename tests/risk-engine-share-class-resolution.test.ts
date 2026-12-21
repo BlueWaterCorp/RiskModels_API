@@ -223,6 +223,24 @@ describe("risk-engine-v3 ticker resolution routes through the resolveTicker seam
     });
   });
 
+  it.each(["BRK.A", "BRKA", "BRK-A"])("projects %s to the reviewed Berkshire sibling in both resolvers", async (ticker) => {
+    const single = await resolveSymbolByTicker(ticker);
+    expect(single).toMatchObject({ ticker, modelled_ticker: "BRK-B", is_modelled_class: false });
+    expect((await resolveSymbolsByTickers([ticker])).get(ticker)).toEqual(single);
+  });
+
+  it("discloses a delisted projected sibling in both resolvers", async () => {
+    const original = REGISTRY.GOOG;
+    REGISTRY.GOOG = { ...original, metadata: { is_delisted: true } };
+    try {
+      const single = await resolveSymbolByTicker("GOOGL");
+      expect(single).toMatchObject({ sibling_delisted: true });
+      expect((await resolveSymbolsByTickers(["GOOGL"])).get("GOOGL")).toEqual(single);
+    } finally {
+      REGISTRY.GOOG = original;
+    }
+  });
+
   it("BRK-A projects onto BRK-B with disclosure", async () => {
     const record = await resolveSymbolByTicker("BRK-A");
     expect(record).toMatchObject({

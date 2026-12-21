@@ -1,6 +1,6 @@
 # RiskModels_API Backlog — OPEN items only
 
-**Id prefix:** `RMAPI` · **Next id:** `RMAPI-60`
+**Id prefix:** `RMAPI` · **Next id:** `RMAPI-62`
 
 **If it is in this file, it is open.** Closed work moves to `LEDGER.md` in the PR that closes it — the PR body says
 `Backlog: closes RMAPI-n` (or `Backlog: none`), and the same diff cuts the item and appends
@@ -66,15 +66,13 @@ From the archived master, row G.77 (`BWMACRO/docs/ceo/archive/MASTER_BACKLOG_202
 **Impact:** BLOCKED · P1 — Premium agent tier (bwmacro skills + what-if) **Needs:** product gate.
 From the archived master, row O.11 (`BWMACRO/docs/ceo/archive/MASTER_BACKLOG_2026-10.md`; full text and evidence there). Status at archive: O.11: Held — product gate. Before expanding portfolio what-if, drift monitoring, or higher-level bwmacro interpretation skills into chat/MCP ….
 
-## RMAPI-9 · Fund charts fail on the live render service (2026-12-20)
+## RMAPI-9 · Fund PDF endpoint returns 503 while the capability list offers it (2026-12-20)
 
-**Impact:** MATERIAL · Every fund chart tried on production (5 of 5) returns 502 `Subject loader failed ... 'aum_erm3'`; first logged 2026-12-15.
-**Needs:** render-svc rebuild and deploy (Conrad's go)
+**Impact:** IMPROVEMENT · `GET /funds/snapshot.pdf/{id}` returns 503 because `PLAYWRIGHT_PDF_ENABLED` is not set in production.
+**Needs:** turn PDF rendering on, or stop listing the endpoint
 
-1. Published fund stores now carry array metadata only in `.zmetadata`. `render-svc-00042-gpj` (2026-12-02) opens them the old way; main reads
-   the combined file since #525. Loading a fund with current code and no local `funds.json` works and returns the fund's name, which was
-   this item's original subject. Rebuild from main, deploy, test fund and stock charts.
-2. `GET /funds/snapshot.pdf/{id}` returns 503 because `PLAYWRIGHT_PDF_ENABLED` is not set in production, while the capability list offers it.
+1. The fund charts this item covered work again since the 2026-12-21 render-svc deploy (see the ledger).
+2. Cosmetic: value labels overlap the bar ends on the fund holdings chart.
 
 ## RMAPI-11 · EODHD Exhibit B posture: signed PDF links, the free tier, and print-render price columns
 
@@ -317,5 +315,21 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
    naming the earlier company and the date it left; ask for a date only when the submitted holding date is before the change.
 2. Notes and dated lookups read reviewed rows of the ERM3 table only; no copy of it in this repo.
 3. Four tickers (`ARTC`, `PAAC`, `ARTCW`, `CCXIW`) are blocked by `WRONG_REGISTRY_LABELS` until ERM3 corrects the labels. The block lifts by itself; then delete the entries.
-4. Old-ticker records attach unrelated companies to large names (`TM`, `URI`, `FORM`), so a dated book keeps a ticker when today's holder is among the
-   conflicting candidates. Cleaning those records is ERM3 work.
+4. A dated book keeps a ticker when today's holder is among conflicting candidates, because some old-ticker records are unreliable.
+
+## RMAPI-60 · Portfolios holding two share classes of one company, or sent as share counts (2026-12-21)
+
+**Impact:** MATERIAL · `GOOG` and `GOOGL` held together lose one holding's history; `BRK-A` sent as a share count is valued at the `BRK-B` price.
+**Needs:** nothing; found by code review and reproduced on fixtures, not yet checked on the live API
+
+1. `runPortfolioRiskComputation` and the canonical snapshot give each history row to the first ticker with that model symbol. Sum weights by symbol first.
+2. The share-count conversion in `canonical-snapshot.ts` reads `price_close` from the sibling class. Return `price_unavailable` instead.
+
+## RMAPI-61 · Partial books in the Python SDK, and two contract errors (2026-12-21)
+
+**Impact:** IMPROVEMENT · the Python SDK rescales partial books to 100% and totals volatility without the missing names.
+**Needs:** the next SDK release (Conrad)
+
+1. `sdk/riskmodels/portfolio_math.py` and `exposure_history.py`: keep submitted weights and return no total volatility when a non-zero position is missing.
+2. The published risk-snapshot schema says `per_ticker` is an array; the response is an object keyed by ticker.
+3. The OpenAPI text says the snapshot PNG always returns 501; it returns 200 when rendering is enabled.

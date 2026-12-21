@@ -534,7 +534,7 @@ export async function runPortfolioRiskComputation(
       const hl = perTicker[t]?.hedge_levels as HedgeLevelsBlock | undefined;
       if (hl) blocksByTicker[t] = hl;
     }
-    portfolio_hedge_levels = aggregatePortfolioHedgeLevels(weightsObj, blocksByTicker);
+    portfolio_hedge_levels = aggregatePortfolioHedgeLevels(weightsObj, blocksByTicker, errors.length > 0);
     // Lstar-aware variance attribution runs alongside the fixed-L3
     // `portfolioER` — both are reported so callers can compare. Only
     // populated when includeHedgeRatios=true because that's when the

@@ -1,3 +1,5 @@
+import { normalizeTickerNotation } from "@/lib/ticker-aliases";
+
 export const SAME_COMPANY_IDS: Readonly<Record<string, readonly [string, string]>> = {
   ADAMZ: ["BW-C0001273685-S9", "BW-SHTWEQB7ZEF5P"],
   ARMN: ["BW-S49HY6WSM8ESP", "BW-BBG000CXNF22"],
@@ -54,7 +56,7 @@ export function wrongRegistryLabel(ticker: string, symbol: string): TickerRefusa
 }
 
 export function projectionRefusal(ticker: string, common: string): TickerRefusal | undefined {
-  if (REVIEWED_COMMON_CLASSES[ticker] !== common) {
+  if (REVIEWED_COMMON_CLASSES[normalizeTickerNotation(ticker)] !== common) {
     return {
       code: "not_common_class",
       message: `${ticker} has no modelled series of its own, and ${common} common stock's numbers do not apply to it.`,

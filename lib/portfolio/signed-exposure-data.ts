@@ -25,6 +25,7 @@ import {
   type StockInput,
   type Basis,
   type ExposureWarning,
+  isNetPosition,
 } from "./signed-exposure";
 
 const IN_CHUNK = 200;
@@ -294,10 +295,12 @@ export async function computePortfolioExposure(
     asOf?: string;
     topContributors?: number | "all";
     includePositions?: boolean;
-    submittedGrossUsd?: number;
+    submittedPositions?: ExposurePosition[];
+    droppedOnTransition?: ReadonlyArray<{ value_usd: number }>;
   },
 ) {
-  const inputGross = opts.submittedGrossUsd ?? positions.reduce((a, p) => a + Math.abs(p.value), 0);
+  const submitted = opts.submittedPositions ?? positions;
+  const inputGross = submitted.reduce((a, p) => a + Math.abs(p.value), 0);
   const tickers = [...new Set(positions.map((p) => p.ticker.toUpperCase()))];
   const notRetried: string[] = [];
   const refusals = new Map<string, TickerRefusal>();
@@ -541,9 +544,16 @@ export async function computePortfolioExposure(
     basis: opts.basis ?? "lstar",
     topContributors: opts.topContributors,
     includePositions: opts.includePositions,
-    partial: dropped.length > 0 || opts.submittedGrossUsd !== undefined,
   });
 
+  const hasNetExposure = (d: { value_usd: number }) => isNetPosition(d.value_usd, inputGross);
+  const partial = dropped.some(hasNetExposure) || opts.droppedOnTransition?.some(hasNetExposure) || result.partial;
+  const risk = partial && result.risk
+    ? {
+        ...result.risk,
+        total: { ...result.risk.total, daily_variance_usd2: null, daily_vol_usd: null, annual_vol_usd: null },
+      }
+    : result.risk;
   const warnings: ExposureWarning[] = [...result.warnings];
   const netted = stocks.filter((s) => s.tickers.length > 1);
   if (netted.length) {
@@ -569,8 +579,8 @@ export async function computePortfolioExposure(
     });
   }
 
-  const long = positions.filter((p) => p.value > 0).reduce((a, p) => a + p.value, 0);
-  const short = positions.filter((p) => p.value < 0).reduce((a, p) => a + p.value, 0);
+  const long = submitted.filter((p) => p.value > 0).reduce((a, p) => a + p.value, 0);
+  const short = submitted.filter((p) => p.value < 0).reduce((a, p) => a + p.value, 0);
   return {
     as_of: {
       requested_as_of: opts.asOf ?? null,
@@ -584,7 +594,7 @@ export async function computePortfolioExposure(
       etf_mapping: "current symbol registry (not point-in-time)",
     },
     book: {
-      positions_submitted: positions.length,
+      positions_submitted: submitted.length,
       gross_usd: Math.round(inputGross * 100) / 100,
       net_usd: Math.round((long + short) * 100) / 100,
       long_usd: Math.round(long * 100) / 100,
@@ -593,7 +603,8 @@ export async function computePortfolioExposure(
       direct_etfs: modelledEtfs,
     },
     ...result,
-    ...(dropped.length ? { partial: true, data_quality_flags: [...result.data_quality_flags, PARTIAL_PORTFOLIO_FLAG] } : {}),
+    risk,
+    ...(partial ? { partial: true, data_quality_flags: [...result.data_quality_flags, PARTIAL_PORTFOLIO_FLAG] } : {}),
     coverage: {
       ...result.coverage,
       dropped: explain(dropped, snapshotTeo),

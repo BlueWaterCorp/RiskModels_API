@@ -109,6 +109,7 @@ vi.mock("@/lib/dal/risk-engine-v3", () => {
         });
         return null;
       }
+      if (t === "MCVT") return { ...rows.AAPL, ticker: t, resolution_degraded: true };
       if (t === "ARMN") return { ...rows.AAPL, symbol: "BW-S49HY6WSM8ESP", ticker: t, ticker_reassigned: true };
       const u = t.toUpperCase();
       if (rows[u]) return rows[u];
@@ -198,11 +199,11 @@ describe("POST /api/batch/analyze — share-class handling (C.13)", () => {
   });
 });
 
-it.each(["csv", "parquet"])("exports FB's refusal and ARMN's reassignment in %s", async (format) => {
+it.each(["csv", "parquet"])("exports refusals, reassignments, and degraded resolution in %s", async (format) => {
   const res = await (POST as unknown as (req: Request) => Promise<Response>)(
     new Request("http://test/api/batch/analyze", {
       method: "POST",
-      body: JSON.stringify({ tickers: ["AAPL", "FB", "ARMN"], metrics: ["full_metrics"], format }),
+      body: JSON.stringify({ tickers: ["AAPL", "FB", "ARMN", "MCVT"], metrics: ["full_metrics"], format }),
     }),
   );
   expect(res.status).toBe(200);
@@ -212,6 +213,8 @@ it.each(["csv", "parquet"])("exports FB's refusal and ARMN's reassignment in %s"
     expect(rows.find((row) => row.startsWith("FB,"))).toContain("BW-BBG01VRMNFB1");
     const armn = rows.find((row) => row.startsWith("ARMN,"))?.split(",");
     expect(armn?.[header.split(",").indexOf("ticker_reassigned")]).toBe("true");
+    const degraded = rows.find((row) => row.startsWith("MCVT,"))?.split(",");
+    expect(degraded?.[header.split(",").indexOf("resolution_degraded")]).toBe("true");
   } else {
     const parquet = require("parquetjs-lite");
     const reader = await parquet.ParquetReader.openBuffer(Buffer.from(await res.arrayBuffer()));
@@ -219,6 +222,7 @@ it.each(["csv", "parquet"])("exports FB's refusal and ARMN's reassignment in %s"
       const cursor = reader.getCursor();
       expect(await cursor.next()).toMatchObject({ ticker: "AAPL" });
       expect(await cursor.next()).toMatchObject({ ticker: "ARMN", ticker_reassigned: true });
+      expect(await cursor.next()).toMatchObject({ ticker: "MCVT", resolution_degraded: true });
       const row = await cursor.next();
       expect(row).toMatchObject({ ticker: "FB", reason: "ticker_reassigned" });
       expect(JSON.parse(row.refusal).current_holder.symbol).toBe("BW-BBG01VRMNFB1");

@@ -1,3 +1,4 @@
+import { wrongRegistryLabel } from "@/lib/identity/ticker-policy";
 import { refusalFields, type TickerRefusal } from "@/lib/identity/ticker-policy";
 import { NextRequest, NextResponse } from "next/server";
 import { getCorsHeaders } from "@/lib/cors";
@@ -110,7 +111,7 @@ async function fetchAllSymbols(includeMetadata: boolean): Promise<any[]> {
     rows.push(...data);
   }
   if (rows.length === 0) throw new Error("symbols returned no rows");
-  return rows.filter((r) => r.ticker);
+  return rows.filter((r) => r.ticker && !wrongRegistryLabel(r.ticker.toUpperCase().trim(), r.symbol));
 }
 
 export async function OPTIONS() {

@@ -86,12 +86,16 @@ export interface EtfCovariance {
   effective_n: number;
 }
 
+/** False when longs and shorts offset, allowing for floating-point residue in the sum. */
+export function isNetPosition(value: number, gross: number): boolean {
+  return Math.abs(value) > 1e-9 * gross;
+}
+
 export interface ExposureInput {
   stocks: StockInput[];
   directEtfs: DirectEtfInput[];
   /** Σ|v| over the submitted rows — the coverage denominator. */
   inputGrossUsd: number;
-  partial?: boolean;
   cov: EtfCovariance | null;
   /** Default "lstar": each name at its own L* level. */
   basis?: Basis;
@@ -318,7 +322,13 @@ export function computeSignedExposure(input: ExposureInput) {
 
   // ---- 3. L3 risk ---------------------------------------------------------------
   const uncoveredEtfs = new Set<string>();
-  let risk: Record<string, unknown> | null = null;
+  let risk: {
+    [field: string]: unknown;
+    total: ReturnType<typeof volBlock> & {
+      systematic_share: number | null;
+      residual_share: number | null;
+    };
+  } | null = null;
   let systematicCovered = 0;
   let residualCovered = 0;
   let totalRiskCovered = 0;
@@ -352,6 +362,7 @@ export function computeSignedExposure(input: ExposureInput) {
     residByName.push({ ticker: label, value: s.value, var: v });
   }
 
+  let incompleteRisk = stocks.some((s) => isNetPosition(s.value, input.inputGrossUsd) && !residOk.has(s.symbol));
   let riskBasisBeta: {
     basis: Basis;
     beta_usd: number;
@@ -374,8 +385,12 @@ export function computeSignedExposure(input: ExposureInput) {
     for (const s of stocks) {
       const level = levelOf.get(s.symbol);
       const legs = level ? stockLegs(s, level) : null;
-      if (!legs || !level) continue;
+      if (!legs || !level) {
+        if (isNetPosition(s.value, input.inputGrossUsd)) incompleteRisk = true;
+        continue;
+      }
       if (legs.some(([etf]) => !covIdx.has(etf))) {
+        if (isNetPosition(s.value, input.inputGrossUsd)) incompleteRisk = true;
         for (const [etf] of legs) if (!covIdx.has(etf)) uncoveredEtfs.add(etf);
         continue;
       }
@@ -466,7 +481,6 @@ export function computeSignedExposure(input: ExposureInput) {
       },
       total: {
         ...volBlock(totalVar),
-        ...(input.partial ? { daily_variance_usd2: null, daily_vol_usd: null, annual_vol_usd: null } : {}),
         systematic_share: totalVar > 0 ? round(sysVar / totalVar, 4) : null,
         residual_share: totalVar > 0 ? round(residVar / totalVar, 4) : null,
       },
@@ -590,6 +604,7 @@ export function computeSignedExposure(input: ExposureInput) {
     hedges,
     risk,
     scenario_inputs: scenarioInputs,
+    ...(incompleteRisk ? { partial: true as const } : {}),
     data_quality_flags: cov ? [] : ["covariance_unavailable"],
     coverage: {
       input_gross_usd: round(gross),

@@ -508,6 +508,27 @@ describe("GET /api/fundamentals/[ticker]", () => {
     expect(getFundamentalsForTicker).not.toHaveBeenCalledWith(FB.symbol, expect.anything());
   });
 
+  it("checks today's holder even when the store has the former holder under the requested label", async () => {
+    vi.mocked(getFundamentalsForTicker).mockResolvedValue({ ticker: "FB", rows: [CLEAN_ROW as never] });
+    const refusal = { code: "ticker_reassigned" as const, message: "FB has a new uncovered holder." };
+    vi.mocked(resolveSymbolByTicker).mockImplementationOnce(async (ticker, options) => {
+      options?.refusals?.set(ticker, refusal);
+      return null;
+    });
+    const res = await fundamentalsGET(req("/api/fundamentals/FB"), fakeContext);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ reason: "ticker_reassigned", refusal });
+    expect(resolveSymbolByTicker).toHaveBeenCalledTimes(1);
+    expect(getFundamentalsForTicker).toHaveBeenCalledTimes(1);
+  });
+
+  it("withholds a degraded direct hit on a disputed label", async () => {
+    vi.mocked(getFundamentalsForTicker).mockResolvedValue({ ticker: "FB", rows: [CLEAN_ROW] });
+    vi.mocked(resolveSymbolByTicker).mockResolvedValue({ ...FB, resolution_degraded: true } as never);
+    expect((await fundamentalsGET(req("/api/fundamentals/FB"), fakeContext)).status).toBe(404);
+    expect(resolveSymbolByTicker).toHaveBeenCalledTimes(1);
+  });
+
   it("a market cap older than the current release is not served for another ticker", async () => {
     onlyMetaInStore();
     vi.mocked(resolveSymbolByTicker).mockResolvedValue(FB as never);
@@ -557,6 +578,7 @@ describe("GET /api/fundamentals/[ticker]", () => {
     vi.mocked(resolveSymbolByTicker).mockResolvedValue({ symbol: GOOG_ID, ticker: "GOOG" } as never);
     const body = await (await fundamentalsGET(req("/api/fundamentals/GOOG"), fakeContext)).json();
     expect(getFundamentalsForTicker).toHaveBeenCalledTimes(1);
+    expect(resolveSymbolByTicker).toHaveBeenCalledTimes(1);
     expect(body).not.toHaveProperty("resolved_via");
     expect(body.rows[0].sec_facts).toHaveProperty("eps_basic");
     expect(body.market_cap.value).toBe(3_425_231_175_680);

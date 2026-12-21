@@ -9838,7 +9838,7 @@ paths:
               schema:
                 type: object
                 properties:
-                  partial: { type: boolean, enum: [true], description: Present when coverage.dropped lists unmodelled positions. }
+                  partial: { type: boolean, enum: [true], description: Present when total volatility is withheld for incomplete coverage. See coverage.dropped and coverage.excluded_from_lstar for reasons. }
                   transitions:
                     type: array
                     description: Present when `as_of` or `positions_as_of` is sent. One entry per submitted ticker that point-in-time identity or reviewed corporate-action events moved, mapped, removed or could not carry.

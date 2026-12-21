@@ -421,8 +421,12 @@ export function normalizeAnalyzePortfolioResult<TRaw>(
     blocks[ticker] = value.hedge_levels as unknown as HedgeLevelsBlock;
   }
 
-  const weightsEffective = renormalizeWeights(requestedWeights, successful);
-  const portfolioLevels = aggregatePortfolioHedgeLevels(weightsEffective, blocks);
+  const covered = new Set(successful);
+  const partial = Object.keys(requestedWeights).some((ticker) => !covered.has(ticker));
+  const weightsEffective = partial
+    ? Object.fromEntries(Object.entries(requestedWeights).filter(([ticker]) => covered.has(ticker)))
+    : renormalizeWeights(requestedWeights, successful);
+  const portfolioLevels = aggregatePortfolioHedgeLevels(weightsEffective, blocks, partial);
   const call = apiCallWithLineage(raw, apiCall);
 
   return {
@@ -471,7 +475,8 @@ export function normalizeHedgePortfolioResult<TRaw>(
     blocks[ticker] = value.hedge_levels as unknown as HedgeLevelsBlock;
   }
 
-  const portfolioLevels = aggregatePortfolioHedgeLevels(weights, blocks);
+  const partial = Object.keys(weights).some((ticker) => !blocks[ticker]);
+  const portfolioLevels = aggregatePortfolioHedgeLevels(weights, blocks, partial);
   const totals = new Map<string, number>();
   const hedgeNotionalsByTicker: Array<Record<string, unknown>> = [];
 

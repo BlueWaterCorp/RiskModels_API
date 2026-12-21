@@ -626,6 +626,7 @@ async function resolveMostRecentHolderRows(
   };
 
   const lookup = await findMostRecentHolders(tickers, extra, { allowPinned: options.disclosing });
+  for (const ticker of lookup.singleHolderEvidence) options.singleHolderEvidence?.add(ticker);
 
   const ids = [...new Set([...lookup.holders.values()].map((h) => h.bw_sym_id))];
   const symbolsById = new Map<string, Record<string, unknown>>();
@@ -775,6 +776,8 @@ export interface ResolveTickerOptions {
    * (metrics, decompose, portfolio, chat, ...) never get such an answer.
    */
   disclosing?: boolean;
+  /** Output for direct fundamentals hits that may use a sole known holder during an outage. */
+  singleHolderEvidence?: Set<string>;
   refusals?: Map<string, TickerRefusal>;
 }
 
@@ -799,6 +802,23 @@ async function resolveOwnProjectedSeries(
     }
   }
   return result;
+}
+
+function projectSiblingRow(
+  row: SymbolRegistryRow,
+  raw: Record<string, unknown>,
+  resolution: TickerResolution,
+): SymbolRegistryRow {
+  return {
+    ...row,
+    ticker: resolution.requested,
+    is_modelled_class: false,
+    modelled_ticker: row.ticker,
+    share_class: resolution.requestedClass,
+    modelled_share_class: resolution.modelledClass,
+    resolved_via: SHARE_CLASS_SIBLING,
+    ...(isDeadSymbolRow(raw) ? { sibling_delisted: true } : {}),
+  };
 }
 
 export async function resolveSymbolByTicker(
@@ -903,7 +923,7 @@ export async function resolveSymbolByTicker(
       const result = normalizeSymbolRow(raw);
       // The canonical row is unknown: nothing may stand in for it.
       if (canonicalReadFailed) return null;
-      if (result) {
+      if (raw && result) {
         const wrong = wrongRegistryLabel(result.ticker, result.symbol);
         if (wrong) {
           options.refusals?.set(upper, wrong);
@@ -912,16 +932,7 @@ export async function resolveSymbolByTicker(
         if (!resolution.projected) {
           return result;
         }
-        return {
-          ...result,
-          ticker: upper,
-          is_modelled_class: false,
-          modelled_ticker: result.ticker,
-          share_class: resolution.requestedClass,
-          modelled_share_class: resolution.modelledClass,
-          resolved_via: SHARE_CLASS_SIBLING,
-          ...(raw && isDeadSymbolRow(raw) ? { sibling_delisted: true as const } : {}),
-        };
+        return projectSiblingRow(result, raw, resolution);
       }
     }
   }
@@ -1148,8 +1159,9 @@ export async function resolveSymbolsByTickers(
         canonicalRows.set(key, [...(canonicalRows.get(key) ?? []), row]);
       }
       for (const rows of canonicalRows.values()) {
-        const normalized = normalizeSymbolRow(pickLiveRow(rows));
-        if (!normalized) continue;
+        const raw = pickLiveRow(rows);
+        const normalized = normalizeSymbolRow(raw);
+        if (!raw || !normalized) continue;
         for (const requested of canonicalToRequested.get(normalized.ticker) ?? []) {
           if (result.has(requested)) continue;
           const wrong = wrongRegistryLabel(normalized.ticker, normalized.symbol);
@@ -1160,15 +1172,7 @@ export async function resolveSymbolsByTickers(
           }
           const res = resolutions.get(requested);
           if (res?.projected) {
-            result.set(requested, {
-              ...normalized,
-              ticker: requested,
-              is_modelled_class: false,
-              modelled_ticker: normalized.ticker,
-              share_class: res.requestedClass,
-              modelled_share_class: res.modelledClass,
-              resolved_via: SHARE_CLASS_SIBLING,
-            });
+            result.set(requested, projectSiblingRow(normalized, raw, res));
           } else {
             result.set(requested, { ...normalized, ticker: requested });
           }

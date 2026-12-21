@@ -64,7 +64,8 @@ export async function GET(
 
   // Fetch metrics directly from DAL. This card is public and unauthenticated,
   // so it carries derived metrics only — no raw close/market cap.
-  const symbolRecord = await resolveSymbolByTicker(ticker);
+  const resolved = await resolveSymbolByTicker(ticker);
+  const symbolRecord = resolved?.resolution_degraded ? null : resolved;
   const latest = symbolRecord
     ? await fetchLatestMetricsWithFallback(symbolRecord.symbol, OG_METRIC_KEYS, "daily")
     : null;

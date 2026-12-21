@@ -110,6 +110,8 @@ export interface MostRecentHolderLookup {
   /** Tickers whose security_master evidence could not be read completely. */
   failed: Set<string>;
   holders: Map<string, TickerHolder>;
+  /** Tickers with exactly one candidate in the available evidence, even if some reads failed. */
+  singleHolderEvidence: Set<string>;
 }
 
 /**
@@ -285,7 +287,7 @@ function chunked(col: SmRequest["col"], values: string[]): SmRequest[] {
 // ---------------------------------------------------------------------------
 
 const HOLDER_CACHE_MAX = 2000;
-const holderCache = new Map<string, { at: number; holder: TickerHolder | null }>();
+const holderCache = new Map<string, { at: number; holder: TickerHolder | null; singleHolder: boolean }>();
 
 function holderCacheTtlMs(): number {
   const raw = process.env.TICKER_HOLDER_CACHE_TTL_MS;
@@ -326,6 +328,7 @@ export async function findMostRecentHolders(
   const allowPinned = options.allowPinned === true;
   const holders = new Map<string, TickerHolder>();
   const failed = new Set<string>();
+  const singleHolderEvidence = new Set<string>();
   const wanted = [...new Set(tickers.map(label).filter(Boolean))];
   const ttl = holderCacheTtlMs();
   const now = Date.now();
@@ -334,13 +337,16 @@ export async function findMostRecentHolders(
     const hit = ttl > 0 ? holderCache.get(`${allowPinned ? "P" : "-"}${holderCacheKey(t, extra)}`) : undefined;
     if (hit && now - hit.at < ttl) {
       if (hit.holder) holders.set(t, hit.holder);
+      if (hit.singleHolder) singleHolderEvidence.add(t);
     } else {
       toFetch.push(t);
     }
   }
-  if (!toFetch.length) return { failed, holders };
+  if (!toFetch.length) return { failed, holders, singleHolderEvidence };
   const fresh = await findMostRecentHoldersUncached(toFetch, extra, allowPinned);
   for (const t of toFetch) {
+    const singleHolder = fresh.singleHolderEvidence.has(t);
+    if (singleHolder) singleHolderEvidence.add(t);
     if (fresh.failed.has(t)) {
       failed.add(t);
       continue;
@@ -351,14 +357,14 @@ export async function findMostRecentHolders(
     if (ttl > 0 && fresh.indexAvailable) {
       const key = `${allowPinned ? "P" : "-"}${holderCacheKey(t, extra)}`;
       holderCache.delete(key);
-      holderCache.set(key, { at: now, holder: h });
+      holderCache.set(key, { at: now, holder: h, singleHolder });
       if (holderCache.size > HOLDER_CACHE_MAX) {
         const oldest = holderCache.keys().next().value;
         if (oldest !== undefined) holderCache.delete(oldest);
       }
     }
   }
-  return { failed, holders };
+  return { failed, holders, singleHolderEvidence };
 }
 
 async function findMostRecentHoldersUncached(
@@ -368,8 +374,9 @@ async function findMostRecentHoldersUncached(
 ): Promise<MostRecentHolderLookup & { indexAvailable?: boolean }> {
   const holders = new Map<string, TickerHolder>();
   const failed = new Set<string>();
+  const singleHolderEvidence = new Set<string>();
   const wanted = [...new Set(tickers.map(label).filter(Boolean))];
-  if (!wanted.length) return { failed, holders };
+  if (!wanted.length) return { failed, holders, singleHolderEvidence };
   const wantedSet = new Set(wanted);
 
   try {
@@ -405,6 +412,10 @@ async function findMostRecentHoldersUncached(
         const t = label(l);
         if (wantedSet.has(t) && r.bw_sym_id) addTo(t, r.bw_sym_id);
       }
+    }
+
+    for (const [ticker, ids] of idsByTicker) {
+      if (ids.size === 1) singleHolderEvidence.add(ticker);
     }
 
     // Pass 2: every security_master row of every candidate id (liveness +
@@ -510,9 +521,9 @@ async function findMostRecentHoldersUncached(
       }
       if (winner) holders.set(t, winner);
     }
-    return { failed, holders, indexAvailable: index !== null };
+    return { failed, holders, singleHolderEvidence, indexAvailable: index !== null };
   } catch (error) {
     console.error("[ticker-holder] most-recent-holder lookup failed", error);
-    return { failed: new Set(wanted), holders: new Map() };
+    return { failed: new Set(wanted), holders: new Map(), singleHolderEvidence };
   }
 }

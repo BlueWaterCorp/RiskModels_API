@@ -17,6 +17,7 @@
  * (spin-off) cannot be priced here and is reported `unsupported` with the position left as submitted.
  * A position that cannot be mapped safely, became cash or was cancelled is dropped and reported.
  */
+import { isDeadSymbolRow } from "@/lib/dal/risk-engine-v3";
 import { normalizeCik } from "@/lib/identity/ticker-policy";
 import { loadEvents, type IdentityAnswer, type IdentitySource } from "@/lib/identity/resolve";
 import {
@@ -87,13 +88,16 @@ type MasterRow = {
   valid_to: string | null;
   merged_into: string | null;
 };
-type SymbolRow = { symbol: string; ticker: string | null; name: string | null };
+type SymbolRow = { symbol: string; ticker: string | null; name: string | null; metadata?: unknown };
 type TransitionEvidence = {
   aliases: AliasRow[];
   masters: MasterRow[];
   symbols: SymbolRow[];
   windows: TickerWindow[];
 };
+
+/** security_master writes this date when the real start is unknown. */
+const PLACEHOLDER_START = "2000-01-01";
 
 const covers = (row: { valid_from: string | null; valid_to: string | null }, date: string) =>
   (!row.valid_from || row.valid_from.slice(0, 10) <= date) && (!row.valid_to || date < row.valid_to.slice(0, 10));
@@ -139,7 +143,7 @@ async function transitionEvidence(tickers: string[], events: SecurityEvent[], kn
         .in("alias_type", TICKER_ALIAS_TYPES),
     ),
     readEvidenceChunks<SymbolRow>("symbols", lookupTickers, (chunk) =>
-      admin.from("symbols").select("symbol, ticker, name", { count: "exact" }).in("ticker", chunk),
+      admin.from("symbols").select("symbol, ticker, name, metadata", { count: "exact" }).in("ticker", chunk),
     ),
   ]);
   const ids = [...new Set([...aliases.map((r) => r.bw_sym_id), ...symbols.map((r) => r.symbol)])];
@@ -275,6 +279,14 @@ function currentIdentity(ticker: string, asOf: string, evidence: TransitionEvide
   return { ...common, status: ids.length ? "ambiguous" : "unavailable", bw_sym_id: null, source: null, candidates: ids };
 }
 
+/** Match pricing's live registry preference before consulting historical labels. */
+function pricingIdentity(ticker: string, today: string, evidence: TransitionEvidence): IdentityAnswer {
+  const live = evidence.symbols.filter((row) => row.ticker?.trim().toUpperCase() === ticker && !isDeadSymbolRow(row));
+  if (live.length !== 1) return currentIdentity(ticker, today, evidence);
+  const id = live[0].symbol;
+  return { ...baseIdentity, status: "resolved", bw_sym_id: id, source: "current_holder", candidates: [id] };
+}
+
 function retiredBeforeHeldDate(ticker: string, heldOn: string, evidence: TransitionEvidence): boolean {
   const mine = evidence.windows.filter((w) => w.ticker === ticker);
   const endedOwners = new Set(mine.filter((w) => w.end !== null && w.end <= heldOn).map((w) => w.bw_sym_id));
@@ -292,13 +304,14 @@ export async function transitionPositions<T extends { ticker: string }>(
   opts: {
     heldOn: string;
     asOf: string;
+    today?: string;
     knownAsOf?: string | null;
     mapCurrentTickerToHeldDate?: boolean;
     /** Internal: heldTickerWindows reuses one request-level evidence batch for every time slice. */
     preloaded?: { events: SecurityEvent[]; evidence: TransitionEvidence };
   },
 ): Promise<TransitionResult<T>> {
-  const { heldOn, asOf } = opts;
+  const { heldOn, asOf, today = new Date().toISOString().slice(0, 10) } = opts;
   if (heldOn > asOf) throw new Error(`positions_as_of ${heldOn} is after as_of ${asOf}`);
   const events = opts.preloaded?.events ?? await loadEvents();
   const eff = effectiveEvents(events, opts.knownAsOf ?? null);
@@ -323,8 +336,8 @@ export async function transitionPositions<T extends { ticker: string }>(
       const ciks = new Set(candidates.map((row) => normalizeCik(row?.cik)).filter(Boolean));
       // Unreviewed old-ticker records attach unrelated companies to large names (TM, URI), so mixed evidence that
       // still includes today's holder is not proof of a change.
-      const today = currentIdentity(t, asOf, evidence).bw_sym_id;
-      if (ciks.size > 1 && !(today && identity.candidates.includes(today))) {
+      const currentId = pricingIdentity(t, today, evidence).bw_sym_id;
+      if (ciks.size > 1 && !(currentId && identity.candidates.includes(currentId))) {
         plan.set(t, {
           ticker: null, drop: true,
           transition: {
@@ -340,13 +353,18 @@ export async function transitionPositions<T extends { ticker: string }>(
     }
     if (!eventTickers.has(t)) {
       if (identity.status === "resolved" && identity.bw_sym_id) {
-        const current = currentIdentity(t, asOf, evidence);
+        const current = pricingIdentity(t, today, evidence);
         if (current.status === "resolved" && current.bw_sym_id && current.bw_sym_id !== identity.bw_sym_id) {
           const heldMaster = masterById.get(identity.bw_sym_id);
           const currentMaster = masterById.get(current.bw_sym_id);
           const heldCik = normalizeCik(heldMaster?.cik);
           const currentCik = normalizeCik(currentMaster?.cik);
-          if (heldCik && currentCik && heldCik !== currentCik) {
+          // An alias that was never closed cannot show who held the ticker once the current holder had started.
+          const start = currentMaster?.valid_from?.slice(0, 10);
+          const unclosedAlias = start && start > PLACEHOLDER_START && start <= heldOn &&
+            evidence.aliases.some((a) => a.bw_sym_id === identity.bw_sym_id && a.alias_value.toUpperCase() === t && !a.valid_to) &&
+            heldMaster?.ticker?.toUpperCase() !== t;
+          if (heldCik && currentCik && heldCik !== currentCik && !unclosedAlias) {
             const registry = registryTicker(identity.bw_sym_id, evidence);
             const heldName = heldMaster?.company_name ?? identity.bw_sym_id;
             const currentName = currentMaster?.company_name ?? current.bw_sym_id;
@@ -355,7 +373,7 @@ export async function transitionPositions<T extends { ticker: string }>(
               transition: {
                 ...base, status: "dropped", bw_sym_id: null, ticker: null,
                 outcome: "held_security_differs_from_current_holder", event_ids: [], steps: [],
-                detail: `${t} on ${heldOn} was ${heldName}${registry ? ` (registry ticker ${registry})` : ""}. ${t} on ${asOf} belongs to ${currentName}. Position dropped.`,
+                detail: `${t} on ${heldOn} was ${heldName}${registry ? ` (registry ticker ${registry})` : ""}. ${t} on ${today} belongs to ${currentName}. Position dropped.`,
               },
             });
           }
@@ -378,7 +396,9 @@ export async function transitionPositions<T extends { ticker: string }>(
     }
     if (identity.status !== "resolved" || !identity.bw_sym_id) {
       if (opts.mapCurrentTickerToHeldDate ?? true) {
-        const current = currentIdentity(t, asOf, evidence);
+        const current = identity.status === "ambiguous"
+          ? pricingIdentity(t, today, evidence)
+          : currentIdentity(t, today, evidence);
         if (current.status !== "resolved" || !current.bw_sym_id) {
           plan.set(t, {
             ticker: null, drop: true,
@@ -387,7 +407,7 @@ export async function transitionPositions<T extends { ticker: string }>(
               ...labelFields(current.bw_sym_id, heldOn, evidence),
               status: "dropped", bw_sym_id: null, ticker: null, outcome: `current_identity_${current.status}`,
               event_ids: [], steps: [],
-              detail: `${t} on ${heldOn}: identity ${identity.status}; ${t} on ${asOf}: identity ${current.status}. Position dropped to avoid pricing an unverified security.`,
+              detail: `${t} on ${heldOn}: identity ${identity.status}; ${t} on ${today}: identity ${current.status}. Position dropped to avoid pricing an unverified security.`,
             },
           });
           continue;
@@ -407,7 +427,7 @@ export async function transitionPositions<T extends { ticker: string }>(
               ...labelFields(current.bw_sym_id, heldOn, evidence),
               status: "dropped", bw_sym_id: null, ticker: null, outcome: "current_security_not_valid_on_held_date",
               event_ids: [], steps: [],
-              detail: `${t} on ${asOf} resolves to ${current.bw_sym_id}, but no dated security-master row proves that security existed on ${heldOn}. Position dropped.`,
+              detail: `${t} on ${today} resolves to ${current.bw_sym_id}, but no dated security-master row proves that security existed on ${heldOn}. Position dropped.`,
             },
           });
           continue;

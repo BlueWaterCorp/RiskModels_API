@@ -13854,7 +13854,7 @@
                       "enum": [
                         true
                       ],
-                      "description": "Present when coverage.dropped lists unmodelled positions."
+                      "description": "Present when total volatility is withheld for incomplete coverage. See coverage.dropped and coverage.excluded_from_lstar for reasons."
                     },
                     "transitions": {
                       "type": "array",

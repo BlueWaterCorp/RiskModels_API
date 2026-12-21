@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { normalizeDecomposeResult, normalizeHedgeLevel, normalizeHedgePositionResult } from "../normalize";
+import { RiskModelsClient } from "../client";
+import { normalizeAnalyzePortfolioResult, normalizeDecomposeResult, normalizeHedgeLevel, normalizeHedgePositionResult } from "../normalize";
 
 describe("normalizeHedgeLevel", () => {
   it("defaults missing level to L3", () => {
@@ -37,6 +38,35 @@ const L2 = {
   hedge_etfs: { market: "SPY", sector: "XLK", subsector: null },
 };
 const call = { method: "POST" as const, path: "/decompose", base_url: "https://riskmodels.app/api" };
+it("aggregates successful names at their share of the submitted book", () => {
+  const level = { ...L2, market_hr: -1 };
+  const raw = { results: {
+    NVDA: { ticker: "NVDA", hedge_levels: { L1: level, L2, L3: level } },
+    FB: { status: "error" },
+  } };
+  const result = normalizeAnalyzePortfolioResult(raw, call, { NVDA: 0.6, FB: 0.4 });
+  expect(result.normalized.portfolio).toMatchObject({
+    weights_effective: { NVDA: 0.6 },
+    portfolio_hedge_levels: { L1: { market_hr: -0.6 } },
+  });
+});
+
+it("uses the whole dollar book for partial hedge ratios and sizes trades on covered dollars", async () => {
+  const level = { ...L2, market_hr: -1 };
+  const client = new RiskModelsClient({
+    apiKey: "test",
+    fetch: async () => Response.json({ results: {
+      AAPL: { ticker: "AAPL", hedge_levels: { L1: level, L2: level, L3: level } },
+      FB: { status: "error" },
+    } }),
+  });
+  const result = await client.hedgePortfolio([{ ticker: "AAPL", dollars: 60 }, { ticker: "FB", dollars: 40 }], { level: "L1" });
+  expect(result.normalized.portfolio).toMatchObject({
+    portfolio_hedge_levels: { L1: { market_hr: -0.6 } },
+    hedge_notionals_usd_aggregate: { SPY: -60 },
+  });
+});
+
 const hedge = (hedge_levels?: unknown) =>
   normalizeHedgePositionResult({ ticker: "NVDA", exposure, hedge_levels }, call, 10_000);
 

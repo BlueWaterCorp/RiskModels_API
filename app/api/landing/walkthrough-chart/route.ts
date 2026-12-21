@@ -56,7 +56,7 @@ export async function GET(request: NextRequest) {
     const refusals = new Map<string, TickerRefusal>();
     const symbolMap = await resolveSymbolsByTickers([ticker], { refusals });
     const sym = symbolMap.get(ticker);
-    if (!sym?.symbol) {
+    if (!sym?.symbol || sym.resolution_degraded) {
       return NextResponse.json(
         { error: "Unknown ticker", ...refusalFields(refusals.get(ticker)), ticker },
         { status: 404, headers: corsHeaders },

@@ -68,7 +68,8 @@ const refusal = {
   former_holder: { symbol: META, name: "Meta Platforms", current_ticker: "META", ended_on: null },
 };
 
-vi.mock("@/lib/dal/risk-engine-v3", () => ({
+vi.mock("@/lib/dal/risk-engine-v3", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/dal/risk-engine-v3")>()),
   resolveSymbolByTicker: vi.fn(async () => null),
   fetchBatchHistory: vi.fn(async (symbols: string[], keys: string[]) =>
     keys.includes("returns_gross") ? symbols.flatMap((symbol) =>
@@ -87,7 +88,7 @@ vi.mock("@/lib/dal/risk-engine-v3", () => ({
   fetchLatestMetricsWithFallback: vi.fn(async (symbol: string) => {
     priced.push(symbol);
     return { teo: "2026-10-22",
-    metrics: { l3_mkt_er: 0.4, l3_sec_er: 0.1, l3_sub_er: 0.1, l3_res_er: 0.4, vol_23d: 0.3, price_close: 100 } };
+    metrics: { l1_mkt_hr: -1, l3_mkt_er: 0.4, l3_sec_er: 0.1, l3_sub_er: 0.1, l3_res_er: 0.4, vol_23d: 0.3, price_close: 100 } };
   }),
 }));
 vi.mock("@/lib/risk/hedge-recommendation-service", () => ({ computeHedgeRecommendationSnapshot: vi.fn(async () => null) }));
@@ -243,6 +244,7 @@ describe("RMAPI-59 partial weighted books", () => {
       expect(body.per_ticker.FB).toBeUndefined();
       expect(body.data_quality_flags).toContain("portfolio_volatility_unavailable_unmodelled_positions");
       if (handler === POST) {
+        expect(body.portfolio_hedge_levels.L1.market_hr).toBe(-0.6);
         expect(body.portfolio_risk_index.diversification).toMatchObject({
           er_coverage: 0.6, naive_pws: { market_er: 0.24 },
         });
@@ -253,6 +255,7 @@ describe("RMAPI-59 partial weighted books", () => {
     expect(complete).not.toHaveProperty("partial");
     expect(complete.portfolio_risk_index.portfolio_volatility_23d).toBe(0.3);
     expect(complete.per_ticker.AAPL.weight).toBe(1);
+    if (handler === POST) expect(complete.portfolio_hedge_levels.L1.market_hr).toBe(-1);
   });
 
   it("reports each reason when nothing can be modelled", async () => {

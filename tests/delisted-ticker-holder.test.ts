@@ -10,6 +10,11 @@ vi.mock("@/lib/dal/zarr-reader", async (importOriginal) => ({
   readDailyTickerHolderIndex: vi.fn(),
 }));
 
+vi.mock("@/lib/dal/fundamentals-zarr-reader", () => ({
+  getFundamentalsForTicker: vi.fn(async (ticker: string) => ({ ticker, rows: [] })),
+}));
+
+import { getResolvedFundamentals } from "@/lib/dal/fundamentals-subject";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { readDailyTickerHolderIndex } from "@/lib/dal/zarr-reader";
 import { resolveSymbolByTicker, resolveSymbolsByTickers } from "@/lib/dal/risk-engine-v3";
@@ -513,6 +518,19 @@ describe("adversarial holder cases (Grok reviews, 2026-10-10)", () => {
     expect(dead?.resolved_via).toBeUndefined();
     // Live symbols rows never touch the holder pass.
     expect((await both("WM"))?.symbol).toBe("BW-BBG000BWVSR1");
+  });
+
+  it("keeps a single-holder fundamentals label available during the same outage that withholds FB", async () => {
+    SYMBOLS.push(sym("BW-DEAD-ONLY", "DEAD", { dead: true }));
+    SYMBOLS.push(sym("BW-BBG000MM2P62", "META"));
+    ALIASES.push(alias("BW-BBG000MM2P62", "FB", "EODHD_TICKER", "2022-06-09"));
+    DAILY!.FB = ["BW-BBG01VRMNFB1"];
+    SM_FAIL_KEYS = new Set(["DEAD", "FB"]);
+    const options = { asOf: "2026-12-21", periods: 8, erp: 0.05, taxRate: 0.21 };
+    expect(await resolveSymbolByTicker("DEAD")).toMatchObject({ resolution_degraded: true });
+    expect(await resolveSymbolByTicker("FB")).toMatchObject({ resolution_degraded: true });
+    expect(await getResolvedFundamentals("DEAD", options)).toMatchObject({ ticker: "DEAD" });
+    expect(await getResolvedFundamentals("FB", options)).toBeNull();
   });
 
   it("one failing key fails only its ticker: batch == single", async () => {

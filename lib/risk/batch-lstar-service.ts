@@ -1,3 +1,4 @@
+import { refusalFields, type TickerRefusal } from "@/lib/identity/ticker-policy";
 import {
   getLstarService,
   type LstarResult,
@@ -10,6 +11,8 @@ export interface BatchLstarTickerResult {
   ticker: string;
   status: BatchLstarTickerStatus;
   error?: string;
+  reason?: TickerRefusal["code"];
+  refusal?: TickerRefusal;
   axis?: LstarAxis;
   dates?: string[];
   lstar?: LstarResult["lstar"];
@@ -90,7 +93,9 @@ export async function fetchBatchLstar(
     options.tickers.map(async (rawTicker) => {
       const ticker = rawTicker.toUpperCase();
       try {
+        const refusals = new Map<string, TickerRefusal>();
         const result = await service.getLstar(ticker, marketFactorEtf, {
+          refusals,
           years,
           threshold,
           axis,
@@ -99,6 +104,7 @@ export async function fetchBatchLstar(
           return {
             ticker,
             status: "not_found" as const,
+            ...refusalFields(refusals.get(ticker)),
           };
         }
         return successPayload(result);
