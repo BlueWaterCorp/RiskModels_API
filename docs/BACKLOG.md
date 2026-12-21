@@ -308,21 +308,14 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
 2. `threshold` is reported as `threshold_used`, but the stored Lstar level and residual, built at 0.01, win whenever they exist
    (`resolveLstarForRow` in `lib/risk/returns-decomposition-service.ts`). Apply it, or refuse other values. Check `/lstar` and `/batch/lstar` too.
 
-## RMAPI-59 · A reused ticker answers with the former holder's current data (2026-12-21)
+## RMAPI-59 · Reused tickers: say so when the new holder is covered, and serve dated lookups (2026-12-21)
 
-**Impact:** MATERIAL · `FB` returns Meta's data to 2026-12-18, though Meta left the ticker in June 2022 and an ETF we do not cover holds it now.
-**Needs:** Conrad's decision on the rule; no behaviour change before that
+**Impact:** MODERATE · step 1 shipped (see the ledger); a ticker whose current holder we cover still answers with no note that another company held it.
+**Needs:** the ERM3 ticker-holder table (ERM3-211); Conrad turns the notes on after seeing fixture results
 
-1. Cause: `resolveMostRecentHolderRows` in `lib/dal/risk-engine-v3.ts` (#434) keeps the previous answer and sets `ticker_reassigned` when the
-   live holder has no registry row under the ticker and is not in `ds_daily`. #613 gave `/fundamentals` the same answer.
-2. Count (2026-12-21, that code run over 5,660 candidate tickers): 8 flagged. `FB`, `MCVT` and `TOPW` answer
-   with a different company whose prices run to 2026-12-18. `ADAMZ`, `ARMN`, `MRLN` and `UCFIW` look like one company under two ids (master data, ERM3);
-   `AAM-UN` has no name on the old id. Four more answer with an id that no longer holds the ticker and carry no flag: `ARTC`, `ARTCW`, `CCXIW`,
-   `PAAC`. Cause not traced.
-3. Portfolio routes hide it: `/portfolio/risk-index` gives an `FB` position Meta's risk with no flag, and `/portfolio/exposure` counts it as
-   modelled with no flag. `/metrics` and `/batch/analyze` JSON show the flag;
-   batch CSV and Parquet do not.
-4. Customer impact is unknown.
-5. Proposed rule, not approved: with no date and an uncovered current holder, return no data, name the holder and suggest the former holder's ticker;
-   with a date, answer with the holder on that date and end the series when its window ends; the same on every route. A ticker that was renamed
-   and not reused must keep working.
+1. Rule (Conrad, 2026-12-21): undated means today's holder. Holder not covered: no data, with the reason. Holder covered: normal risk plus a note
+   naming the earlier company and the date it left; ask for a date only when the submitted holding date is before the change.
+2. Notes and dated lookups read reviewed rows of the ERM3 table only; no copy of it in this repo.
+3. Four tickers (`ARTC`, `PAAC`, `ARTCW`, `CCXIW`) are blocked by `WRONG_REGISTRY_LABELS` until ERM3 corrects the labels. The block lifts by itself; then delete the entries.
+4. Old-ticker records attach unrelated companies to large names (`TM`, `URI`, `FORM`), so a dated book keeps a ticker when today's holder is among the
+   conflicting candidates. Cleaning those records is ERM3 work.

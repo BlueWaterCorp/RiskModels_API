@@ -466,13 +466,11 @@ describe("GET /api/fundamentals/[ticker]", () => {
     expect((await fundamentalsGET(req("/api/fundamentals/GOOGL"), fakeContext)).status).toBe(404);
   });
 
-  // FB: the ticker belongs to a ProShares ETF today; Meta Platforms answers (production rows, 2026-12-20).
+  // Former Meta registry answer, used to exercise fallback metadata.
   const FB = {
     symbol: "BW-BBG000MM2P62",
     ticker: "FB",
     name: "Meta Platforms Inc Class A",
-    ticker_reassigned: true,
-    current_holder: { symbol: "BW-BBG01VRMNFB1", name: "ProShares S&P 500 Dynamic Buffer ETF" },
   };
   function onlyMetaInStore() {
     vi.mocked(getFundamentalsForTicker).mockImplementation(async (t: string) =>
@@ -492,21 +490,22 @@ describe("GET /api/fundamentals/[ticker]", () => {
     } as never);
   }
 
-  it("a reassigned ticker is answered with the company named, keeping its own EPS and market cap", async () => {
+  it("refuses FB even when Meta's fundamentals exist", async () => {
     onlyMetaInStore();
-    vi.mocked(resolveSymbolByTicker).mockResolvedValue(FB as never);
-    const res = await fundamentalsGET(req("/api/fundamentals/FB"), fakeContext);
-    expect(res.status).toBe(200);
-    expect(res.headers.get("X-Ticker-Holder-Ticker")).toBe("META");
-    const body = await res.json();
-    expect(body).toMatchObject({
-      ticker: "FB",
-      answered_by: { ticker: "META", name: "Meta Platforms Inc Class A" },
-      ticker_reassigned: true,
+    const refusal = {
+      code: "ticker_reassigned" as const,
+      message: "FB now belongs to the ProShares ETF.",
+      current_holder: { symbol: "BW-BBG01VRMNFB1", name: "ProShares S&P 500 Dynamic Buffer ETF" },
+      former_holder: { symbol: FB.symbol, name: FB.name, current_ticker: "META", ended_on: null },
+    };
+    vi.mocked(resolveSymbolByTicker).mockImplementationOnce(async (ticker, options) => {
+      options?.refusals?.set(ticker, refusal);
+      return null;
     });
-    expect(body.rows[0].sec_facts).toHaveProperty("eps_basic");
-    expect(body.market_cap.value).toBe(700);
-    expect(JSON.stringify(body)).not.toContain(FB.symbol);
+    const res = await fundamentalsGET(req("/api/fundamentals/FB"), fakeContext);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ reason: "ticker_reassigned", refusal });
+    expect(getFundamentalsForTicker).not.toHaveBeenCalledWith(FB.symbol, expect.anything());
   });
 
   it("a market cap older than the current release is not served for another ticker", async () => {

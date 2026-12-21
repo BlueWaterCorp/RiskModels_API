@@ -91,6 +91,7 @@ export interface ExposureInput {
   directEtfs: DirectEtfInput[];
   /** Σ|v| over the submitted rows — the coverage denominator. */
   inputGrossUsd: number;
+  partial?: boolean;
   cov: EtfCovariance | null;
   /** Default "lstar": each name at its own L* level. */
   basis?: Basis;
@@ -465,6 +466,7 @@ export function computeSignedExposure(input: ExposureInput) {
       },
       total: {
         ...volBlock(totalVar),
+        ...(input.partial ? { daily_variance_usd2: null, daily_vol_usd: null, annual_vol_usd: null } : {}),
         systematic_share: totalVar > 0 ? round(sysVar / totalVar, 4) : null,
         residual_share: totalVar > 0 ? round(residVar / totalVar, 4) : null,
       },

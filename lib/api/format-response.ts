@@ -66,9 +66,9 @@ function escapeCsv(val: unknown): string {
 }
 
 /** Convert rows to CSV string */
-function rowsToCsv(rows: Record<string, unknown>[]): string {
+function rowsToCsv(rows: Record<string, unknown>[], includeAllColumns: boolean): string {
   if (rows.length === 0) return "";
-  const headers = Object.keys(rows[0]!);
+  const headers = includeAllColumns ? [...new Set(rows.flatMap(Object.keys))] : Object.keys(rows[0]!);
   const lines = [
     headers.join(","),
     ...rows.map((row) =>
@@ -133,6 +133,7 @@ export interface FormatResponseOptions {
   format: ResponseFormat;
   filename: string;
   extraHeaders?: Record<string, string>;
+  includeAllCsvColumns?: boolean;
   /** For JSON: include metadata in body. Omit for parquet/csv (binary/text). */
   jsonPayload?: Record<string, unknown>;
 }
@@ -165,7 +166,7 @@ export async function formatResponse(
   }
 
   if (format === "csv") {
-    const csv = rowsToCsv(rows);
+    const csv = rowsToCsv(rows, options.includeAllCsvColumns === true);
     return new NextResponse(csv, {
       status: 200,
       headers: {

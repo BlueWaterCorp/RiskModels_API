@@ -104,9 +104,15 @@ export const POST = withBilling(
       for (const [ticker, data] of Object.entries(core.perTicker)) {
         rows.push({ ticker, ...(data as Record<string, unknown>) });
       }
+      for (const position of core.errorsList) {
+        rows.push({ ...position, refusal: position.refusal ? JSON.stringify(position.refusal) : undefined });
+      }
       rows.push({
         ticker: "PORTFOLIO",
-        weight: 1.0,
+        ...(core.errorsList.length ? { partial: true, data_quality_flags: core.data_quality_flags.join(",") } : {}),
+        weight: core.errorsList.length
+          ? Object.values(core.perTicker).reduce((sum, p) => sum + p.weight, 0)
+          : 1.0,
         l3_mkt_er: portfolioER.market,
         l3_sec_er: portfolioER.sector,
         l3_sub_er: portfolioER.subsector,
@@ -121,6 +127,7 @@ export const POST = withBilling(
         rows,
         format,
         filename: `portfolio_risk_${positions.length}pos.csv`,
+        includeAllCsvColumns: core.errorsList.length > 0,
         extraHeaders: getCorsHeaders(origin) as Record<string, string>,
       });
     }
@@ -153,6 +160,8 @@ export const POST = withBilling(
 
     if (core.errorsList.length > 0) {
       responseBody.errors = core.errorsList;
+      responseBody.partial = true;
+      responseBody.missing_positions = core.errorsList;
     }
 
     if (core.timeSeriesData) {

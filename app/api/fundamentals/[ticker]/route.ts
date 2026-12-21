@@ -7,6 +7,7 @@
  * line items are withheld by lib/api/fundamentals-contract (allowlist + per-cell
  * SEC-provenance gate); only SEC-basis facts ship.
  */
+import { refusalFields, type TickerRefusal } from "@/lib/identity/ticker-policy";
 import { NextRequest, NextResponse } from "next/server";
 import { getCorsHeaders } from "@/lib/cors";
 import { withBilling, BillingContext } from "@/lib/agent/billing-middleware";
@@ -127,6 +128,7 @@ export const GET = withBilling(
           taxRate: tax_rate,
         });
       // Started together, so the rows and the grid read the same opened store.
+      const refusals = new Map<string, TickerRefusal>();
       const [result, ownGrid] = await Promise.all([
         getResolvedFundamentals(ticker, {
           asOf,
@@ -134,14 +136,14 @@ export const GET = withBilling(
           erp,
           taxRate: tax_rate,
           rfTenor: rf_tenor,
-        }),
+        }, refusals),
         grid ? readGrid(ticker) : Promise.resolve(null),
       ]);
 
       if (!result) {
         const metadata = await getRiskMetadata();
         const response = NextResponse.json(
-          { error: "Symbol not found" },
+          { error: "Symbol not found", ...refusalFields(refusals.get(dashSpelling(ticker))) },
           { status: 404, headers: getCorsHeaders(origin) },
         );
         addMetadataHeaders(response, metadata);

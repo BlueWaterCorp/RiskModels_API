@@ -1,3 +1,4 @@
+import type { TickerRefusal } from "@/lib/identity/ticker-policy";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/supabase/admin", () => ({
@@ -417,21 +418,18 @@ describe("delisted tickers resolve to their most recent holder", () => {
     expect(map.has("CTRA")).toBe(false);
   });
 
-  it("a live holder the API cannot serve does not veto the previous answer; with none, not found", async () => {
-    // MindForge leaves ds_daily: main's answer (a dead MF registry row) stays.
+  it("refuses an unmodelled live holder and includes the former holder's end date", async () => {
     DAILY!.MF = [];
-    SYMBOLS.push(sym("BW-SSJAPHMGNNGW5-B", "MF", { dead: true }));
-    const kept = {
-      symbol: "BW-SSJAPHMGNNGW5-B",
-      delisted: true,
-      // ...but the response says the ticker now belongs to MindForge.
-      ticker_reassigned: true,
+    SYMBOLS.push(sym("BW-SSJAPHMGNNGW5", "MF", { dead: true }));
+    const refusals = new Map<string, TickerRefusal>();
+    expect(await resolveSymbolByTicker("MF", { refusals })).toBeNull();
+    expect((await resolveSymbolsByTickers(["MF"], { refusals })).has("MF")).toBe(false);
+    expect(refusals.get("MF")).toMatchObject({
+      code: "ticker_reassigned",
       current_holder: { symbol: "BW-BBG014Z5WMH8", name: "MindForge Inc." },
-    };
-    expect(await resolveSymbolByTicker("MF")).toMatchObject(kept);
-    expect((await resolveSymbolsByTickers(["MF"])).get("MF")).toMatchObject(kept);
-    // No previous answer at all: not found, never a synthetic row.
-    SYMBOLS = SYMBOLS.filter((r) => r.ticker !== "MF");
+      former_holder: { symbol: "BW-SSJAPHMGNNGW5", ended_on: "2024-01-18", current_ticker: null },
+    });
+    SYMBOLS = SYMBOLS.filter((r) => r.symbol !== "BW-SSJAPHMGNNGW5");
     ALIASES = ALIASES.filter((r) => r.alias_value !== "MF");
     expect(await resolveSymbolByTicker("MF")).toBeNull();
     expect((await resolveSymbolsByTickers(["MF"])).has("MF")).toBe(false);
@@ -740,32 +738,33 @@ describe("adversarial holder cases (Grok reviews, 2026-10-10)", () => {
     expect(rec?.resolved_via).toBeUndefined();
   });
 
-  it("FB: a closed alias answers META (unchanged) until a live FB holder can be served", async () => {
-    // Production 2026-10-10: alias FB → BW-BBG000MM2P62 (META) closed 2022-06-09;
-    // security_master BW-BBG01VRMNFB1 (ProShares ETF) holds FB since 2025-10-01,
-    // outside ds_daily.
-    SYMBOLS.push(sym("BW-BBG000MM2P62", "META", { name: "Meta Platforms" }));
+  it("FB recalls META only before a new holder takes the ticker", async () => {
+    SYMBOLS.push(sym("BW-BBG000MM2P62", "META", { name: "Meta Platforms Inc" }));
     SECURITY_MASTER.push(sm("BW-BBG000MM2P62", "META"));
     ALIASES.push(alias("BW-BBG000MM2P62", "FB", "EODHD_TICKER", "2022-06-09"));
     DAILY!.META = ["BW-BBG000MM2P62"];
-    const meta = await both("FB");
-    expect(meta).toMatchObject({ symbol: "BW-BBG000MM2P62", ticker: "FB" });
-    expect(meta?.resolved_via).toBeUndefined();
-    // The ProShares holder cannot be served here: META stays (main's answer)
-    // and the response discloses that FB now belongs to someone else.
-    SECURITY_MASTER.push(sm("BW-BBG01VRMNFB1", "FB", { name: "PROSHARES TR" }));
-    const kept = await both("FB");
-    expect(kept).toMatchObject({
-      symbol: "BW-BBG000MM2P62",
-      ticker_reassigned: true,
-      current_holder: { symbol: "BW-BBG01VRMNFB1", name: "PROSHARES TR" },
-    });
-    expect(kept?.resolved_via).toBeUndefined();
-    expect(kept?.delisted).toBeUndefined();
-    expect((await searchTickers("FB"))[0]).toMatchObject({
-      ticker: "FB",
-      ticker_reassigned: true,
+    expect(await both("FB")).toMatchObject({ symbol: "BW-BBG000MM2P62", ticker: "FB" });
+    SECURITY_MASTER.push(sm("BW-BBG01VRMNFB1", "FB", { name: "ProShares S&P 500 Dynamic Buffer ETF" }));
+    const single = new Map<string, TickerRefusal>();
+    const batch = new Map<string, TickerRefusal>();
+    expect(await resolveSymbolByTicker("fb", { refusals: single })).toBeNull();
+    expect((await resolveSymbolsByTickers(["fb"], { refusals: batch })).has("FB")).toBe(false);
+    expect(batch).toEqual(single);
+    expect(single.get("FB")).toMatchObject({
+      code: "ticker_reassigned",
+      message: "FB now belongs to ProShares S&P 500 Dynamic Buffer ETF, which we do not cover. Meta Platforms Inc now trades as META.",
       current_holder: { symbol: "BW-BBG01VRMNFB1" },
+      former_holder: { symbol: "BW-BBG000MM2P62", current_ticker: "META", ended_on: null },
+    });
+    const symbolResponse = await getSymbol(new Request("http://test") as never, { params: Promise.resolve({ ticker: "FB" }) });
+    expect(symbolResponse.status).toBe(404);
+    expect(await symbolResponse.json()).toMatchObject({ reason: "ticker_reassigned", refusal: single.get("FB") });
+    const batchResponse = await postSymbolsBatch(new Request("http://test", {
+      method: "POST", body: JSON.stringify({ tickers: ["FB", "WM"] }),
+    }) as never);
+    expect(await batchResponse.json()).toMatchObject({
+      results: { WM: { ticker: "WM" } },
+      errors: { FB: { reason: "ticker_reassigned", refusal: single.get("FB") } },
     });
     // Once ds_daily carries it, the live holder wins.
     DAILY!.FB = ["BW-BBG01VRMNFB1"];
@@ -774,6 +773,58 @@ describe("adversarial holder cases (Grok reviews, 2026-10-10)", () => {
       resolved_via: "most_recent_holder",
       delisted: false,
     });
+  });
+
+  it.each(["MCVT", "TOPW"])("%s refuses both resolver paths for separate companies", async (ticker) => {
+    const former = `former-${ticker}`;
+    const current = `current-${ticker}`;
+    SYMBOLS.push(sym(former, ticker, { dead: true }));
+    SECURITY_MASTER.push(
+      { ...sm(former, ticker, { live: false, valid_to: "2025-07-01" }), cik: "1" },
+      { ...sm(current, ticker), cik: "2" },
+    );
+    const single = new Map<string, TickerRefusal>();
+    const batch = new Map<string, TickerRefusal>();
+    expect(await resolveSymbolByTicker(ticker, { refusals: single })).toBeNull();
+    expect((await resolveSymbolsByTickers([ticker], { refusals: batch })).has(ticker)).toBe(false);
+    expect(single.get(ticker)).toMatchObject({
+      code: "ticker_reassigned",
+      message: expect.stringContaining("ended on 2025-07-01."),
+    });
+    expect(batch).toEqual(single);
+  });
+
+  it.each([
+    ["ADAMZ", "BW-C0001273685-S9", "BW-SHTWEQB7ZEF5P"],
+    ["ARMN", "BW-S49HY6WSM8ESP", "BW-BBG000CXNF22"],
+  ])("%s keeps the reviewed same-company id pair", async (ticker, former, current) => {
+    SYMBOLS.push(sym(former, ticker, { dead: true }));
+    SECURITY_MASTER.push(sm(former, ticker, { live: false }), sm(current, ticker));
+    expect(await both(ticker)).toMatchObject({ symbol: former, ticker_reassigned: true, current_holder: { symbol: current } });
+  });
+
+  it("equal normalized CIKs keep the former series only for eligible instruments", async () => {
+    const former = "BW-S49HY6WSM8ESP";
+    SYMBOLS.push(sym(former, "ARMN", { dead: true }));
+    const current = { ...sm("another-ARMN-id", "ARMN"), cik: "0001234", security_class: "COMMON" };
+    SECURITY_MASTER.push({ ...sm(former, "ARMN", { live: false }), cik: "1234" }, current);
+    expect(await both("ARMN")).toMatchObject({ symbol: former, ticker_reassigned: true });
+    current.security_class = "WARRANT";
+    expect(await both("ARMN")).toBeNull();
+  });
+
+  it("ARTC rejects only the reviewed ticker and id pair", async () => {
+    const wrong = sym("BW-C0001005010", "ARTC");
+    SYMBOLS.push(wrong);
+    const refusals = new Map<string, TickerRefusal>();
+    expect(await resolveSymbolByTicker("ARTC", { refusals })).toBeNull();
+    expect((await resolveSymbolsByTickers(["ARTC"], { refusals })).has("ARTC")).toBe(false);
+    expect(refusals.get("ARTC")).toEqual({
+      code: "registry_label_wrong",
+      message: "ARTC is temporarily unavailable: our ticker record points to the wrong security.",
+    });
+    wrong.symbol = "corrected-ARTC-id";
+    expect(await both("ARTC")).toMatchObject({ symbol: "corrected-ARTC-id" });
   });
 
   it("a security_master row naming the ticker outranks an open id linked only by a ds_daily label", async () => {

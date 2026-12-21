@@ -3,6 +3,7 @@
  * and macro factor returns stored in `macro_factors`.
  */
 
+import { refusalFields, type TickerRefusal } from "@/lib/identity/ticker-policy";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   CACHE_TTL,
@@ -364,7 +365,7 @@ export async function getMacroFactorMapsCached(
 
 export async function computeFactorCorrelation(
   params: FactorCorrelationParams,
-): Promise<FactorCorrelationResult | { error: string; status: number }> {
+): Promise<FactorCorrelationResult | { error: string; status: number; reason?: string; refusal?: TickerRefusal }> {
   const ticker = params.ticker.trim().toUpperCase();
   const warnings: string[] = [];
 
@@ -378,9 +379,10 @@ export async function computeFactorCorrelation(
     };
   }
 
-  const symbolRecord = await resolveSymbolByTicker(ticker);
+  const refusals = new Map<string, TickerRefusal>();
+  const symbolRecord = await resolveSymbolByTicker(ticker, { refusals });
   if (!symbolRecord) {
-    return { error: "Ticker not found", status: 404 };
+    return { error: "Ticker not found", status: 404, ...refusalFields(refusals.get(ticker)) };
   }
 
   const sectorTicker = symbolRecord.sector_etf?.trim().toUpperCase() ?? null;
@@ -533,7 +535,7 @@ export async function computeFactorCorrelation(
 
 export type FactorCorrelationBatchItem =
   | FactorCorrelationResult
-  | { ticker: string; error: string; status: number };
+  | { ticker: string; error: string; status: number; reason?: string; refusal?: TickerRefusal };
 
 export async function computeFactorCorrelationBatch(
   tickers: string[],
@@ -543,7 +545,7 @@ export async function computeFactorCorrelationBatch(
     tickers.map(async (t) => {
       const r = await computeFactorCorrelation({ ...rest, ticker: t });
       if ("error" in r && "status" in r) {
-        return { ticker: t.trim().toUpperCase(), error: r.error, status: r.status };
+        return { ticker: t.trim().toUpperCase(), ...r };
       }
       return r;
     }),

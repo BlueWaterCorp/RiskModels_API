@@ -1,3 +1,4 @@
+import type { TickerRefusal } from "@/lib/identity/ticker-policy";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { EXPOSURE_PANEL_VARS } from "@/lib/dal/zarr-reader";
 
@@ -31,7 +32,13 @@ const registry: Record<string, Record<string, unknown>> = {
   SPY: { symbol: "E-SPY", ticker: "SPY", asset_type: "etf", sector_etf: null, subsector_etf: null },
 };
 vi.mock("@/lib/portfolio/signed-exposure-data", () => ({
-  resolveAll: vi.fn(async (ts: string[]) => new Map(ts.filter((t) => registry[t]).map((t) => [t, registry[t]]))),
+  resolveAll: vi.fn(async (ts: string[], _unused: undefined, refusals: Map<string, TickerRefusal>) => {
+    if (ts.includes("FB")) refusals.set("FB", {
+      code: "ticker_reassigned", message: "FB has a new holder.",
+      current_holder: { symbol: "BW-BBG01VRMNFB1", name: "ProShares S&P 500 Dynamic Buffer ETF" },
+    });
+    return new Map(ts.filter((t) => registry[t]).map((t) => [t, registry[t]]));
+  }),
 }));
 
 const panelCalls: Array<Record<string, unknown>> = [];
@@ -154,5 +161,17 @@ describe("POST /api/portfolio/exposure/history", () => {
     const b = await call({ tickers: ["NVDA"], start: "2015-01-01" });
     expect(panelCalls[1]!.start).toBe("2015-01-01");
     expect(b.body.warnings).toEqual([]);
+  });
+});
+
+it("reports a ticker refusal alongside history from the modelled name", async () => {
+  const { status, body } = await call({ tickers: ["NVDA", "FB"] });
+  expect(status).toBe(200);
+  expect(body).toMatchObject({
+    partial: true,
+    dropped: [{
+      ticker: "FB", reason: "ticker_reassigned",
+      refusal: { current_holder: { symbol: "BW-BBG01VRMNFB1" } },
+    }],
   });
 });

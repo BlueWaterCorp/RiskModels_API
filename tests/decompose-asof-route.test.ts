@@ -182,7 +182,7 @@ describe("POST /api/decompose — as_of threads to the zarr read (Verify a shape
       fakeContext,
     );
     expect(res.status).toBe(404);
-    expect(mockResolve).toHaveBeenCalledWith("CRWV");
+    expect(mockResolve).toHaveBeenCalledWith("CRWV", { refusals: expect.any(Map) });
     expect(mockAsOfFetch).toHaveBeenCalledWith(
       "CRWV",
       expect.arrayContaining(["lstar_level", "l3_res_er"]),

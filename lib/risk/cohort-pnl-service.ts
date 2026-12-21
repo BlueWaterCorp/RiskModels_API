@@ -36,6 +36,7 @@
  * forecast, a backtest of a strategy, or a recommendation.
  */
 
+import type { TickerRefusal } from "@/lib/identity/ticker-policy";
 import { readCohortSeries } from "@/lib/dal/cohort-zarr-reader";
 import { readHistorySlice } from "@/lib/dal/zarr-reader";
 import { resolveSymbolsByTickers } from "@/lib/dal/risk-engine-v3";
@@ -90,7 +91,7 @@ export interface PnlCoverage {
   requested: number;
   included: number;
   /** Tickers dropped, with the reason — never silently omitted. */
-  dropped: Array<{ ticker: string; reason: string }>;
+  dropped: Array<{ ticker: string; reason: string; refusal?: TickerRefusal }>;
 }
 
 export interface CohortPnlResult {
@@ -156,7 +157,8 @@ export class CohortPnlService {
       .filter((p) => p.ticker && finite(p.weight));
 
     const dropped: PnlCoverage["dropped"] = [];
-    const symbolMap = await resolveSymbolsByTickers(cleaned.map((p) => p.ticker));
+    const refusals = new Map<string, TickerRefusal>();
+    const symbolMap = await resolveSymbolsByTickers(cleaned.map((p) => p.ticker), { refusals });
 
     // ── Map each position to its cohort ───────────────────────────────────
     interface Resolved extends PnlPosition {
@@ -166,8 +168,13 @@ export class CohortPnlService {
     const resolved: Resolved[] = [];
     for (const p of cleaned) {
       const row = symbolMap.get(p.ticker);
-      if (!row) {
-        dropped.push({ ticker: p.ticker, reason: "ticker not found" });
+      if (!row || row.resolution_degraded) {
+        const refusal = refusals.get(p.ticker);
+        dropped.push({
+          ticker: p.ticker,
+          reason: refusal?.code ?? (row?.resolution_degraded ? "resolution_degraded" : "ticker not found"),
+          ...(refusal ? { refusal } : {}),
+        });
         continue;
       }
       const cohort = level === "market" ? "SPY" : (row.sector_etf ?? "").toUpperCase();

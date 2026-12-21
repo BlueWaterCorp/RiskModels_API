@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-21 — Ticker identity and partial portfolio coverage
+
+- RMAPI-59 rejects unmodelled reassignments across companies, unreviewed share-class substitutions, and known incorrect registry labels. API errors and batch exports report the reason. Weights are shares of the whole submitted book, missing positions included. Partial portfolios list missing positions and leave total volatility unavailable. Dated books drop holdings with conflicting identity evidence across CIKs, including unreviewed ticker reassignments.
+
 ## 2026-12-20 — The full ticker list is complete
 
 - `GET /tickers` without `search` or `mag7` stopped at 10,000 of about 17,100 tickers and left out NVDA, MSFT and SPY, among others. It now returns all of them, delisted ones included, and an incomplete read is an error.

@@ -3,6 +3,7 @@
  * Calls DAL directly — no internal HTTP — so callers are not double-billed.
  */
 
+import { type TickerRefusal } from "@/lib/identity/ticker-policy";
 import {
   fetchLatestMetricsWithFallback,
   fetchBatchHistory,
@@ -186,12 +187,12 @@ export function netPositionsByTicker(
   return [...out].map(([ticker, weight]) => ({ ticker, weight }));
 }
 
-export function normalizeWeights(
-  positions: { ticker: string; weight: number }[],
-): { ticker: string; weight: number }[] {
-  const sum = positions.reduce((acc, p) => acc + p.weight, 0);
-  if (sum === 0) return positions;
-  return positions.map((p) => ({ ticker: p.ticker, weight: p.weight / sum }));
+export function normalizeWeights<T extends { weight: number }>(
+  positions: T[],
+  totalWeight = positions.reduce((acc, p) => acc + p.weight, 0),
+): T[] {
+  if (totalWeight === 0) return positions;
+  return positions.map((p) => ({ ...p, weight: p.weight / totalWeight }));
 }
 
 export function computePortfolioER(
@@ -281,6 +282,16 @@ export function computePortfolioVolatility(
   };
 }
 
+export const PARTIAL_PORTFOLIO_FLAG = "portfolio_volatility_unavailable_unmodelled_positions";
+
+export type MissingWeightedPosition = {
+  ticker: string;
+  weight: number;
+  error: string;
+  reason: string;
+  refusal?: TickerRefusal;
+};
+
 export type PortfolioRiskComputationOk = {
   status: "ok";
   fetchLatencyMs: number;
@@ -301,13 +312,14 @@ export type PortfolioRiskComputationOk = {
    *  fixed-L3 `portfolioER` is unchanged — the Lstar attribution runs
    *  alongside, not as a replacement. */
   lstar_attribution?: PortfolioLstarAttribution;
-  perTicker: Record<string, Record<string, unknown>>;
+  weights: Map<string, number>;
+  perTicker: Record<string, Record<string, unknown> & { weight: number }>;
   summary: {
     total_positions: number;
     resolved: number;
     errors: number;
   };
-  errorsList: { ticker: string; error: string }[];
+  errorsList: MissingWeightedPosition[];
   timeSeriesData?: Array<{
     date: string;
     market_er: number | null;
@@ -324,7 +336,7 @@ export type PortfolioRiskComputationResult =
   | { status: "syncing" }
   | {
       status: "invalid";
-      errors: { ticker: string; error: string }[];
+      errors: MissingWeightedPosition[];
     }
   | PortfolioRiskComputationOk;
 
@@ -337,36 +349,47 @@ export async function runPortfolioRiskComputation(
     timeSeries: boolean;
     years: number;
     includeHedgeRatios: boolean;
+    droppedPositions?: MissingWeightedPosition[];
   },
 ): Promise<PortfolioRiskComputationResult> {
   const fetchStart = performance.now();
 
-  if (positions.length === 0) {
-    return { status: "syncing" };
-  }
-
   // Net weights per ticker first: two submitted positions can name one ticker, most often after a dated book
   // is carried through reviewed events (FB and META recorded on 2021-12-31 both price as META). A Map keyed
   // by ticker would otherwise keep only the last weight. The exposure route nets the same way.
-  const normalized = normalizeWeights(netPositionsByTicker(positions));
+  const netted = netPositionsByTicker(positions);
+  const droppedPositions = options.droppedPositions ?? [];
+  const totalWeight = [...netted, ...droppedPositions].reduce((sum, p) => sum + p.weight, 0);
+  const normalized = normalizeWeights(netted, totalWeight);
+  const errors = normalizeWeights(droppedPositions, totalWeight);
+  if (positions.length === 0) {
+    return errors.length ? { status: "invalid", errors } : { status: "syncing" };
+  }
+
   const weightMap = new Map(normalized.map((p) => [p.ticker, p.weight]));
   const tickers = normalized.map((p) => p.ticker);
-
-  const symbolMap = await resolveSymbolsByTickers(tickers);
-  const errors: { ticker: string; error: string }[] = [];
-  const resolvedTickers: string[] = [];
-
-  for (const ticker of tickers) {
-    if (!symbolMap.has(ticker)) {
-      errors.push({ ticker, error: `Symbol not found for ticker ${ticker}` });
-    } else {
-      resolvedTickers.push(ticker);
-    }
+  for (const position of netPositionsByTicker(errors)) {
+    // A dated drop can share its submitted label with a surviving renamed security.
+    let { ticker } = position;
+    while (weightMap.has(ticker)) ticker = `:${ticker}`;
+    weightMap.set(ticker, position.weight);
   }
+  const refusals = new Map<string, TickerRefusal>();
+  const symbolMap = await resolveSymbolsByTickers(tickers, { refusals });
+  const drop = (ticker: string, reason: string, error: string, refusal?: TickerRefusal) => {
+    errors.push({ ticker, weight: weightMap.get(ticker)!, error, reason, ...(refusal ? { refusal } : {}) });
+  };
+  let resolvedTickers = tickers.filter((ticker) => {
+    const refusal = refusals.get(ticker);
+    const row = symbolMap.get(ticker);
+    if (refusal) drop(ticker, refusal.code, refusal.message, refusal);
+    else if (!row) drop(ticker, "symbol_not_found", `Symbol not found for ticker ${ticker}`);
+    else if (row.resolution_degraded) drop(ticker, "resolution_degraded", `Identity could not be verified for ${ticker}`);
+    else return true;
+    return false;
+  });
 
-  if (resolvedTickers.length === 0) {
-    return { status: "invalid", errors };
-  }
+  if (resolvedTickers.length === 0) return { status: "invalid", errors };
 
   const keys = metricKeys(options.includeHedgeRatios);
   const tickerMetrics = new Map<string, Record<string, number | null>>();
@@ -376,12 +399,19 @@ export async function runPortfolioRiskComputation(
     resolvedTickers.map(async (ticker) => {
       const sym = symbolMap.get(ticker)!;
       const result = await fetchLatestMetricsWithFallback(sym.symbol, keys, "daily");
-      if (result) {
+      if (result && keys.some((key) => key !== "price_close" && Number.isFinite(result.metrics[key]))) {
         tickerMetrics.set(ticker, result.metrics);
         tickerTeos.set(ticker, result.teo);
       }
     }),
   );
+
+  resolvedTickers = resolvedTickers.filter((ticker) => {
+    if (tickerMetrics.has(ticker)) return true;
+    drop(ticker, "no_risk_metrics", `No risk metrics for ticker ${ticker}`);
+    return false;
+  });
+  if (resolvedTickers.length === 0) return { status: "invalid", errors };
 
   const portfolioER = computePortfolioER(tickerMetrics, weightMap);
   const systematic =
@@ -389,14 +419,14 @@ export async function runPortfolioRiskComputation(
       ? portfolioER.market + portfolioER.sector + portfolioER.subsector
       : null;
   const portfolioVolatility = computePortfolioVolatility(tickerMetrics, weightMap);
-  const portfolioVol = portfolioVolatility.value;
+  const portfolioVol = errors.length ? null : portfolioVolatility.value;
 
-  const perTicker: Record<string, Record<string, unknown>> = {};
+  const perTicker: PortfolioRiskComputationOk["perTicker"] = {};
   for (const ticker of resolvedTickers) {
     const m = tickerMetrics.get(ticker);
     const sym = symbolMap.get(ticker)!;
-    const row: Record<string, unknown> = {
-      weight: weightMap.get(ticker),
+    const row: PortfolioRiskComputationOk["perTicker"][string] = {
+      weight: weightMap.get(ticker)!,
       symbol: sym.symbol,
       teo: tickerTeos.get(ticker) ?? null,
       sector_etf: sym.sector_etf ?? null,
@@ -525,13 +555,15 @@ export async function runPortfolioRiskComputation(
     data_quality_flags: [
       ...portfolioER.data_quality_flags,
       ...portfolioVolatility.data_quality_flags,
+      ...(errors.length ? [PARTIAL_PORTFOLIO_FLAG] : []),
       ...(lstar_attribution?.data_quality_flags ?? []),
     ],
     portfolio_hedge_levels,
     lstar_attribution,
+    weights: weightMap,
     perTicker,
     summary: {
-      total_positions: tickers.length,
+      total_positions: tickers.length + droppedPositions.length,
       resolved: resolvedTickers.length,
       errors: errors.length,
     },

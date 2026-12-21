@@ -502,7 +502,7 @@ export function registerRiskModelsTools(
       title: "RiskModels Multi-Ticker Comparison",
       annotations: READ_ONLY_TOOL_ANNOTATIONS,
       description:
-        "Use when you want 2-100 stocks side by side on market, sector, subsector and residual risk. Not for one stock (use riskmodels_decompose) or a weighted portfolio (use riskmodels_analyze_portfolio). Returns, from POST /batch/analyze, each ticker's explained-risk shares and hedge ratios by layer, with chart-ready data. Two annualized volatilities: vol_252d_ann covers the trailing year, the same window as the risk shares, and vol_23d covers the last 23 trading days, so one large move can put it far above the yearly figure (volatility repeats vol_23d). A small negative sector or subsector share means that ETF did not reduce the stock's risk. " +
+        "Use when you want 2-100 stocks side by side on market, sector, subsector and residual risk. Not for one stock (use riskmodels_decompose) or a weighted portfolio (use riskmodels_analyze_portfolio). Returns, from POST /batch/analyze, each ticker's explained-risk shares and hedge ratios by layer, with chart-ready data. Two annualized volatilities: vol_252d_ann covers the trailing year, the same window as the risk shares, and vol_23d covers the last 23 trading days, so one large move can put it far above the yearly figure (volatility repeats vol_23d). A small negative sector or subsector share means that ETF did not reduce the stock's risk. A refused ticker has reason and refusal in its error entry. " +
         EOD +
         " Price: $0.015 per ticker, minimum $0.03 per call.",
       inputSchema: {
@@ -843,7 +843,7 @@ export function registerRiskModelsTools(
       title: "RiskModels Portfolio Risk Snapshot",
       annotations: READ_ONLY_TOOL_ANNOTATIONS,
       description:
-        "Use when you want a long-only portfolio's risk decomposed into market, sector, subsector and residual variance, with diversification analytics and return attribution. Not for long/short books (use riskmodels_portfolio_exposure) or ETF hedge notionals (use riskmodels_analyze_portfolio). Returns, from POST /snapshot (the canonical portfolio snapshot), the L3 variance decomposition, per-position L3 hedge ratios, diversification analytics with sector and subsector ETF correlations, frozen-weight daily return attribution, cumulative return and drawdown over lookback_days, and a risk summary with dominant drivers and concentration flags. " +
+        "Use when you want a long-only portfolio's risk decomposed into market, sector, subsector and residual variance, with diversification analytics and return attribution. Not for long/short books (use riskmodels_portfolio_exposure) or ETF hedge notionals (use riskmodels_analyze_portfolio). Returns, from POST /snapshot (the canonical portfolio snapshot), the L3 variance decomposition, per-position L3 hedge ratios, diversification analytics with sector and subsector ETF correlations, frozen-weight daily return attribution, cumulative return and drawdown over lookback_days, and a risk summary with dominant drivers and concentration flags. Weights are shares of the whole submitted book, missing positions included. A partial book lists missing_positions and has null total volatility. " +
         EOD +
         " Price: $1.25 per call.",
       inputSchema: {
@@ -851,7 +851,7 @@ export function registerRiskModelsTools(
           .array(
             z.object({
               ticker: z.string().min(1).describe("US stock ticker symbol, e.g. NVDA"),
-              weight: z.number().positive().optional().describe("Positive weight, any scale (normalized server-side), e.g. 0.35"),
+              weight: z.number().positive().optional().describe("Positive weight on any scale, e.g. 0.35. Weights are shares of the whole submitted book, missing positions included."),
               dollars: z.number().positive().optional().describe("Positive position value in US dollars, used as the weight, e.g. 35000"),
               shares: z
                 .number()
@@ -896,7 +896,7 @@ export function registerRiskModelsTools(
       title: "RiskModels Long/Short Portfolio Exposure",
       annotations: READ_ONLY_TOOL_ANNOTATIONS,
       description:
-        "Use when a book has short positions or more than 100 names, or when you want its beta-dollars and the ETF trades that neutralise it. Not for long-only books of up to 100 names given as weights (use riskmodels_analyze_portfolio). Returns, from POST /portfolio/exposure, L1 beta-dollars by sector plus the market beta on the risk basis (beta.risk_basis: the exposure vector times the ETF covariance), the ETF trades that neutralise the book at L1, L2 and L3, systematic and residual dollar risk at hedge_level (default lstar: each name at its own recommended depth), scenario inputs (each ETF's beta to SPY; per-name level, L1 beta, hedge ratios and residual volatility with include_positions), coverage (positions not modeled, with reasons; a known ETF it cannot price is etf_outside_priced_universe or etf_no_return_history_in_window, not symbol_not_found) and warnings. Positions are netted by security and not rescaled. " +
+        "Use when a book has short positions or more than 100 names, or when you want its beta-dollars and the ETF trades that neutralise it. Not for long-only books of up to 100 names given as weights (use riskmodels_analyze_portfolio). Returns, from POST /portfolio/exposure, L1 beta-dollars by sector plus the market beta on the risk basis (beta.risk_basis: the exposure vector times the ETF covariance), the ETF trades that neutralise the book at L1, L2 and L3, systematic and residual dollar risk at hedge_level (default lstar: each name at its own recommended depth), scenario inputs (each ETF's beta to SPY; per-name level, L1 beta, hedge ratios and residual volatility with include_positions), coverage (positions not modeled, with reasons; a known ETF it cannot price is etf_outside_priced_universe or etf_no_return_history_in_window, not symbol_not_found) and warnings. Positions are netted by security and keep their submitted dollar values. A partial book has null total volatility and reports each unmodelled position in coverage.dropped. " +
         EOD +
         " Price: $0.25 per call up to 25 modeled names, $1.00 above.",
       inputSchema: {

@@ -1,3 +1,4 @@
+import { projectionRefusal, wrongRegistryLabel } from "@/lib/identity/ticker-policy";
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { resolveTicker } from "@/lib/ticker-aliases";
@@ -34,7 +35,7 @@ export async function GET(request: NextRequest) {
     // nothing. Match names against the original query either way.
     const resolution = await resolveTicker(q);
     const tickerMatch =
-      resolution.canonical !== resolution.requested ? resolution.canonical : q;
+      resolution.projected && projectionRefusal(resolution.requested, resolution.canonical) ? q : resolution.canonical;
     query = query.or(`ticker.ilike.%${tickerMatch}%,name.ilike.%${q}%`);
   }
 
@@ -61,7 +62,7 @@ export async function GET(request: NextRequest) {
 
   // Same normalization as /symbols/{ticker} and /symbols/batch: the raw
   // metadata JSONB carries licensed identifiers, so it never ships whole.
-  const results = (data ?? []).map((row) => {
+  const results = (data ?? []).filter((row) => !wrongRegistryLabel(row.ticker, row.symbol)).map((row) => {
     const metadata = (row.metadata as Record<string, unknown>) ?? {};
     return {
       symbol: row.symbol,

@@ -1,3 +1,4 @@
+import { refusalFields, type TickerRefusal } from "@/lib/identity/ticker-policy";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { withBilling, BillingContext } from "@/lib/agent/billing-middleware";
@@ -99,6 +100,8 @@ interface PositionAnalysis {
   delisted?: boolean;
   /** The ticker now belongs to a security the API cannot serve. */
   ticker_reassigned?: boolean;
+  reason?: TickerRefusal["code"];
+  refusal?: TickerRefusal;
   current_holder?: { symbol: string; name: string | null };
   /** The resolution check could not read its evidence; answer unchecked. */
   resolution_degraded?: boolean;
@@ -231,13 +234,13 @@ export const POST = withBilling(
       if (hasFullMetrics) {
         for (const r of results) {
           if (r.status === "success" && r.full_metrics) {
-            rows.push({ ticker: r.ticker, ...r.full_metrics });
+            rows.push({ ticker: r.ticker, ...r.full_metrics, ...(r.ticker_reassigned ? { ticker_reassigned: true } : {}) });
           }
         }
       } else if (hasHedgeRatios) {
         for (const r of results) {
           if (r.status === "success" && r.hedge_ratios) {
-            rows.push({ ticker: r.ticker, ...r.hedge_ratios });
+            rows.push({ ticker: r.ticker, ...r.hedge_ratios, ...(r.ticker_reassigned ? { ticker_reassigned: true } : {}) });
           }
         }
       } else {
@@ -249,6 +252,7 @@ export const POST = withBilling(
               rows.push({
                 ticker: r.ticker,
                 date: dates![i],
+                ...(r.ticker_reassigned ? { ticker_reassigned: true } : {}),
                 gross_return: values?.[i] ?? null,
                 l1: l1?.[i] ?? null,
                 l2: l2?.[i] ?? null,
@@ -262,12 +266,25 @@ export const POST = withBilling(
         }
       }
 
+      for (const r of results) {
+        if (r.status !== "error") continue;
+        rows.push({
+          ticker: r.ticker,
+          status: r.status,
+          error_code: r.error_code,
+          error: r.error,
+          ...(r.refusal ? { reason: r.reason, refusal: JSON.stringify(r.refusal) } : {}),
+          ...(r.ticker_reassigned ? { ticker_reassigned: true } : {}),
+        });
+      }
+
       const metricLabel = hasFullMetrics ? "metrics" : hasHedgeRatios ? "hedge_ratios" : "returns";
       const filename = `batch_${metricLabel}_${tickers.length}tickers.${format}`;
       const response = await formatResponse({
         rows,
         format,
         filename,
+        includeAllCsvColumns: results.some((r) => r.status === "error" || r.ticker_reassigned),
         extraHeaders: {
           ...getCorsHeaders(origin),
           "X-Data-Fetch-Latency-Ms": String(fetchLatency),
@@ -377,8 +394,10 @@ async function analyzeTicker(
     let foundVariation: string | null = null;
 
     // Try each variation with V3 DAL
+    const refusals = new Map<string, TickerRefusal>();
     for (const variation of variations) {
-      const resolved = await resolveSymbolByTicker(variation, { disclosing: true });
+      const resolved = await resolveSymbolByTicker(variation, { disclosing: true, refusals });
+      if (refusals.has(variation)) break;
       if (resolved) {
         symbolRecord = resolved;
         foundVariation = variation;
@@ -396,6 +415,7 @@ async function analyzeTicker(
       result.status = "error";
       result.error_code = "symbol_not_found";
       result.error = `Symbol not found for ticker ${ticker}`;
+      Object.assign(result, refusalFields(refusals.values().next().value));
       return result;
     }
 

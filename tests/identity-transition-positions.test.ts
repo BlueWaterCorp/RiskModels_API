@@ -34,23 +34,53 @@ const masterRows = [
 const queryCounts = new Map<string, number>();
 const masterOrFilters: string[] = [];
 
-function query(rows: unknown[]) {
+let limitEvidenceReads = false;
+let masterFailure: "short" | "error" | null = null;
+let activeReads = 0;
+let peakReads = 0;
+
+function query(table: string, rows: unknown[]) {
   let filtered = rows as Array<Record<string, unknown>>;
+  let bounded = true;
+  let exact = false;
   const q: Record<string, unknown> = {
-    select: () => q,
+    select: (_columns: string, options?: { count: string }) => {
+      exact = options?.count === "exact";
+      return q;
+    },
     eq: (col: string, value: unknown) => {
       filtered = filtered.filter((r) => r[col] === value);
       return q;
     },
     in: (col: string, vals: unknown[]) => {
+      bounded &&= vals.length <= 100;
       filtered = filtered.filter((r) => vals.includes(r[col]));
       return q;
     },
     or: (filter: string) => {
+      bounded = false;
       masterOrFilters.push(filter);
       return q;
     },
-    then: (res: (v: unknown) => unknown) => Promise.resolve({ data: filtered, error: null }).then(res),
+    then: async (res: (v: unknown) => unknown) => {
+      const evidence = ["security_aliases", "symbols", "security_master"].includes(table);
+      if (evidence) {
+        peakReads = Math.max(peakReads, ++activeReads);
+        await Promise.resolve();
+        activeReads--;
+      }
+      if (limitEvidenceReads && evidence && !bounded) {
+        return res({ data: null, error: { message: "URL too long" }, count: null });
+      }
+      if (table === "security_master" && masterFailure === "error") {
+        return res({ data: null, error: { message: "read failed" }, count: null });
+      }
+      return res({
+        data: table === "security_master" && masterFailure === "short" ? [] : filtered,
+        error: null,
+        count: exact ? filtered.length : null,
+      });
+    },
   };
   return q;
 }
@@ -59,7 +89,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     from: (table: string) => {
       queryCounts.set(table, (queryCounts.get(table) ?? 0) + 1);
-      return query(
+      return query(table,
         table === "security_events" ? fx.events
           : table === "security_event_legs" ? fx.legs
             : table === "symbols" ? symbolRows
@@ -111,6 +141,136 @@ async function post(body: unknown) {
   return { status: res.status, body: await res.json() };
 }
 
+const master = (bw_sym_id: string, ticker: string, company_name: string, cik: string, valid_from = "2000-01-01") =>
+  ({ bw_sym_id, ticker, company_name, cik, valid_from, valid_to: null, merged_into: null });
+const legacy = (bw_sym_id: string, alias_value: string, valid_from: string, valid_to: string | null) =>
+  ({ bw_sym_id, alias_type: "LEGACY_TICKER", alias_value, valid_from, valid_to });
+const THERIVA = master("BW-BBG000BV6QX8", "TOVX", "Theriva Biologics, Inc.", "0000894158");
+
+it.each([false, true])("keeps TM in 2019: junk old-ticker records do not outweigh today's holder (mapping %s)", async (mapCurrentTickerToHeldDate) => {
+  const toyota = "BW-BBG000BPH299";
+  const answer = await transitionPositions([{ ticker: "TM", value: 100 }], {
+    heldOn: "2019-01-02", asOf: "2026-12-21", mapCurrentTickerToHeldDate,
+    preloaded: {
+      events: [],
+      evidence: {
+        windows: [], symbols: [{ symbol: toyota, ticker: "TM", name: "Toyota" }],
+        aliases: [legacy(toyota, "TM", "2006-01-03", null), legacy(THERIVA.bw_sym_id, "TM", "2012-03-12", "2022-10-12")],
+        masters: [master(toyota, "TM", "TOYOTA MOTOR CORP/", "0001094517"), THERIVA],
+      },
+    },
+  });
+  expect(answer.positions).toEqual([{ ticker: "TM", value: 100 }]);
+});
+
+it.each([false, true])("drops LB in 2019 when the evidence is mixed and excludes today's holder (mapping %s)", async (mapCurrentTickerToHeldDate) => {
+  const lBrands = "BW-BBG000BNGTQ7";
+  const landBridge = "BW-BBG01N59HNH6";
+  const answer = await transitionPositions([{ ticker: "LB", value: 100 }], {
+    heldOn: "2019-01-02", asOf: "2026-12-21", mapCurrentTickerToHeldDate,
+    preloaded: {
+      events: [],
+      evidence: {
+        windows: [], symbols: [{ symbol: landBridge, ticker: "LB", name: "LandBridge" }],
+        aliases: [legacy(lBrands, "LB", "2013-04-02", "2021-07-30"), legacy(THERIVA.bw_sym_id, "LB", "2012-03-12", "2022-10-12")],
+        masters: [
+          master(lBrands, "BBWI", "L Brands", "0000701985"), THERIVA,
+          master(landBridge, "LB", "LandBridge", "0001995807", "2024-06-28"),
+        ],
+      },
+    },
+  });
+  expect(answer.positions).toEqual([]);
+  expect(answer.transitions[0]).toMatchObject({ status: "dropped", outcome: "held_identity_ambiguous" });
+});
+
+describe("LB's dated legacy ticker alias", () => {
+  const lBrands = "BW-BBG000BNGTQ7";
+  const landBridge = "BW-BBG01N59HNH6";
+  const positions = [{ ticker: "LB", value: 100 }];
+
+  function transition(mapCurrentTickerToHeldDate: boolean, heldCik: string | null, currentCik: string | null, hasCurrent = true) {
+    return transitionPositions(positions, {
+      heldOn: "2019-01-02", asOf: "2026-12-21", mapCurrentTickerToHeldDate,
+      preloaded: {
+        events: [],
+        evidence: {
+          windows: [],
+          aliases: [{ bw_sym_id: lBrands, alias_value: "LB", alias_type: "LEGACY_TICKER", valid_from: "2013-04-02", valid_to: "2021-07-30" }],
+          symbols: [
+            { symbol: lBrands, ticker: "BBWI", name: "L Brands" },
+            ...(hasCurrent ? [{ symbol: landBridge, ticker: "LB", name: "LandBridge" }] : []),
+          ],
+          masters: [
+            { bw_sym_id: lBrands, ticker: "LB", company_name: "L Brands", cik: heldCik, valid_from: null, valid_to: "2021-08-03", merged_into: null },
+            ...(hasCurrent ? [{ bw_sym_id: landBridge, ticker: "LB", company_name: "LandBridge", cik: currentCik, valid_from: "2024-06-28", valid_to: null, merged_into: null }] : []),
+          ],
+        },
+      },
+    });
+  }
+
+  it.each([false, true])("drops the resolved L Brands holding (current-to-held mapping %s)", async (map) => {
+    const answer = await transition(map, "0000701985", "0001995807");
+    expect(answer.positions).toEqual([]);
+    expect(answer.transitions[0]).toMatchObject({
+      status: "dropped", outcome: "held_security_differs_from_current_holder",
+      source_bw_sym_id: lBrands, identity_source: "ticker_alias_window",
+    });
+    expect(answer.transitions[0].detail).toContain("L Brands");
+    expect(answer.transitions[0].detail).toContain("BBWI");
+    expect(answer.transitions[0].detail).toContain("LandBridge");
+  });
+
+  it.each([
+    ["same CIK", "0000701985", "701985", true],
+    ["missing held CIK", null, "0001995807", true],
+    ["missing current CIK", "0000701985", null, true],
+    ["no current holder", "0000701985", "0001995807", false],
+  ] as const)("leaves the holding alone with %s", async (_case, heldCik, currentCik, hasCurrent) => {
+    for (const map of [false, true]) {
+      expect(await transition(map, heldCik, currentCik, hasCurrent)).toEqual({ positions, transitions: [] });
+    }
+  });
+});
+
+describe("dated identity evidence reads", () => {
+  beforeEach(() => {
+    _resetIdentityCache();
+    limitEvidenceReads = true;
+    peakReads = 0;
+    return () => { limitEvidenceReads = false; masterFailure = null; };
+  });
+
+  it("uses bounded reads for 1000 tickers and their ids", async () => {
+    const book = Array.from({ length: 1000 }, (_, i) => ({ ticker: `T${i}`, value: 1 }));
+    const rows = book.map(({ ticker }) => ({
+      bw_sym_id: `BW-${ticker}`, ticker, company_name: ticker, cik: null,
+      valid_from: "2010-01-01", valid_to: null, merged_into: null,
+    }));
+    const nMasters = masterRows.length;
+    const nSymbols = symbolRows.length;
+    masterRows.push(...rows);
+    symbolRows.push(...rows.map((r) => ({ symbol: r.bw_sym_id, ticker: r.ticker, name: r.company_name })));
+    try {
+      await expect(transitionPositions(book, { heldOn: "2019-01-02", asOf: "2026-12-21" }))
+        .resolves.toEqual({ positions: book, transitions: [] });
+      expect(peakReads).toBeGreaterThan(1);
+      expect(peakReads).toBeLessThanOrEqual(6);
+    } finally {
+      masterRows.length = nMasters;
+      symbolRows.length = nSymbols;
+    }
+  });
+
+  it.each(["short", "error"] as const)("rejects a %s security_master chunk", async (failure) => {
+    limitEvidenceReads = false;
+    masterFailure = failure;
+    await expect(transitionPositions([{ ticker: "AAPL", value: 1 }], { heldOn: "2019-01-02", asOf: "2026-12-21" }))
+      .rejects.toThrow(failure === "short" ? /security_master.*incomplete/ : /security_master.*read failed/);
+  });
+});
+
 describe("transitionPositions: the five reviewed fixtures", () => {
   beforeEach(() => {
     _resetIdentityCache();
@@ -139,7 +299,7 @@ describe("transitionPositions: the five reviewed fixtures", () => {
     expect(r).toEqual({ positions: [{ ticker: "AAPL", value: 5 }], transitions: [] });
   });
 
-  it("loads identity evidence once per table for a multi-name dated book", async () => {
+  it("loads identity evidence in batches for a multi-name dated book", async () => {
     await transitionPositions(
       [{ ticker: "META", value: 5 }, { ticker: "AAPL", value: 7 }],
       { heldOn: "2020-06-30", asOf: "2026-10-22" },
@@ -148,7 +308,7 @@ describe("transitionPositions: the five reviewed fixtures", () => {
       security_events: 1,
       security_event_legs: 1,
       security_aliases: 1,
-      security_master: 1,
+      security_master: 2,
       symbols: 1,
     });
   });
@@ -175,8 +335,7 @@ describe("transitionPositions: the five reviewed fixtures", () => {
       submitted_ticker: "SPCX", status: "dropped", source_bw_sym_id: SPACEX,
       outcome: "current_security_not_valid_on_held_date", bw_sym_id: null, ticker: null,
     });
-    expect(masterOrFilters[0]).toContain("ticker.in.");
-    expect(masterOrFilters[0]).toContain("SPCX");
+    expect(masterOrFilters).toEqual([]);
   });
 
   it("accepts the canonical current identity after its dated master row begins", async () => {

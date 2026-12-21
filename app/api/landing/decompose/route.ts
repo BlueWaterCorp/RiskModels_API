@@ -1,3 +1,4 @@
+import { refusalFields, type TickerRefusal } from "@/lib/identity/ticker-policy";
 import { NextRequest, NextResponse } from "next/server";
 import { getCorsHeaders } from "@/lib/cors";
 import {
@@ -90,10 +91,11 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const symbolRecord = await resolveSymbolByTicker(ticker);
+    const refusals = new Map<string, TickerRefusal>();
+    const symbolRecord = await resolveSymbolByTicker(ticker, { refusals });
     if (!symbolRecord) {
       return NextResponse.json(
-        { error: "Symbol not found" },
+        { error: "Symbol not found", ...refusalFields(refusals.get(ticker)) },
         { status: 404, headers: corsHeaders },
       );
     }

@@ -78,7 +78,11 @@ export const POST = withBilling(
       const resolved = await resolveSnapshotPortfolioToWeights(portfolio);
       if (!resolved.ok) {
         return NextResponse.json(
-          { error: "Invalid portfolio", message: resolved.error },
+          {
+            error: "Invalid portfolio", message: resolved.error,
+            ...(resolved.reason ? { reason: resolved.reason, refusal: resolved.refusal } : {}),
+            ...(resolved.details ? { details: resolved.details } : {}),
+          },
           { status: resolved.status, headers: getCorsHeaders(origin) },
         );
       }
@@ -95,6 +99,7 @@ export const POST = withBilling(
         {
           error: built.error,
           details: built.details,
+          ...(built.reason ? { reason: built.reason, refusal: built.refusal } : {}),
         },
         { status: built.status, headers: getCorsHeaders(origin) },
       );

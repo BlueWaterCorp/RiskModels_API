@@ -1,3 +1,4 @@
+import { refusalFields, type TickerRefusal } from "@/lib/identity/ticker-policy";
 import { NextResponse, type NextRequest } from "next/server";
 import { readEtfHoldingsTopN } from "@/lib/dal/funds-zarr-reader";
 import { lookupEtfTicker } from "@/lib/dal/etf-catalog";
@@ -48,11 +49,13 @@ export async function GET(
   // known (no capabilities yet). Anything else is unknown everywhere.
   let registryRow: Awaited<ReturnType<typeof resolveSymbolByTicker>> = null;
   if (!universeRow && !snapshot) {
-    registryRow = await resolveSymbolByTicker(ticker).catch(() => null);
+    const refusals = new Map<string, TickerRefusal>();
+    registryRow = await resolveSymbolByTicker(ticker, { refusals }).catch(() => null);
     if (!registryRow || registryRow.asset_type !== "etf") {
       return NextResponse.json(
         {
           error: "ETF not found",
+          ...refusalFields(refusals.get(ticker)),
           code: ETF_REASON_CODES.not_found,
           message: `${ticker} is not in the ETF universe. See /api/data/etf/universe for the list.`,
         },

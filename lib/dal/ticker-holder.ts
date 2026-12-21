@@ -49,6 +49,8 @@ export interface SecurityMasterHolderRow {
   ticker: string | null;
   unique_ticker: string | null;
   company_name: string | null;
+  cik?: string | null;
+  security_class?: string | null;
   sector_etf: string | null;
   subsector_etfs: string | null;
   asset_type: string | null;
@@ -60,7 +62,7 @@ export interface SecurityMasterHolderRow {
 }
 
 const SM_COLUMNS =
-  "bw_sym_id, ticker, unique_ticker, company_name, sector_etf, subsector_etfs, asset_type, is_adr, is_active, is_delisted, valid_to, delisted_date";
+  "bw_sym_id, ticker, unique_ticker, company_name, cik, security_class, sector_etf, subsector_etfs, asset_type, is_adr, is_active, is_delisted, valid_to, delisted_date";
 
 /** Keys per security_master `.in()` request (each response is count-checked). */
 const SM_CHUNK = 100;
@@ -101,6 +103,7 @@ export interface TickerHolder extends HolderCandidate {
   /** No open security_master row: delisted, inactive, or unknown to it. */
   identity_delisted: boolean;
   security_master: SecurityMasterHolderRow | null;
+  former_holders?: Map<string, { cik?: string | null; ended_on: string | null }>;
 }
 
 export interface MostRecentHolderLookup {
@@ -491,6 +494,20 @@ async function findMostRecentHoldersUncached(
         });
       }
       const winner = rankHolderCandidates(candidates);
+      if (winner?.live && winner.in_daily_store === false) {
+        winner.former_holders = new Map(
+          [...(idsByTicker.get(t) ?? [])].filter((id) => id !== winner.bw_sym_id).map((id) => {
+            const rows = smById.get(id) ?? [];
+            const aliasEnd = (extraByKey.get(`${t}\u0000${id}`) ?? []).reduce<string | null>(
+              (end, e) => maxDay(end, isoDay(e.alias_valid_to)), null,
+            );
+            const ended_on = rows.filter((r) => label(r.ticker) === t && !smIsOpen(r)).reduce(
+              (end, r) => maxDay(end, isoDay(r.valid_to ?? r.delisted_date)), aliasEnd,
+            );
+            return [id, { cik: (rows.find(smIsOpen) ?? rows[0])?.cik, ended_on }];
+          }),
+        );
+      }
       if (winner) holders.set(t, winner);
     }
     return { failed, holders, indexAvailable: index !== null };

@@ -1,3 +1,4 @@
+import { refusalFields, type TickerRefusal } from "@/lib/identity/ticker-policy";
 import { NextRequest, NextResponse } from "next/server";
 import { withBilling, BillingContext } from "@/lib/agent/billing-middleware";
 import {
@@ -52,17 +53,22 @@ export const GET = withBilling(
     }
 
     const resolved: { ticker: string; symbol: string }[] = [];
+    const refusals = new Map<string, TickerRefusal>();
     for (const t of tickerList) {
-      const row = await resolveSymbolByTicker(t);
+      const row = await resolveSymbolByTicker(t, { refusals });
       if (row) {
         resolved.push({ ticker: row.ticker, symbol: row.symbol });
       }
     }
 
+    const errors = refusals.size
+      ? { errors: Object.fromEntries([...refusals].map(([ticker, refusal]) => [ticker, refusalFields(refusal)])) }
+      : {};
     if (resolved.length === 0) {
       return NextResponse.json(
         {
           error: "Not found",
+          ...errors,
           message: "No matching tickers in the universe.",
         },
         { status: 404, headers: getCorsHeaders(origin) },
@@ -103,6 +109,7 @@ export const GET = withBilling(
     const response = NextResponse.json(
       {
         data,
+        ...errors,
         source: "security_history_latest",
         _metadata: buildMetadataBody(metadata, { data_source: "supabase" }),
       },

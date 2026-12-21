@@ -11,6 +11,7 @@
  * Unlike /portfolio/risk-index, nothing is normalised or weight-averaged.
  */
 
+import { PARTIAL_PORTFOLIO_FLAG } from "@/lib/portfolio/portfolio-risk-core";
 import { NextRequest, NextResponse } from "next/server";
 import { withBilling, BillingContext } from "@/lib/agent/billing-middleware";
 import { getRiskMetadata } from "@/lib/dal/risk-metadata";
@@ -125,16 +126,17 @@ export const POST = withBilling(
           );
         }
       }
+      const datedCoverage = datedBookCoverage(submitted, transitions);
       const result = await computePortfolioExposure(positions, {
         lookbackDays: lookback_days,
         basis: hedge_level,
         asOf: as_of,
         topContributors: top_contributors,
         includePositions: include_positions,
+        ...(datedCoverage.dropped.length ? { submittedGrossUsd: datedCoverage.inputGrossUsd } : {}),
       });
 
       if ("error" in result) {
-        const datedCoverage = datedBookCoverage(submitted, transitions);
         // No stock with metrics and no ETF held with returns: a 4xx, so not billed.
         return NextResponse.json(
           {
@@ -158,10 +160,11 @@ export const POST = withBilling(
 
       const metadata = await getRiskMetadata();
       const latency = Math.round(performance.now() - fetchStart);
-      const datedCoverage = datedBookCoverage(submitted, transitions);
       const resultWithDatedCoverage = datedCoverage.dropped.length
         ? {
             ...result,
+            partial: true,
+            data_quality_flags: [...new Set([...(result.data_quality_flags ?? []), PARTIAL_PORTFOLIO_FLAG])],
             coverage: {
               ...result.coverage,
               input_gross_usd: datedCoverage.inputGrossUsd,

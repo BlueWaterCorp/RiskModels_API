@@ -1,3 +1,4 @@
+import { refusalFields, type TickerRefusal } from "@/lib/identity/ticker-policy";
 import { NextRequest, NextResponse } from "next/server";
 import { getCorsHeaders } from "@/lib/cors";
 import { extractApiKey } from "@/lib/agent/api-keys";
@@ -162,7 +163,9 @@ export async function GET(request: NextRequest) {
   if (searchQuery) {
     try {
       const upperSearch = searchQuery.toUpperCase().trim();
-      const rows = await searchTickers(searchQuery, true);
+      const refusals = new Map<string, TickerRefusal>();
+      const rows = await searchTickers(searchQuery, true, refusals);
+      const refusal = refusals.get(upperSearch);
 
       const exact = rows.find((r) => r.ticker === upperSearch);
       if (exact) {
@@ -186,6 +189,7 @@ export async function GET(request: NextRequest) {
         return NextResponse.json(
           {
             ticker: rows[0].ticker,
+            ...refusalFields(refusal),
             suggestions: rows.map((m) => ({
               ticker: m.ticker,
               company_name: m.name || m.ticker,
@@ -202,7 +206,7 @@ export async function GET(request: NextRequest) {
       }
 
       return NextResponse.json(
-        { ticker: upperSearch },
+        { ticker: upperSearch, ...refusalFields(refusal) },
         {
           headers: {
             "Access-Control-Allow-Origin": "*",

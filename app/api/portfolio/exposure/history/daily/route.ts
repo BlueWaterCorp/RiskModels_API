@@ -108,7 +108,18 @@ export const POST = withBilling(
       const fetchStart = performance.now();
       // Point in time (ERM3-73): see the month-end route.
       const { windows: tickerWindows, targets: windowTargets, unavailable: windowsUnavailable } = await historyTickerWindows(tickers);
-      const { names, directEtfs, dropped, targets } = await resolveHistoryNames(tickers, resolveAll, windowTargets);
+      const { names, directEtfs, dropped, targets } = await resolveHistoryNames(tickers, (ts, refusals) => resolveAll(ts, undefined, refusals), windowTargets);
+      if (!names.length && !directEtfs.length) {
+        return NextResponse.json(
+          {
+            error: "No data",
+            message: "None of the requested tickers has model history in range.",
+            dropped,
+            history_available_from: EXPOSURE_FIELD_START,
+          },
+          { status: 422, headers },
+        );
+      }
 
       const [daily, panel] = await Promise.all([
         readDailyExposureHistory({ symbols: names.map((n) => n.symbol), start, end }),
@@ -224,6 +235,7 @@ export const POST = withBilling(
           ticker_windows: tickerWindows,
           window_targets: targets,
           dropped,
+          ...(dropped.length ? { partial: true } : {}),
           history_available_from: EXPOSURE_FIELD_START,
           warnings,
           notes: [

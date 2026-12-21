@@ -17,6 +17,7 @@
  * @see docs/plans/hedge-recommendation-ts-port.md
  */
 
+import { refusalFields, type TickerRefusal } from "@/lib/identity/ticker-policy";
 import { NextRequest, NextResponse } from "next/server";
 import { getCorsHeaders } from "@/lib/cors";
 import { withBilling, BillingContext } from "@/lib/agent/billing-middleware";
@@ -70,11 +71,12 @@ export const GET = withBilling(
     try {
       const fetchStart = performance.now();
 
-      const symbolRecord = await resolveSymbolByTicker(ticker);
+      const refusals = new Map<string, TickerRefusal>();
+      const symbolRecord = await resolveSymbolByTicker(ticker, { refusals });
       if (!symbolRecord) {
         const metadata = await getRiskMetadata();
         const response = NextResponse.json(
-          { error: "Symbol not found" },
+          { error: "Symbol not found", ...refusalFields(refusals.get(ticker)) },
           { status: 404, headers: getCorsHeaders(origin) },
         );
         addMetadataHeaders(response, metadata);

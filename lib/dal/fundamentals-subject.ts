@@ -3,7 +3,7 @@
  *
  * The fundamentals store is keyed by its own ticker labels, so a ticker the
  * registry answers through notation (BRK.B), a share-class sibling (GOOGL,
- * answered with GOOG) or an old ticker (FB, answered with Meta Platforms) missed
+ * answered with GOOG) or a retired ticker missed
  * there and returned 404 while /metrics answered.
  *
  * The store is asked for the requested ticker first, then for its dash spelling
@@ -20,6 +20,7 @@ import {
   getFundamentalsForTicker,
   type FundamentalsResult,
 } from "@/lib/dal/fundamentals-zarr-reader";
+import type { TickerRefusal } from "@/lib/identity/ticker-policy";
 import { resolveSymbolByTicker } from "@/lib/dal/risk-engine-v3";
 import { isShareClassSibling } from "@/lib/dal/resolution-disclosure";
 
@@ -63,6 +64,7 @@ const publicTicker = (t: string | null | undefined): string | null =>
 export async function getResolvedFundamentals(
   ticker: string,
   opts: Parameters<typeof getFundamentalsForTicker>[1],
+  refusals?: Map<string, TickerRefusal>,
 ): Promise<ResolvedFundamentals | null> {
   const dash = dashSpelling(ticker);
   for (const key of new Set([ticker, dash])) {
@@ -71,7 +73,7 @@ export async function getResolvedFundamentals(
     if ((await fundamentalsStoreHas(key)) !== false) return null;
   }
 
-  const resolution = await resolveSymbolByTicker(dash, { disclosing: true });
+  const resolution = await resolveSymbolByTicker(dash, { disclosing: true, refusals });
   if (!resolution || resolution.sibling_delisted || resolution.resolution_degraded) return null;
   const [found, storeTicker] = await Promise.all([
     getFundamentalsForTicker(resolution.symbol, opts),

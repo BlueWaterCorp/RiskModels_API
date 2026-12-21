@@ -1,3 +1,4 @@
+import { refusalFields, type TickerRefusal } from "@/lib/identity/ticker-policy";
 import { NextRequest, NextResponse } from "next/server";
 import { getCorsHeaders } from "@/lib/cors";
 import { withBilling, BillingContext } from "@/lib/agent/billing-middleware";
@@ -55,9 +56,10 @@ export const GET = withBilling(
 
     const { ticker, years, format } = validation.data;
 
-    const symbolRecord = await resolveSymbolByTicker(ticker, { disclosing: true });
+    const refusals = new Map<string, TickerRefusal>();
+    const symbolRecord = await resolveSymbolByTicker(ticker, { disclosing: true, refusals });
     if (!symbolRecord) {
-      return NextResponse.json({ error: "Ticker not found" }, { status: 404, headers: getCorsHeaders(origin) });
+      return NextResponse.json({ error: "Ticker not found", ...refusalFields(refusals.get(ticker)) }, { status: 404, headers: getCorsHeaders(origin) });
     }
 
     const metadata = await getRiskMetadata();

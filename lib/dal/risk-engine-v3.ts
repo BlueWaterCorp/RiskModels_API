@@ -17,6 +17,9 @@
  */
 
 import { createAdminClient } from "@/lib/supabase/admin";
+import {
+  projectionRefusal, sameCompany, wrongRegistryLabel, type TickerRefusal,
+} from "@/lib/identity/ticker-policy";
 import { resolveTicker, type TickerResolution } from "@/lib/ticker-aliases";
 import type { ResolvedVia } from "@/lib/dal/resolution-disclosure";
 import {
@@ -583,6 +586,7 @@ const SHARE_CLASS_SIBLING = "share_class_sibling" as const;
 interface PreviousAnswer {
   row: SymbolRegistryRow;
   dead: boolean;
+  registryTicker?: string;
 }
 
 function withHolderFlags(row: SymbolRegistryRow, delisted: boolean): SymbolRegistryRow {
@@ -590,34 +594,26 @@ function withHolderFlags(row: SymbolRegistryRow, delisted: boolean): SymbolRegis
 }
 
 /**
- * Most-recent-holder pass (lib/dal/ticker-holder) for tickers no live
- * `symbols` row holds. `previous` is what resolution answered before this
- * pass existed (the dead `symbols` row, else the alias hit's row). Per
- * ticker, in order:
+ * Resolve the most recent holder for tickers without a live direct registry match.
+ * `previous` contains the dead registry row or the alias answer, when available.
  *
- *   1. security_master evidence unreadable / incomplete for the ticker →
- *      the previous answer unchanged, else not found. A partial read never
- *      invents or replaces a holder.
- *   2. A LIVE holder exists (open security_master row with this ticker) →
- *      its own live `symbols` row under this ticker if it has one (a row the
- *      direct lookup missed); else, when ds_daily carries it, its registry
- *      row relabelled or a row built from security_master; else (the API
- *      cannot serve it) fall through to 3 — it does not veto main's answer.
- *   3. A previous answer exists → it stays, unchanged. Tickers that resolved
- *      before keep their identity unless a servable live holder exists.
- *   4. The ranked former holder answers when it has a registry row or
- *      ds_daily history (CTRA → Coterra); otherwise not found.
+ * 1. Incomplete identity evidence keeps the previous row with `resolution_degraded`,
+ *    or returns null if there was no previous answer.
+ * 2. A live holder answers from its own live registry row or from daily-store
+ *    coverage. If the daily store is unreadable, the previous row is degraded.
+ *    A confirmed unmodelled live holder keeps a reviewed same-company answer
+ *    with `ticker_reassigned`; otherwise the ticker gets a refusal and null.
+ * 3. With no live holder, keep the previous row if available. Otherwise the
+ *    ranked former holder needs a registry row or confirmed daily-store history.
  *
- * `resolved_via: "most_recent_holder"` marks exactly the answers this pass
- * chose and built (2 relabelled / from security_master, 4); `delisted` is true when the answering
- * identity is not a live listing in security_master or the registry.
- * Returns null for "not found".
+ * `resolved_via: "most_recent_holder"` marks rows built or relabelled by this
+ * pass. `delisted` marks answers whose listing has ended.
  */
 async function resolveMostRecentHolderRows(
   tickers: string[],
   extra: ExtraHolderCandidate[],
   previous: Map<string, PreviousAnswer>,
-  allowPinned = false,
+  options: ResolveTickerOptions,
 ): Promise<Map<string, SymbolRegistryRow | null>> {
   const out = new Map<string, SymbolRegistryRow | null>();
   if (!tickers.length) return out;
@@ -629,7 +625,7 @@ async function resolveMostRecentHolderRows(
     return p.dead ? { ...p.row, delisted: true } : p.row;
   };
 
-  const lookup = await findMostRecentHolders(tickers, extra, { allowPinned });
+  const lookup = await findMostRecentHolders(tickers, extra, { allowPinned: options.disclosing });
 
   const ids = [...new Set([...lookup.holders.values()].map((h) => h.bw_sym_id))];
   const symbolsById = new Map<string, Record<string, unknown>>();
@@ -656,11 +652,6 @@ async function resolveMostRecentHolderRows(
       continue;
     }
     if (h?.live) {
-      // The live holder answers when the API can serve it: its own live
-      // registry row under this ticker (as is), else — when ds_daily carries
-      // it — its registry row relabelled, or a row built from
-      // security_master, flagged. A live holder the API cannot serve does not
-      // veto the previous answer (main's answer kept unchanged; else not found).
       const symLive = symRow && !isDeadSymbolRow(symRow) ? normalizeSymbolRow(symRow) : null;
       if (symLive && symLive.ticker.toUpperCase() === t) {
         out.set(t, symLive);
@@ -680,27 +671,41 @@ async function resolveMostRecentHolderRows(
         );
         continue;
       }
-      // Unservable live holder: keep main's answer (if any) but say the
-      // ticker now belongs to someone else. Decision recorded for Conrad.
-      // When ds_daily could not be read (in_daily_store null) servability is
-      // unknown: keep main's answer without the flag.
       const kept = keep(t);
-      if (kept && h.in_daily_store === null) {
-        // ds_daily unreadable: a live holder exists but servability is
-        // unknown, so main's answer is returned unchecked.
-        out.set(t, { ...kept, resolution_degraded: true });
+      if (h.in_daily_store === null) {
+        out.set(t, kept ? { ...kept, resolution_degraded: true } : null);
         continue;
       }
-      out.set(
-        t,
-        kept && h.in_daily_store === false
-          ? {
-              ...kept,
-              ticker_reassigned: true,
-              current_holder: { symbol: h.bw_sym_id, name: h.security_master?.company_name ?? null },
-            }
-          : kept,
-      );
+      const current_holder = { symbol: h.bw_sym_id, name: h.security_master?.company_name ?? null };
+      const prior = previous.get(t);
+      const former = prior && h.former_holders?.get(prior.row.symbol);
+      if (kept && sameCompany(t, { id: kept.symbol, cik: former?.cik }, {
+        id: h.bw_sym_id,
+        cik: h.security_master?.cik,
+        securityClass: h.security_master?.security_class,
+        assetType: h.security_master?.asset_type,
+      })) {
+        out.set(t, { ...kept, ticker_reassigned: true, current_holder });
+        continue;
+      }
+      const current_ticker = prior && !prior.dead && prior.registryTicker?.toUpperCase() !== t
+        ? prior.registryTicker ?? null : null;
+      const ended_on = current_ticker ? null : former?.ended_on ?? null;
+      const formerName = kept?.name ?? "The previous security";
+      const nextStep = current_ticker ? ` ${formerName} now trades as ${current_ticker}.`
+        : ended_on ? ` ${formerName} ended on ${ended_on}.` : "";
+      options.refusals?.set(t, {
+        code: "ticker_reassigned",
+        message: `${t} now belongs to ${current_holder.name ?? current_holder.symbol}, which we do not cover.${nextStep}`,
+        current_holder,
+        ...(kept ? {
+          former_holder: {
+            symbol: kept.symbol, name: kept.name, current_ticker,
+            ended_on,
+          },
+        } : {}),
+      });
+      out.set(t, null);
       continue;
     }
 
@@ -770,6 +775,30 @@ export interface ResolveTickerOptions {
    * (metrics, decompose, portfolio, chat, ...) never get such an answer.
    */
   disclosing?: boolean;
+  refusals?: Map<string, TickerRefusal>;
+}
+
+async function resolveOwnProjectedSeries(
+  projections: Map<string, TickerRefusal>,
+  options: ResolveTickerOptions,
+): Promise<Map<string, SymbolRegistryRow>> {
+  const result = new Map<string, SymbolRegistryRow>();
+  if (!projections.size) return result;
+  const { holders } = await findMostRecentHolders([...projections.keys()], [], { allowPinned: true });
+  for (const [ticker, refusal] of projections) {
+    const holder = holders.get(ticker);
+    const ownTicker = holder?.security_master?.ticker?.trim().toUpperCase();
+    if (holder?.in_daily_store === true && ownTicker !== refusal.common_ticker &&
+        (ownTicker === ticker || holder.label_score === 2)) {
+      result.set(ticker, withHolderFlags(
+        registryRowFromSecurityMaster(holder.bw_sym_id, ticker, holder.security_master),
+        holder.identity_delisted,
+      ));
+    } else {
+      options.refusals?.set(ticker, refusal);
+    }
+  }
+  return result;
 }
 
 export async function resolveSymbolByTicker(
@@ -828,6 +857,11 @@ export async function resolveSymbolByTicker(
 
   // 1. A live `symbols` row always wins.
   const direct = await tryResolveRaw(upper);
+  const wrongLabel = direct && wrongRegistryLabel(upper, String(direct.symbol));
+  if (wrongLabel) {
+    options.refusals?.set(upper, wrongLabel);
+    return null;
+  }
   if (direct && !isDeadSymbolRow(direct)) return normalizeSymbolRow(direct);
   // The registry read failed: whatever it holds is unknown, so nothing else
   // may stand in for it (fail closed; the next request retries).
@@ -860,12 +894,21 @@ export async function resolveSymbolByTicker(
     // sibling class's series and is carried on the row so renderers can
     // disclose it — relabelling without those fields is the G.35 defect.
     const resolution = await resolveTicker(upper);
+    const refused = resolution.projected && projectionRefusal(upper, resolution.canonical);
+    if (refused) {
+      return (await resolveOwnProjectedSeries(new Map([[upper, refused]]), options)).get(upper) ?? null;
+    }
     if (resolution.canonical !== upper) {
       const raw = await tryResolveRaw(resolution.canonical);
       const result = normalizeSymbolRow(raw);
       // The canonical row is unknown: nothing may stand in for it.
       if (canonicalReadFailed) return null;
       if (result) {
+        const wrong = wrongRegistryLabel(result.ticker, result.symbol);
+        if (wrong) {
+          options.refusals?.set(upper, wrong);
+          return null;
+        }
         if (!resolution.projected) {
           return result;
         }
@@ -886,7 +929,7 @@ export async function resolveSymbolByTicker(
   // 3. Historical-ticker recall (C.1'): query the security_aliases mirror so
   // renamed tickers (e.g. FB → META: BW-BBG000MM2P62) resolve to the
   // canonical bw_sym_id. The alias row (open or closed) is the previous
-  // answer: it stands unless the holder pass finds a servable live holder.
+  // answer, subject to the holder pass below.
   const aliasStatus = { failed: false };
   const alias = await resolveAliasToCanonicalSymbol(upper, aliasStatus);
   if (aliasStatus.failed && !direct) return null;
@@ -914,10 +957,7 @@ export async function resolveSymbolByTicker(
   const aliasNormalized = aliasRaw ? normalizeSymbolRow(aliasRaw) : null;
   const aliasRow = aliasNormalized ? { ...aliasNormalized, ticker: upper } : null;
 
-  // 4. Most-recent-holder pass (resolveMostRecentHolderRows): a servable live
-  // holder replaces the previous answer (dead symbols row, else the alias
-  // row); otherwise the previous answer stays, unchanged; with no previous
-  // answer the most recent former holder answers, flagged (CTRA).
+  // 4. Check current and former holders against the registry and daily store.
   const extra: ExtraHolderCandidate[] = [];
   for (const r of directRows) {
     if (isDeadSymbolRow(r)) extra.push({ ticker: upper, bw_sym_id: String(r.symbol), dead: true });
@@ -926,9 +966,9 @@ export async function resolveSymbolByTicker(
   const previous = new Map<string, PreviousAnswer>();
   const directRow = direct ? normalizeSymbolRow(direct) : null;
   if (directRow) previous.set(upper, { row: directRow, dead: true });
-  else if (aliasRow) previous.set(upper, { row: aliasRow, dead: isDeadSymbolRow(aliasRaw) });
+  else if (aliasRow) previous.set(upper, { row: aliasRow, dead: isDeadSymbolRow(aliasRaw), registryTicker: aliasNormalized?.ticker });
   return (
-    (await resolveMostRecentHolderRows([upper], extra, previous, options.disclosing === true)).get(upper) ??
+    (await resolveMostRecentHolderRows([upper], extra, previous, options)).get(upper) ??
     null
   );
 }
@@ -987,7 +1027,6 @@ export async function resolveSymbolsByTickers(
   const deadDirect = new Map<string, Record<string, unknown>>();
 
   try {
-    const admin = createAdminClient();
     // Chunked so no response approaches PostgREST's row cap (a dropped live
     // row would otherwise look like a missing ticker).
     // A chunk that errors or comes back shorter than its exact count drops
@@ -1024,6 +1063,12 @@ export async function resolveSymbolsByTickers(
             .map(r => `${String(r.symbol)}${isDeadSymbolRow(r) ? "(dead)" : ""}`)
             .join(", ")} — keeping ${normalized.symbol} (live first, then bw_sym_id)`,
         );
+      }
+      const wrong = wrongRegistryLabel(requestedKey, normalized.symbol);
+      if (wrong) {
+        options.refusals?.set(requestedKey, wrong);
+        unreadTickers.add(requestedKey);
+        continue;
       }
       if (isDeadSymbolRow(picked)) {
         deadDirect.set(requestedKey, picked);
@@ -1068,12 +1113,21 @@ export async function resolveSymbolsByTickers(
     // One canonical can answer several requested spellings (BRK.B and BRK-A
     // both land on BRK-B), so fan the row back out to every requester.
     const canonicalToRequested = new Map<string, string[]>();
+    const refusedProjections = new Map<string, TickerRefusal>();
     for (const [requested, res] of resolutions) {
+      const refused = res.projected && projectionRefusal(requested, res.canonical);
+      if (refused) {
+        refusedProjections.set(requested, refused);
+        unreadTickers.add(requested);
+        continue;
+      }
       if (res.canonical === requested) continue;
       const list = canonicalToRequested.get(res.canonical) ?? [];
       list.push(requested);
       canonicalToRequested.set(res.canonical, list);
     }
+
+    for (const [ticker, row] of await resolveOwnProjectedSeries(refusedProjections, options)) result.set(ticker, row);
 
     if (canonicalToRequested.size > 0) {
       // Chunked and count-checked like the direct read; a failed chunk
@@ -1098,6 +1152,12 @@ export async function resolveSymbolsByTickers(
         if (!normalized) continue;
         for (const requested of canonicalToRequested.get(normalized.ticker) ?? []) {
           if (result.has(requested)) continue;
+          const wrong = wrongRegistryLabel(normalized.ticker, normalized.symbol);
+          if (wrong) {
+            options.refusals?.set(requested, wrong);
+            unreadTickers.add(requested);
+            continue;
+          }
           const res = resolutions.get(requested);
           if (res?.projected) {
             result.set(requested, {
@@ -1118,8 +1178,7 @@ export async function resolveSymbolsByTickers(
 
     // Historical-ticker recall (C.1'): for any tickers still missing after
     // direct + hardcoded alias passes, consult the security_aliases mirror.
-    // The alias row (open or closed) is the previous answer that the
-    // most-recent-holder pass keeps unless a servable live holder exists.
+    // The holder pass checks the alias against current ownership.
     const stillMissing = upperTickers.filter(t => !result.has(t) && !unreadTickers.has(t));
     const aliasRawBySymbol = new Map<string, Record<string, unknown>>();
     let canonicalMap = new Map<string, { bw_sym_id: string; valid_to: string | null }>();
@@ -1163,14 +1222,14 @@ export async function resolveSymbolsByTickers(
         const aliasRow = normalizeSymbolRow(aliasRaw);
         if (deadRow) previous.set(t, { row: deadRow, dead: true });
         else if (aliasRow) {
-          previous.set(t, { row: { ...aliasRow, ticker: t }, dead: isDeadSymbolRow(aliasRaw) });
+          previous.set(t, { row: { ...aliasRow, ticker: t }, dead: isDeadSymbolRow(aliasRaw), registryTicker: aliasRow.ticker });
         }
       }
       const answers = await resolveMostRecentHolderRows(
         unresolved,
         extra,
         previous,
-        options.disclosing === true,
+        options,
       );
       for (const t of unresolved) {
         const row = answers.get(t);
@@ -1945,6 +2004,7 @@ export async function fetchPeersByTicker(params: {
   limit?: number;
   minPeers?: number;
   excludeTarget?: boolean;
+  refusals?: Map<string, TickerRefusal>;
 }): Promise<PeersResult | null> {
   const ticker = params.ticker.trim().toUpperCase();
   const limit = Math.min(Math.max(params.limit ?? 50, 1), 200);
@@ -1952,7 +2012,7 @@ export async function fetchPeersByTicker(params: {
   const excludeTarget = params.excludeTarget !== false;
   const warnings: string[] = [];
 
-  const targetRecord = await resolveSymbolByTicker(ticker);
+  const targetRecord = await resolveSymbolByTicker(ticker, { refusals: params.refusals });
   if (!targetRecord) return null;
 
   const targetSummary = await fetchLatestSummary(targetRecord.symbol);

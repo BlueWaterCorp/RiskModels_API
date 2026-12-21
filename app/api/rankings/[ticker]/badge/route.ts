@@ -1,3 +1,4 @@
+import { refusalFields, type TickerRefusal } from "@/lib/identity/ticker-policy";
 import { NextRequest, NextResponse } from "next/server";
 import { withBilling, BillingContext } from "@/lib/agent/billing-middleware";
 import { getCorsHeaders } from "@/lib/cors";
@@ -111,10 +112,11 @@ async function handleBadge(
     );
   }
 
-  const symbolRecord = await resolveSymbolByTicker(ticker);
+  const refusals = new Map<string, TickerRefusal>();
+  const symbolRecord = await resolveSymbolByTicker(ticker, { refusals });
   if (!symbolRecord) {
     return shieldsJson(
-      { schemaVersion: 1, isError: true, label: "rank", message: "not found" },
+      { schemaVersion: 1, isError: true, label: "rank", message: "not found", ...refusalFields(refusals.get(ticker)) },
       404,
       origin,
     );

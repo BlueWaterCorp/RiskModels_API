@@ -1,3 +1,4 @@
+import { refusalFields, type TickerRefusal } from "@/lib/identity/ticker-policy";
 import { NextRequest, NextResponse } from "next/server";
 import { getCorsHeaders } from "@/lib/cors";
 import {
@@ -52,11 +53,12 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const symbolMap = await resolveSymbolsByTickers([ticker]);
+    const refusals = new Map<string, TickerRefusal>();
+    const symbolMap = await resolveSymbolsByTickers([ticker], { refusals });
     const sym = symbolMap.get(ticker);
     if (!sym?.symbol) {
       return NextResponse.json(
-        { error: "Unknown ticker", ticker },
+        { error: "Unknown ticker", ...refusalFields(refusals.get(ticker)), ticker },
         { status: 404, headers: corsHeaders },
       );
     }

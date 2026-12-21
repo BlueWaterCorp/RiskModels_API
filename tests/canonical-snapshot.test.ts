@@ -46,6 +46,7 @@ const mockCoreOk = {
   volCoverage: 1,
   aggregation: "covered_weights_not_renormalized" as const,
   data_quality_flags: [],
+  weights: new Map([["MSFT", 1]]),
   perTicker: {
     MSFT: {
       weight: 1,
@@ -63,7 +64,7 @@ const mockCoreOk = {
     },
   },
   summary: { total_positions: 1, resolved: 1, errors: 0 },
-  errorsList: [] as { ticker: string; error: string }[],
+  errorsList: [],
   timeSeriesData: [
     { date: "2026-01-10", market_er: 0.4, sector_er: 0.2, subsector_er: 0.2, residual_er: 0.2, systematic_er: 0.8, er_coverage: 1, data_quality_flags: [] },
   ],
@@ -185,6 +186,7 @@ describe("buildCanonicalPortfolioSnapshot", () => {
     });
     vi.mocked(runPortfolioRiskComputation).mockResolvedValue({
       ...mockCoreOk,
+      weights: new Map(tickers.map((ticker) => [ticker, w])),
       perTicker: Object.fromEntries(
         tickers.map((t, i) => [
           t,

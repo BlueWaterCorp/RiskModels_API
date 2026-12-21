@@ -9,6 +9,7 @@
  * rather than 422 the whole response.
  */
 
+import { refusalFields, type TickerRefusal } from "@/lib/identity/ticker-policy";
 import { NextResponse, type NextRequest } from "next/server";
 import { withBilling, type BillingContext } from "@/lib/agent/billing-middleware";
 import {
@@ -57,13 +58,15 @@ export const GET = withBilling(
 
     try {
       const started = performance.now();
+      const refusals = new Map<string, TickerRefusal>();
       const bundle = await getStockCommentaryBundle({
         ticker: validation.data.ticker,
         window,
+        refusals,
       });
       if (!bundle) {
         return NextResponse.json(
-          { error: "Not found", message: `No metrics for ${validation.data.ticker}` },
+          { error: "Not found", ...refusalFields(refusals.get(validation.data.ticker)), message: `No metrics for ${validation.data.ticker}` },
           { status: 404, headers: cors },
         );
       }

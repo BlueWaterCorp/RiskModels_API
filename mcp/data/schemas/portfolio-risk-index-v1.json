@@ -5,6 +5,21 @@
   "type": "object",
   "required": ["portfolio_risk_index"],
   "properties": {
+    "partial": { "const": true },
+    "missing_positions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["ticker", "weight", "reason"],
+        "properties": {
+          "ticker": { "type": "string" },
+          "weight": { "type": "number", "description": "Share of the whole submitted book, missing positions included." },
+          "reason": { "type": "string" },
+          "error": { "type": "string" },
+          "refusal": { "type": "object", "required": ["code", "message"] }
+        }
+      }
+    },
     "portfolio_risk_index": {
       "type": "object",
       "required": ["variance_decomposition", "portfolio_volatility_23d", "position_count"],
@@ -20,6 +35,7 @@
           }
         },
         "portfolio_volatility_23d": {
+          "description": "Null when any submitted position is unmodelled.",
           "type": ["number", "null"]
         },
         "position_count": {

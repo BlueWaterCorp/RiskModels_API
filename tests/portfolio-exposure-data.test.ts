@@ -1,3 +1,4 @@
+import type { ResolveTickerOptions } from "@/lib/dal/risk-engine-v3";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const SNAP = "2026-10-07";
@@ -42,7 +43,11 @@ const latestRows: Record<string, { teo: string; metrics: Record<string, number |
 const historyCalls: Array<{ symbols: string[]; keys: string[]; opts: Record<string, unknown> }> = [];
 
 vi.mock("@/lib/dal/risk-engine-v3", () => ({
-  resolveSymbolsByTickers: vi.fn(async (ts: string[]) => {
+  resolveSymbolsByTickers: vi.fn(async (ts: string[], options: ResolveTickerOptions) => {
+    if (ts.includes("FB")) options.refusals?.set("FB", {
+      code: "ticker_reassigned", message: "FB has a new holder.",
+      current_holder: { symbol: "BW-BBG01VRMNFB1", name: "ProShares S&P 500 Dynamic Buffer ETF" },
+    });
     const m = new Map();
     for (const t of ts) if (registry[t]) m.set(t, registry[t]);
     return m;
@@ -89,6 +94,15 @@ vi.mock("@/lib/dal/risk-engine-v3", () => ({
       : [];
   }),
 }));
+
+vi.mock("@/lib/agent/billing-middleware", () => ({
+  withBilling: (handler: (req: Request, context: unknown) => Promise<Response>) =>
+    (req: Request) => handler(req, { userId: "u1", requestId: "test", costUsd: 0 }),
+}));
+vi.mock("@/lib/dal/risk-metadata", () => ({ getRiskMetadata: async () => ({}) }));
+vi.mock("@/lib/dal/response-headers", () => ({ addMetadataHeaders: () => {}, buildMetadataBody: () => ({}) }));
+import { NextRequest } from "next/server";
+import { POST } from "@/app/api/portfolio/exposure/route";
 
 import {
   EXPOSURE_AS_OF_EARLIEST,
@@ -317,5 +331,28 @@ describe("computePortfolioExposure (loader)", () => {
     const dflt: any = await computePortfolioExposure(book, { lookbackDays: 252 });
     expect(dflt.risk.residual.top_contributors).toHaveLength(2);
     expect(dflt.scenario_inputs.positions).toBeUndefined();
+  });
+});
+
+it("POST /portfolio/exposure refuses FB and nulls only the total volatility", async () => {
+  const res = await POST(new NextRequest("http://test/api/portfolio/exposure", {
+    method: "POST", body: JSON.stringify({ positions: [{ ticker: "NVDA", value: 6000 }, { ticker: "FB", value: 4000 }] }),
+  }));
+  expect(res.status).toBe(200);
+  const body = await res.json();
+  expect(body).toMatchObject({
+    partial: true,
+    coverage: {
+      input_gross_usd: 10000, modelled_stock_gross_usd: 6000,
+      dropped: [{
+        ticker: "FB", value_usd: 4000, reason: "ticker_reassigned",
+        refusal: { current_holder: { symbol: "BW-BBG01VRMNFB1" } },
+      }],
+    },
+    risk: {
+      total: { daily_variance_usd2: null, daily_vol_usd: null, annual_vol_usd: null },
+      systematic: { annual_vol_usd: expect.any(Number) },
+      residual: { annual_vol_usd: expect.any(Number) },
+    },
   });
 });

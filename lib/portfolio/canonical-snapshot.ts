@@ -3,6 +3,7 @@
  * Reuses runPortfolioRiskComputation + V3 Zarr history (fetchBatchHistory); no duplicated risk math.
  */
 
+import { refusalFields, type TickerRefusal } from "@/lib/identity/ticker-policy";
 import { resolveBenchmarkId } from "@/lib/dal/funds-zarr-reader";
 import { getRiskMetadata } from "@/lib/dal/risk-metadata";
 import {
@@ -13,6 +14,7 @@ import {
 } from "@/lib/dal/risk-engine-v3";
 import {
   normalizeWeights,
+  type MissingWeightedPosition,
   runPortfolioRiskComputation,
 } from "@/lib/portfolio/portfolio-risk-core";
 import {
@@ -40,6 +42,8 @@ export type SnapshotPortfolioRow = {
 };
 
 export type CanonicalSnapshotResponse = {
+  partial?: true;
+  missing_positions?: MissingWeightedPosition[];
   snapshot: {
     as_of: string;
     lookback_trading_days: number;
@@ -111,7 +115,7 @@ export type CanonicalSnapshotResponse = {
     data_quality_flags: string[];
     /** Holdings-weighted L1/L2/L3 hedge snapshot (descriptive aggregates). */
     portfolio_hedge_levels?: HedgeLevelsBlock | null;
-    unresolved: { ticker: string; error: string }[];
+    unresolved: MissingWeightedPosition[];
   };
   time_behavior: {
     teo: string[];
@@ -157,11 +161,11 @@ export type CanonicalSnapshotResponse = {
 };
 
 /**
- * Convert validated snapshot rows to normalized weights (shares → notionals via latest price_close).
+ * Normalize whole-book weights, converting shares using the latest price_close.
  */
 export async function resolveSnapshotPortfolioToWeights(
   rows: SnapshotPortfolioRow[],
-): Promise<{ ok: true; positions: { ticker: string; weight: number }[] } | { ok: false; error: string; status: number }> {
+): Promise<{ ok: true; positions: { ticker: string; weight: number }[] } | { ok: false; error: string; status: number; details?: unknown; reason?: string; refusal?: TickerRefusal }> {
   if (rows.length === 0) {
     return { ok: false, error: "No positions", status: 400 };
   }
@@ -171,27 +175,42 @@ export async function resolveSnapshotPortfolioToWeights(
     return { ok: true, positions: normalizeWeights(positions) };
   }
 
-  const symMap = await resolveSymbolsByTickers(rows.map((r) => r.ticker));
-  const notional: { ticker: string; weight: number }[] = [];
-  for (const r of rows) {
-    const rec = symMap.get(r.ticker);
-    if (!rec) {
-      return {
-        ok: false,
-        error: `Symbol not found for ticker ${r.ticker}`,
-        status: 400,
-      };
+  const refusals = new Map<string, TickerRefusal>();
+  const symMap = await resolveSymbolsByTickers(rows.map((r) => r.ticker), { refusals });
+  const missing = rows.flatMap(({ ticker, shares }) => {
+    const row = symMap.get(ticker);
+    const refusal = refusals.get(ticker);
+    if (refusal || !row || row.resolution_degraded) {
+      return [{
+        ticker, shares,
+        reason: refusal?.code ?? (row?.resolution_degraded ? "resolution_degraded" : "symbol_not_found"),
+        ...(refusal ? { refusal } : {}),
+      }];
     }
-    const latest = await fetchLatestMetricsWithFallback(rec.symbol, ["price_close"], "daily");
+    return [];
+  });
+  if (missing.length) {
+    return {
+      ok: false, status: 400, error: `Symbol not found for ticker ${missing[0].ticker}`,
+      ...refusalFields(missing[0].refusal), details: missing,
+    };
+  }
+
+  const notional: { ticker: string; weight: number }[] = [];
+  const unpriced: { ticker: string; shares: number | undefined; reason: string }[] = [];
+  for (const r of rows) {
+    const latest = await fetchLatestMetricsWithFallback(symMap.get(r.ticker)!.symbol, ["price_close"], "daily");
     const px = latest?.metrics?.price_close;
     if (px == null || !Number.isFinite(px) || px <= 0) {
-      return {
-        ok: false,
-        error: `Could not resolve price_close for ${r.ticker}`,
-        status: 400,
-      };
+      unpriced.push({ ticker: r.ticker, shares: r.shares, reason: "price_unavailable" });
+    } else {
+      notional.push({ ticker: r.ticker, weight: r.shares! * px });
     }
-    notional.push({ ticker: r.ticker, weight: (r.shares! * px) });
+  }
+  if (unpriced.length) {
+    return {
+      ok: false, error: `Could not resolve price_close for ${unpriced[0].ticker}`, status: 400, details: unpriced,
+    };
   }
   return { ok: true, positions: normalizeWeights(notional) };
 }
@@ -309,6 +328,7 @@ function aggregatePortfolioDailySeries(
   weightMap: Map<string, number>,
   /** Minimum fraction of resolved portfolio weight that must have complete strips (same calendar day). */
   minWeightCoverage: number,
+  partial = false,
 ): {
   teoOut: string[];
   gross: number[];
@@ -349,7 +369,7 @@ function aggregatePortfolioDailySeries(
     const coverRatio = totalW > 0 ? wCov / totalW : 0;
     if (coverRatio + 1e-9 < minWeightCoverage) continue;
 
-    const rn = wCov > 0 ? 1 / wCov : 0;
+    const rn = partial ? 1 : wCov > 0 ? 1 / wCov : 0;
     let gSum = 0;
     let mSum = 0;
     let sSum = 0;
@@ -390,6 +410,7 @@ function resolveDailySeriesWithCoverageFallback(
   byDate: Map<string, Map<string, Record<string, number | null>>>,
   resolvedTickers: string[],
   weightMap: Map<string, number>,
+  partial: boolean,
 ): {
   teoOut: string[];
   gross: number[];
@@ -408,6 +429,7 @@ function resolveDailySeriesWithCoverageFallback(
       resolvedTickers,
       weightMap,
       tier,
+      partial,
     );
     if (s.teoOut.length > 0) return { ...s, coverageTierUsed: tier };
   }
@@ -429,15 +451,15 @@ export async function buildCanonicalPortfolioSnapshot(input: {
   mode: "frozen";
   benchmark: string | null;
 }): Promise<
-  { ok: true; body: CanonicalSnapshotResponse } | { ok: false; error: string; status: number; details?: unknown }
+  { ok: true; body: CanonicalSnapshotResponse } | { ok: false; error: string; status: number; details?: unknown; reason?: string; refusal?: TickerRefusal }
 > {
-  const { positions, lookbackDays, mode, benchmark } = input;
+  const { positions: submitted, lookbackDays, mode, benchmark } = input;
   // L.8-v2 #2: resolve once via the catalog mirror; null when benchmark is null
   // or the alias / id is unknown. Raw string still echoes back unchanged.
   const benchmark_context_id = benchmark ? resolveBenchmarkId(benchmark) : null;
   const years = yearsForLookback(lookbackDays);
 
-  const core = await runPortfolioRiskComputation(positions, {
+  const core = await runPortfolioRiskComputation(submitted, {
     // timeSeries=false: this builder consumes perTicker / portfolioER /
     // portfolioVol / hedge levels / errorsList but never core.timeSeriesData,
     // so the full L3_ER_KEYS history slice it triggers (symbols × 6 keys of
@@ -462,20 +484,17 @@ export async function buildCanonicalPortfolioSnapshot(input: {
     return { ok: false, error: "Unexpected portfolio state", status: 500 };
   }
 
-  const weightMap = new Map(
-    positions.map((p) => [p.ticker, p.weight] as const),
-  );
-  const tickers = positions.map((p) => p.ticker);
-  const symbolMap = await resolveSymbolsByTickers(tickers);
-  const resolvedTickers = tickers.filter((t) => symbolMap.has(t));
-  if (resolvedTickers.length === 0) {
-    return { ok: false, error: "No resolvable tickers", status: 400 };
-  }
+  const partial = core.errorsList.length > 0;
+  // Keep the original frozen weights for complete snapshots. For partial
+  // snapshots, use the core's netted weights and whole-book coverage.
+  const weightMap = partial ? core.weights : new Map(submitted.map((p) => [p.ticker, p.weight]));
+  const resolvedTickers = partial ? Object.keys(core.perTicker) : submitted.map((p) => p.ticker);
+  const symbolFor = (ticker: string) => String(core.perTicker[ticker].symbol);
 
   const startDate = new Date();
   startDate.setUTCFullYear(startDate.getUTCFullYear() - years);
   const startStr = startDate.toISOString().slice(0, 10);
-  const symbols = resolvedTickers.map((t) => symbolMap.get(t)!.symbol);
+  const symbols = resolvedTickers.map(symbolFor);
 
   const rows = await fetchBatchHistory(symbols, RETURN_LAYER_KEYS, {
     periodicity: "daily",
@@ -487,7 +506,7 @@ export async function buildCanonicalPortfolioSnapshot(input: {
   for (const row of rows) {
     if (!byDate.has(row.teo)) byDate.set(row.teo, new Map());
     const dm = byDate.get(row.teo)!;
-    const t = resolvedTickers.find((u) => symbolMap.get(u)?.symbol === row.symbol);
+    const t = resolvedTickers.find((u) => symbolFor(u) === row.symbol);
     if (!t) continue;
     if (!dm.has(t)) dm.set(t, {});
     const cell = dm.get(t)!;
@@ -501,6 +520,7 @@ export async function buildCanonicalPortfolioSnapshot(input: {
     byDate,
     resolvedTickers,
     weightMap,
+    partial,
   );
   const { teoOut, gross, market, sector, subsector, residual, systematicDaily, coverageTierUsed } =
     daily;
@@ -516,7 +536,7 @@ export async function buildCanonicalPortfolioSnapshot(input: {
 
   let timeSeriesCaveat: string | undefined;
   if (teoS.length > 0 && coverageTierUsed < 1 - 1e-9) {
-    timeSeriesCaveat = `Daily return / attribution lines include only dates where at least ${(coverageTierUsed * 100).toFixed(0)}% of portfolio weight had full gross + factor strips; holdings missing that day were dropped and the rest were reweighted to sum to one for that day's portfolio return (frozen weights elsewhere).`;
+    timeSeriesCaveat = `Daily return / attribution lines include only dates where at least ${(coverageTierUsed * 100).toFixed(0)}% of portfolio weight had full gross + factor strips; holdings missing that day were dropped and the rest ${partial ? "kept their shares of the whole submitted book" : "were reweighted to sum to one for that day's portfolio return (frozen weights elsewhere)"}.`;
   }
 
   const { cumulative, drawdown } = compoundAndDrawdown(gS);
@@ -568,9 +588,9 @@ export async function buildCanonicalPortfolioSnapshot(input: {
   for (const t of resolvedTickers) {
     const pt = core.perTicker[t] as Record<string, unknown>;
     const sectorEtf =
-      (pt.sector_etf as string | undefined) ?? symbolMap.get(t)?.sector_etf ?? null;
+      (pt.sector_etf as string | undefined) ?? null;
     const subsectorEtf =
-      (pt.subsector_etf as string | undefined) ?? symbolMap.get(t)?.subsector_etf ?? null;
+      (pt.subsector_etf as string | undefined) ?? null;
     tickerMetrics.set(t, {
       l3_mkt_er: (pt.l3_mkt_er as number) ?? null,
       l3_sec_er: (pt.l3_sec_er as number) ?? null,
@@ -598,11 +618,8 @@ export async function buildCanonicalPortfolioSnapshot(input: {
     // correlations); sector/subsector simply receive no diversification credit.
   }
 
-  // `positions` are already normalized to sum to 1 (resolveSnapshotPortfolioToWeights
-  // → normalizeWeights); computeDiversificationMetrics skips any ticker not in
-  // tickerMetrics, exactly as computePortfolioER does.
   const diversification = computeDiversificationMetrics({
-    positions,
+    positions: partial ? Array.from(weightMap, ([ticker, weight]) => ({ ticker, weight })) : submitted,
     tickerMetrics,
     etfCorrelations,
     windowDays: lookbackDays,
@@ -687,6 +704,7 @@ export async function buildCanonicalPortfolioSnapshot(input: {
   const systematic_risk_share = decompSystematic;
 
   const body: CanonicalSnapshotResponse = {
+    ...(partial ? { partial: true, missing_positions: core.errorsList } : {}),
     snapshot: {
       as_of: asOf || meta.data_as_of,
       lookback_trading_days: teoS.length,
@@ -766,14 +784,18 @@ export async function buildCanonicalTickerSnapshot(input: {
   mode: "frozen";
   benchmark: string | null;
 }): Promise<
-  { ok: true; body: CanonicalSnapshotResponse } | { ok: false; error: string; status: number; details?: unknown }
+  { ok: true; body: CanonicalSnapshotResponse } | { ok: false; error: string; status: number; details?: unknown; reason?: string; refusal?: TickerRefusal }
 > {
   const { ticker, lookbackDays, mode, benchmark } = input;
 
-  const symMap = await resolveSymbolsByTickers([ticker]);
+  const refusals = new Map<string, TickerRefusal>();
+  const symMap = await resolveSymbolsByTickers([ticker], { refusals });
   const symRec = symMap.get(ticker);
-  if (!symRec) {
-    return { ok: false, error: `Symbol not found for ticker ${ticker}`, status: 404 };
+  if (!symRec || symRec.resolution_degraded) {
+    return {
+      ok: false, error: `Symbol not found for ticker ${ticker}`, status: 404,
+      ...(symRec?.resolution_degraded ? { reason: "resolution_degraded" } : refusalFields(refusals.get(ticker))),
+    };
   }
 
   const portfolioResult = await buildCanonicalPortfolioSnapshot({

@@ -1,6 +1,7 @@
+import { projectionRefusal, wrongRegistryLabel, refusalFields, type TickerRefusal } from "@/lib/identity/ticker-policy";
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { resolveTickerAliases } from "@/lib/ticker-aliases";
+import { resolveTicker } from "@/lib/ticker-aliases";
 import { filterSafeMetadata } from "@/lib/dal/symbol-metadata";
 import {
   isDeadSymbolRow,
@@ -76,14 +77,17 @@ export async function POST(request: NextRequest) {
 
   const supabase = createAdminClient();
   // Apply ticker alias resolution (e.g., GOOGL → GOOG)
-  const canonicalTickers = await resolveTickerAliases(tickers);
+  const resolutions = await Promise.all(tickers.map(resolveTicker));
+  const labels = [...new Set(resolutions.flatMap((r) =>
+    r.projected && projectionRefusal(r.requested, r.canonical) ? [r.requested] : [r.requested, r.canonical],
+  ))];
 
   const { data, error } = await supabase
     .from("symbols")
     .select(
       "symbol, ticker, name, asset_type, sector_etf, subsector_etf, is_adr, metadata, latest_metrics, latest_vol, latest_teo",
     )
-    .in("ticker", canonicalTickers);
+    .in("ticker", labels);
 
   if (error) {
     console.error("[data/symbols/batch] Error:", error);
@@ -102,12 +106,25 @@ export async function POST(request: NextRequest) {
     grouped.set(row.ticker, bucket);
   }
   const results: Record<string, unknown> = {};
+  const refusals = new Map<string, TickerRefusal>();
   // Registry tickers whose only rows are dead: the DAL resolver decides them
   // below, so this route and /ticker-returns name the same security.
   const deadTickers = new Set<string>();
-  for (const rows of grouped.values()) {
+  const wanted = new Set(resolutions.map((r) =>
+    grouped.has(r.requested) || (r.projected && projectionRefusal(r.requested, r.canonical)) ? r.requested : r.canonical,
+  ));
+  for (const label of wanted) {
+    const rows = grouped.get(label);
+    if (!rows) continue;
     const row = pickLiveRow(rows as unknown as Record<string, unknown>[]) as unknown as SymbolRow | null;
     if (!row) continue;
+    const wrong = wrongRegistryLabel(row.ticker, row.symbol);
+    if (wrong) {
+      for (const r of resolutions) {
+        if (r.requested === label || (!grouped.has(r.requested) && r.canonical === label)) refusals.set(r.requested, wrong);
+      }
+      continue;
+    }
     if (isDeadSymbolRow(row as unknown as Record<string, unknown>)) deadTickers.add(row.ticker);
     const metadata = (row.metadata as Record<string, unknown>) ?? {};
     results[row.ticker] = {
@@ -133,19 +150,15 @@ export async function POST(request: NextRequest) {
   // replaces with a live holder is swapped out.
   const missing = Array.from(
     new Set(
-      tickers
-        .map((t, i) => ({ requested: String(t).toUpperCase(), canonical: canonicalTickers[i] }))
-        .filter(
-          ({ requested, canonical }) =>
-            !canonical ||
-            !(canonical in results) ||
-            (canonical === requested && deadTickers.has(canonical)),
-        )
-        .map(({ requested }) => requested),
+      resolutions.filter(({ requested, canonical, projected }) =>
+        !refusals.has(requested) &&
+        (deadTickers.has(requested) ||
+          (!(requested in results) && (!(canonical in results) || Boolean(projected && projectionRefusal(requested, canonical))))),
+      ).map(({ requested }) => requested)
     ),
   );
   if (missing.length > 0) {
-    const holders = await resolveSymbolsByTickers(missing, { disclosing: true });
+    const holders = await resolveSymbolsByTickers(missing, { disclosing: true, refusals });
     // Swapped-in ids keep their own registry metadata and latest metrics
     // (same as GET /api/data/symbols/{ticker}).
     const swapIds = [...new Set(missing.map((t) => holders.get(t)?.symbol).filter((x): x is string => !!x))];
@@ -159,6 +172,10 @@ export async function POST(request: NextRequest) {
     }
     for (const t of missing) {
       const h = holders.get(t);
+      if (refusals.has(t)) {
+        delete results[t];
+        continue;
+      }
       if (!h) {
         // Same as GET: a kept dead registry row whose DAL check returned
         // nothing is marked delisted and unchecked.
@@ -197,5 +214,8 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  return NextResponse.json({ results });
+  return NextResponse.json({
+    results,
+    ...(refusals.size ? { errors: Object.fromEntries([...refusals].map(([ticker, refusal]) => [ticker, refusalFields(refusal)])) } : {}),
+  });
 }

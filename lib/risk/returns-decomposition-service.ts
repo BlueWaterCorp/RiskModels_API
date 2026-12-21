@@ -8,6 +8,7 @@
  * from marginal ERs (same rule as GET /lstar at the default 1% threshold).
  */
 
+import type { TickerRefusal } from "@/lib/identity/ticker-policy";
 import {
   resolveSymbolByTicker,
   fetchHistoryWithSource,
@@ -188,14 +189,14 @@ export class ReturnsDecompositionService {
   async getDecomposition(
     ticker: string,
     marketFactorEtf: string = "SPY",
-    options?: { years?: number; includeLstar?: boolean; threshold?: number },
+    options?: { years?: number; refusals?: Map<string, TickerRefusal>; includeLstar?: boolean; threshold?: number },
   ): Promise<ReturnsDecompositionResult | null> {
     const upperTicker = ticker.toUpperCase();
     const years = options?.years ?? 1; // allow-default: parameter - omitted history window defaults to one year
     const includeLstar = options?.includeLstar ?? false;
     const threshold = options?.threshold ?? LSTAR_DEFAULT_THRESHOLD;
 
-    const symbolRecord = await resolveSymbolByTicker(upperTicker);
+    const symbolRecord = await resolveSymbolByTicker(upperTicker, { refusals: options?.refusals });
     if (!symbolRecord) return null;
 
     const startDate = new Date();
