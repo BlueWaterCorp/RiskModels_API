@@ -1,6 +1,6 @@
 # RiskModels_API Backlog — OPEN items only
 
-**Id prefix:** `RMAPI` · **Next id:** `RMAPI-57`
+**Id prefix:** `RMAPI` · **Next id:** `RMAPI-58`
 
 **If it is in this file, it is open.** Closed work moves to `LEDGER.md` in the PR that closes it — the PR body says
 `Backlog: closes RMAPI-n` (or `Backlog: none`), and the same diff cuts the item and appends
@@ -289,3 +289,8 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
 1. `CTRA` and `COG` end at 2021-09-30, although Coterra Energy traded until 2026-05-07. Find where its later filings went (ERM3).
 2. `SQ` (now `XYZ`) returns no rows and `BBBY` a row without a cost of equity. Decide between an empty 200 and the current ticker's data.
 3. `UTX` returns RTX's rows to 2026-09-30 with no `answered_by`: the store lists it as an older label of the same security.
+
+## RMAPI-57 · Unmetered signed-in routes ignore a key's own rate limit (2026-12-20)
+
+**Impact:** HYGIENE · `authenticateRequest` (`lib/supabase/auth-helper.ts`) reads a per-minute limit only from a `rate:N` scope and otherwise uses 60, while the metered routes use the key's `rate_limit_per_minute`. An org key set to 120 is refused at 61 on `/balance`, `/estimate` and the full `/tickers` list; a key set to 30 is allowed 60.
+**Needs:** engineering. Use the validated key's limit, after checking which stored limits are below 60.

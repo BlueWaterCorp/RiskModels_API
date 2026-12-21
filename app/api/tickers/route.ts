@@ -110,7 +110,7 @@ async function refuseWithoutKey(request: NextRequest): Promise<NextResponse | nu
     {
       error: "Unauthorized",
       message:
-        "The full ticker list with names and sectors needs an API key: https://riskmodels.app/get-key. " +
+        "The full ticker list with names and sectors needs an API key or a signed-in session: https://riskmodels.app/get-key. " +
         "search, mag7 and the plain symbol list need none.",
     },
     { status: 401, headers: KEYED_HEADERS },

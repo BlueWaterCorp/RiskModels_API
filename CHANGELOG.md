@@ -3,7 +3,7 @@
 ## 2026-12-20 — Full ticker list with names and sectors needs a key
 
 - `GET /tickers?include_metadata=true` for the whole universe needs an API key or a signed-in session and returns 401 without one. It is still free. `search`, `mag7=true` (with or without metadata), `array=teo` and the plain symbol list still need no key.
-- CLI: `riskmodels tickers` sends the configured key. Version 3.1.1 and earlier do not, so `riskmodels tickers --metadata` without `--search` or `--mag7` returns 401 there.
+- CLI: `riskmodels tickers` sends the configured key. Version 3.1.1 and earlier do not, so `riskmodels tickers --metadata` returns 401 there unless used with `--search`, `--mag7` or `--array teo`.
 
 ## 2026-12-19 — Recommended hedge with side and dollars
 

@@ -557,7 +557,7 @@ export const ENDPOINT_GROUPS: EndpointGroup[] = [
         params: [
           { name: 'search', in: 'query', type: 'string', required: false, description: 'Search string.' },
           { name: 'mag7', in: 'query', type: 'boolean', required: false, description: 'Return only MAG7 tickers.' },
-          { name: 'include_metadata', in: 'query', type: 'boolean', required: false, description: 'Include sector/ETF per ticker. The whole universe (no search or mag7) needs an API key.' },
+          { name: 'include_metadata', in: 'query', type: 'boolean', required: false, description: 'Include sector/ETF per ticker. The whole universe (array=ticker, no search or mag7) needs an API key or a signed-in session.' },
         ],
         responses: [{ status: 200, description: 'Ticker list or search results.' }],
       },

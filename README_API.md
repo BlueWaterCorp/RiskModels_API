@@ -88,7 +88,7 @@ curl -X GET "https://riskmodels.app/api/metrics/NVDA" \
 | `/api/l3-decomposition` | GET | Monthly historical HR/ER time series | $0.005/call |
 | `/api/correlation` / `/api/metrics/{ticker}/correlation` | POST / GET | Macro factor correlation (VIX, Bitcoin, Gold, Oil, DXY, UST 10y–2y); see [SEMANTIC_ALIASES.md](SEMANTIC_ALIASES.md) | $0.002–$0.005/call |
 | `/api/batch/analyze` | POST | Multi-ticker batch up to 100, 25% cheaper per position | $0.002/position |
-| `/api/tickers` | GET | Ticker universe search, MAG7 shortcut (whole universe with `include_metadata=true` needs a key) | Free |
+| `/api/tickers` | GET | Ticker universe search, MAG7 shortcut (whole universe with `include_metadata=true` needs a key or a signed-in session) | Free |
 | `/api/balance` | GET | Account balance and rate limits | Free |
 | `/api/invoices` | GET | Invoice history and spend summary | Free |
 | `/api/health` | GET | Service health | Free |
