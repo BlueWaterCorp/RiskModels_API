@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCorsHeaders } from "@/lib/cors";
-import { authenticateOrRespond } from "@/lib/supabase/auth-helper";
+import { extractApiKey } from "@/lib/agent/api-keys";
+import { authenticateRequest } from "@/lib/supabase/auth-helper";
 import { searchTickers } from "@/lib/dal/ticker-search";
 import { fetchTradingCalendar } from "@/lib/dal/risk-engine-v3";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -68,8 +69,52 @@ async function enrichMetadataFromSecurityMaster(
   return metadataMap;
 }
 
-export async function OPTIONS(request: NextRequest) {
-  return new NextResponse(null, { status: 204, headers: getCorsHeaders(request.headers.get("origin")) });
+// Any origin may read the keyed answer, as before. "*" also stops browsers from
+// sending cookies cross-origin, so only a key works from another site.
+const KEYED_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-API-Key",
+  // Never in a shared cache: it would answer callers without a key.
+  "Cache-Control": "private, no-store",
+};
+
+export async function OPTIONS() {
+  return new NextResponse(null, { status: 204, headers: KEYED_HEADERS });
+}
+
+/** Null when the caller has a valid key or session, otherwise the refusal to send. */
+async function refuseWithoutKey(request: NextRequest): Promise<NextResponse | null> {
+  // The auth helper reads only "Authorization: Bearer"; the metered routes also
+  // take X-API-Key, and the scheme is case-insensitive.
+  const headers = new Headers(request.headers);
+  const key =
+    extractApiKey(request) ?? /^bearer\s+(.+)$/i.exec(headers.get("authorization") ?? "")?.[1]?.trim();
+  if (key) headers.set("authorization", `Bearer ${key}`);
+  const { user, error, serverError } = await authenticateRequest(new Request(request.url, { headers }));
+  if (user && !error) return null;
+
+  if (serverError) {
+    return NextResponse.json(
+      { error: "Authentication temporarily unavailable" },
+      { status: 500, headers: KEYED_HEADERS },
+    );
+  }
+  if (error?.startsWith("Rate limit exceeded")) {
+    return NextResponse.json(
+      { error: "RATE_LIMIT_EXCEEDED", message: error, code: 429 },
+      { status: 429, headers: { ...KEYED_HEADERS, "Retry-After": "60" } },
+    );
+  }
+  return NextResponse.json(
+    {
+      error: "Unauthorized",
+      message:
+        "The full ticker list with names and sectors needs an API key: https://riskmodels.app/get-key. " +
+        "search, mag7 and the plain symbol list need none.",
+    },
+    { status: 401, headers: KEYED_HEADERS },
+  );
 }
 
 export async function GET(request: NextRequest) {
@@ -208,10 +253,8 @@ export async function GET(request: NextRequest) {
       // The whole universe with company names and sectors needs an API key or a signed-in user
       // (RMAPI-10). Search, mag7, trading dates and the bare symbol list stay open.
       if (includeMetadata) {
-        const auth = await authenticateOrRespond(request, {
-          corsHeaders: { ...getCorsHeaders(origin), "Cache-Control": "private, no-store" },
-        });
-        if ("response" in auth) return auth.response;
+        const refusal = await refuseWithoutKey(request);
+        if (refusal) return refusal;
       }
 
       const tickerSet = new Set<string>();
@@ -262,10 +305,8 @@ export async function GET(request: NextRequest) {
           { tickers, metadata: metadataMap },
           {
             headers: {
-              ...getCorsHeaders(origin),
+              ...KEYED_HEADERS,
               "Content-Type": "application/json",
-              // Never in a shared cache: it would answer callers without a key.
-              "Cache-Control": "private, no-store",
             },
           },
         );
@@ -277,7 +318,9 @@ export async function GET(request: NextRequest) {
           headers: {
             "Access-Control-Allow-Origin": "*",
             "Content-Type": "application/json",
-            "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
+            "Cache-Control": includeMetadata
+              ? KEYED_HEADERS["Cache-Control"]
+              : "public, s-maxage=300, stale-while-revalidate=600",
           },
         },
       );

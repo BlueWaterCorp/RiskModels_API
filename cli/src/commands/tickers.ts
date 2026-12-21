@@ -3,6 +3,7 @@ import chalk from "chalk";
 import { loadConfig } from "../lib/config.js";
 import { apiRootFromUserBase } from "../lib/api-url.js";
 import { apiFetchOptionalAuth } from "../lib/api-client.js";
+import { resolveApiAuth } from "../lib/credentials.js";
 import { printResults } from "../lib/display.js";
 
 export function tickersCommand(): Command {
@@ -24,7 +25,7 @@ export function tickersCommand(): Command {
       if (opts.array) query.array = opts.array;
 
       try {
-        const { body } = await apiFetchOptionalAuth(apiRoot, "GET", "/tickers", { query });
+        const { body } = await apiFetchOptionalAuth(apiRoot, "GET", "/tickers", { query, auth: resolveApiAuth(cfg) });
         printResults(body, json);
       } catch (e) {
         console.error(chalk.red(e instanceof Error ? e.message : String(e)));
