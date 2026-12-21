@@ -93,19 +93,39 @@ function stubSupabase() {
         limit = n;
         return q;
       };
+      // Like the database: no read returns more than the row cap, whatever is asked.
+      // `symbol` is the id column; the fixtures leave it out, so the ticker stands in.
+      let after = "";
+      q.gt = (_col: string, v: string) => {
+        after = v;
+        return q;
+      };
       const rows = () => {
-        const out = base.filter((r) => filters.every((f) => f(r)));
-        return limit === null ? out : out.slice(0, limit);
+        const out = base
+          .filter((r) => filters.every((f) => f(r)))
+          .map((r) => ({ ...r, symbol: r.ticker as string }))
+          .sort((a, b) => (a.symbol < b.symbol ? -1 : 1))
+          .filter((r) => r.symbol > after);
+        return out.slice(0, Math.min(limit ?? Infinity, rowCap));
       };
       q.maybeSingle = async () => ({ data: rows()[0] ?? null, error: null });
       (q as { then?: unknown }).then = (resolve: (v: unknown) => unknown) =>
-        Promise.resolve({ data: rows(), error: null }).then(resolve);
+        Promise.resolve(
+          failTable === table && (table !== "symbols" || after)
+            ? { data: null, error: { message: "timeout" } }
+            : { data: rows(), error: null },
+        ).then(resolve);
       return q;
     },
   };
 }
 
+let rowCap = 10_000;
+let failTable: string | null = null;
+
 beforeEach(() => {
+  rowCap = 10_000;
+  failTable = null;
   mirrorTickers = [];
   vi.mocked(createAdminClient).mockClear().mockReturnValue(stubSupabase() as never);
   vi.mocked(authenticateRequest).mockReset().mockResolvedValue({ user: { id: "u1" }, error: null } as never);
@@ -169,6 +189,28 @@ describe("GET /api/tickers access", () => {
       expect(authenticateRequest).not.toHaveBeenCalled();
     },
   );
+});
+
+describe("GET /api/tickers full list", () => {
+  it.each(["", "?include_metadata=true"])("reads past the database's row cap: %s", async (q) => {
+    rowCap = 3;
+    const body = await (await GET(new NextRequest(`http://test/api/tickers${q}`))).json();
+    expect(body.tickers).toEqual(SYMBOLS.map((r) => r.ticker as string).sort());
+    if (q) expect(Object.keys(body.metadata).sort()).toEqual(body.tickers);
+  });
+
+  it("a failed page is an error, not a shorter list", async () => {
+    rowCap = 3;
+    failTable = "symbols";
+    const res = await GET(new NextRequest("http://test/api/tickers"));
+    expect(res.status).toBe(500);
+  });
+
+  it("a failed name lookup is an error for the full list, not a ticker shown as a name", async () => {
+    failTable = "security_master";
+    const res = await GET(new NextRequest("http://test/api/tickers?include_metadata=true"));
+    expect(res.status).toBe(500);
+  });
 });
 
 describe("GET /api/tickers?include_metadata=true", () => {

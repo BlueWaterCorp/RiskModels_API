@@ -37,6 +37,8 @@ function firstSubsectorEtf(raw: string | null | undefined): string | undefined {
 async function enrichMetadataFromSecurityMaster(
   metadataMap: Record<string, TickerMetadata>,
   tickers: string[],
+  // The full list fails rather than showing a ticker in place of a name it could not read.
+  strict = false,
 ): Promise<Record<string, TickerMetadata>> {
   const needEnrich = tickers.filter(
     (t) => metadataMap[t] && metadataMap[t].name === t,
@@ -44,12 +46,22 @@ async function enrichMetadataFromSecurityMaster(
   if (needEnrich.length === 0) return metadataMap;
   try {
     const admin = createAdminClient();
-    const { data } = await admin
-      .from("security_master")
-      .select("ticker, company_name, sector_etf, subsector_etfs")
-      .in("ticker", needEnrich)
-      .is("valid_to", null);
-    if (data) {
+    // 500 tickers per request keeps the query URL short.
+    const batches: string[][] = [];
+    for (let i = 0; i < needEnrich.length; i += 500) batches.push(needEnrich.slice(i, i + 500));
+    const results = await Promise.all(
+      batches.map((batch) =>
+        admin
+          .from("security_master")
+          .select("ticker, company_name, sector_etf, subsector_etfs")
+          .in("ticker", batch)
+          .is("valid_to", null),
+      ),
+    );
+    const failed = results.find((r) => r.error)?.error;
+    if (failed) throw new Error(`security_master names: ${failed.message}`);
+    const data = results.flatMap((r) => r.data ?? []);
+    if (data.length > 0) {
       const updated = { ...metadataMap };
       (data as any[]).forEach((r) => {
         if (r.company_name && updated[r.ticker]) {
@@ -63,8 +75,8 @@ async function enrichMetadataFromSecurityMaster(
       });
       return updated;
     }
-  } catch (_) {
-    // Ignore
+  } catch (error) {
+    if (strict) throw error;
   }
   return metadataMap;
 }
@@ -78,6 +90,27 @@ const KEYED_HEADERS = {
   // Never in a shared cache: it would answer callers without a key.
   "Cache-Control": "private, no-store",
 };
+
+/**
+ * Every row of `symbols`. The database returns at most 10,000 rows per request
+ * whatever is asked, so read on, after the last id seen, until an empty page. A
+ * failed page throws: a partial list would look complete.
+ */
+async function fetchAllSymbols(includeMetadata: boolean): Promise<any[]> {
+  const admin = createAdminClient();
+  const columns = includeMetadata ? "symbol, ticker, name, sector_etf, subsector_etf, metadata" : "symbol, ticker";
+  const rows: any[] = [];
+  for (;;) {
+    let page = admin.from("symbols").select(columns).order("symbol", { ascending: true }).limit(10_000);
+    if (rows.length > 0) page = page.gt("symbol", rows[rows.length - 1].symbol);
+    const { data, error } = await page;
+    if (error) throw new Error(`symbols page after ${rows.length} rows: ${error.message}`);
+    if (!data || data.length === 0) break;
+    rows.push(...data);
+  }
+  if (rows.length === 0) throw new Error("symbols returned no rows");
+  return rows.filter((r) => r.ticker);
+}
 
 export async function OPTIONS() {
   return new NextResponse(null, { status: 204, headers: KEYED_HEADERS });
@@ -257,48 +290,19 @@ export async function GET(request: NextRequest) {
         if (refusal) return refusal;
       }
 
-      const tickerSet = new Set<string>();
+      const rows = await fetchAllSymbols(includeMetadata);
+      const byTicker = new Map(rows.map((r) => [r.ticker.toUpperCase().trim(), r]));
+      const tickers = [...byTicker.keys()].sort();
 
-      // Primary source: symbols table
-      try {
-        const { data: symTickers, error: symError } = await createAdminClient()
-          .from("symbols")
-          .select("ticker");
-
-        if (!symError && symTickers && symTickers.length > 0) {
-          symTickers.forEach((row: any) => {
-            if (row.ticker) tickerSet.add(row.ticker.toUpperCase().trim());
-          });
-        }
-      } catch (error) {
-        console.error("[Tickers API app] Exception fetching tickers:", error);
-      }
-
-      const tickers = Array.from(tickerSet).sort();
-
-      // If metadata requested, fetch it
       if (includeMetadata && tickers.length > 0) {
-        // Fetch metadata in batches to avoid query size limits
-        const batchSize = 1000;
-        let metadataMap: Record<string, any> = {};
-
-        for (let i = 0; i < tickers.length; i += batchSize) {
-          const batch = tickers.slice(i, i + batchSize);
-          const { data: metadata, error: metaError } = await createAdminClient()
-            .from("symbols")
-            .select("ticker, name, sector_etf, subsector_etf, metadata")
-            .in("ticker", batch);
-
-          if (!metaError && metadata) {
-            (metadata as any[]).forEach((m) => {
-              metadataMap[m.ticker] = metadataFromSymbolsRow(m);
-            });
-          }
-        }
+        let metadataMap: Record<string, TickerMetadata> = Object.fromEntries(
+          [...byTicker].map(([t, r]) => [t, metadataFromSymbolsRow(r)]),
+        );
 
         metadataMap = await enrichMetadataFromSecurityMaster(
           metadataMap,
           tickers,
+          true,
         );
 
         return NextResponse.json(

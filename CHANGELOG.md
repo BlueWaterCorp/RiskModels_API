@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-20 — The full ticker list is complete
+
+- `GET /tickers` without `search` or `mag7` stopped at 10,000 of about 17,100 tickers and left out NVDA, MSFT and SPY, among others. It now returns all of them, delisted ones included, and an incomplete read is an error.
+
 ## 2026-12-20 — Shorter return attribution, and tool text that matches the data
 
 - MCP `riskmodels_get_return_attribution` returns period totals by default: the compounded gross return and the sum of daily returns for each factor layer and residual. `include_daily: true` returns the daily arrays. `GET /returns-decomposition` is unchanged.

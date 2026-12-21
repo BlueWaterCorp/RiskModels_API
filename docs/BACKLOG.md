@@ -66,10 +66,15 @@ From the archived master, row G.77 (`BWMACRO/docs/ceo/archive/MASTER_BACKLOG_202
 **Impact:** BLOCKED · P1 — Premium agent tier (bwmacro skills + what-if) **Needs:** product gate.
 From the archived master, row O.11 (`BWMACRO/docs/ceo/archive/MASTER_BACKLOG_2026-10.md`; full text and evidence there). Status at archive: O.11: Held — product gate. Before expanding portfolio what-if, drift monitoring, or higher-level bwmacro interpretation skills into chat/MCP ….
 
-## RMAPI-9 · `_fund_identity()` falls back silently when `funds.json` missing
+## RMAPI-9 · Fund charts fail on the live render service (2026-12-20)
 
-**Impact:** MATERIAL · `_fund_identity()` falls back silently when `funds.json` missing [`_fund_data.py:603–617`] — returns `{}` so `fund_name=bw_fund_id` (e.g. `BW-FUND-S000004988`) and `equity_style_9box=None` in renders. In Cloud Run, `FUNDS_DAG_DATA_ROOT` is not set so the fallback sibling path doesn't resolve. Same trigger as O.9 — bundle the fix (set the env + bake the JSON to a GCS-mounted root). **Needs:** engineering.
-From the archived master, row P.2 (`BWMACRO/docs/ceo/archive/MASTER_BACKLOG_2026-10.md`; full text and evidence there). Status at archive: P.2: Open — overlaps O.9 operational half.
+**Impact:** MATERIAL · Every fund chart tried on production (5 of 5) returns 502 `Subject loader failed ... 'aum_erm3'`; first logged 2026-12-15.
+**Needs:** render-svc rebuild and deploy (Conrad's go)
+
+1. Published fund stores now carry array metadata only in `.zmetadata`. `render-svc-00042-gpj` (2026-12-02) opens them the old way; main reads
+   the combined file since #525. Loading a fund with current code and no local `funds.json` works and returns the fund's name, which was
+   this item's original subject. Rebuild from main, deploy, test fund and stock charts.
+2. `GET /funds/snapshot.pdf/{id}` returns 503 because `PLAYWRIGHT_PDF_ENABLED` is not set in production, while the capability list offers it.
 
 ## RMAPI-11 · EODHD Exhibit B posture: signed PDF links, the free tier, and print-render price columns
 
