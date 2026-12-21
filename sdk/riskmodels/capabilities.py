@@ -112,7 +112,7 @@ _SDK_METHODS: list[dict[str, Any]] = [
                 "name": "factors",
                 "type": "array",
                 "required": False,
-                "description": "Macro keys; default all six.",
+                "description": "Macro keys; default all 18, 10 macro and 8 style.",
             },
             {
                 "name": "return_type",
@@ -1079,7 +1079,7 @@ _SDK_METHODS: list[dict[str, Any]] = [
                 "name": "factors",
                 "type": "array",
                 "required": False,
-                "description": "bitcoin, gold, oil, dxy, vix, ust10y2y (default all six).",
+                "description": "bitcoin, gold, oil, dxy, vix, ust10y2y (default all 18, 10 macro and 8 style).",
             },
             {
                 "name": "return_type",
@@ -1138,7 +1138,7 @@ _SDK_METHODS: list[dict[str, Any]] = [
                 "name": "factors",
                 "type": "array",
                 "required": False,
-                "description": "bitcoin, gold, oil, dxy, vix, ust10y2y (default all six).",
+                "description": "bitcoin, gold, oil, dxy, vix, ust10y2y (default all 18, 10 macro and 8 style).",
             },
             {
                 "name": "return_type",
@@ -1191,7 +1191,7 @@ _SDK_METHODS: list[dict[str, Any]] = [
                 "name": "factors",
                 "type": "array",
                 "required": False,
-                "description": "bitcoin, gold, oil, dxy, vix, ust10y2y (default all six).",
+                "description": "bitcoin, gold, oil, dxy, vix, ust10y2y (default all 18, 10 macro and 8 style).",
             },
             {
                 "name": "start",

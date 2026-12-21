@@ -1319,7 +1319,7 @@ export const CHAT_TOOLS_REGISTRY: ChatToolDef[] = [
         factors: {
           type: "array",
           items: { type: "string" },
-          description: "Macro factor keys; empty array = all ten defaults. Legacy v1 names (dxy→usd, vix→vix_spot, ust10y2y→term_spread) are accepted as aliases.",
+          description: "Macro factor keys; empty array = all 18 defaults (10 macro, 8 style: momentum, quality, low_vol, value, growth, size, dividend, moat). Legacy v1 names (dxy→usd, vix→vix_spot, ust10y2y→term_spread) are accepted as aliases.",
         },
         return_type: {
           type: "string",
@@ -1346,12 +1346,12 @@ export const CHAT_TOOLS_REGISTRY: ChatToolDef[] = [
     name: "get_macro_factors",
     openaiTool: fnTool(
       "get_macro_factors",
-      "Daily macro factor total returns (no stock ticker). Ten factors: inflation, term_spread, short_rates, credit, oil, gold, usd, volatility (VXX futures), bitcoin, vix_spot (FRED VIXCLS).",
+      "Daily macro factor total returns (no stock ticker). 10 macro factors: inflation, term_spread, short_rates, credit, oil, gold, usd, volatility (VXX futures), bitcoin, vix_spot (FRED VIXCLS). 8 style factors: momentum, quality, low_vol, value, growth, size, dividend, moat.",
       {
         factors: {
           type: "string",
           description:
-            "Comma-separated factor keys, or empty string for all ten canonical factors. Aliases (btc, wti, xau, gld, cpi, dxy, vix, ust10y2y) normalize automatically.",
+            "Comma-separated factor keys, or empty string for all 18 canonical factors. Aliases (btc, wti, xau, gld, cpi, dxy, vix, ust10y2y) normalize automatically.",
         },
         start: {
           type: "string",

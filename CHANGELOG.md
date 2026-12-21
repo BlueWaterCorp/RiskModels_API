@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-20 — Shorter return attribution, and tool text that matches the data
+
+- MCP `riskmodels_get_return_attribution` returns period totals by default: the compounded gross return and the sum of daily returns for each factor layer and residual. `include_daily: true` returns the daily arrays. `GET /returns-decomposition` is unchanged.
+- The macro factor routes and tools return 18 factors by default, 10 macro and 8 style. The descriptions now say so.
+- ETF holdings: the documentation states that dollar amounts for State Street funds and QQQ are currently percentages of the fund. Weights are correct.
+
 ## 2026-12-20 — Full ticker list with names and sectors needs a key
 
 - `GET /tickers?include_metadata=true` for the whole universe needs an API key or a signed-in session and returns 401 without one. It is still free. `search`, `mag7=true` (with or without metadata), `array=teo` and the plain symbol list still need no key.

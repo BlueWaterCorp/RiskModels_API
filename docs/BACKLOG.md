@@ -1,6 +1,6 @@
 # RiskModels_API Backlog — OPEN items only
 
-**Id prefix:** `RMAPI` · **Next id:** `RMAPI-58`
+**Id prefix:** `RMAPI` · **Next id:** `RMAPI-59`
 
 **If it is in this file, it is open.** Closed work moves to `LEDGER.md` in the PR that closes it — the PR body says
 `Backlog: closes RMAPI-n` (or `Backlog: none`), and the same diff cuts the item and appends
@@ -269,17 +269,12 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
 ## RMAPI-52 · MCP descriptions and data that disagree with what the tools return (2026-12-19)
 
 **Impact:** IMPROVEMENT · An agent that trusts the tool text gets something else. Found running all 26 tools on production.
-**Needs:** engineering
+**Needs:** engineering, after Funds republishes
 
-1. `riskmodels_get_factor_returns` (kind macro) and `GET /macro-factors` say the default is ten macro factors; the
-   response has 18, adding momentum, quality, low_vol, value, growth, size, dividend and moat. `riskmodels_get_macro_correlation`
-   also returns 18. Decide which is right and make the text, the OpenAPI spec and the default agree.
-2. `riskmodels_get_etf` for SMH returned holdings as of 2026-11-18 on 2026-12-19. Check whether the published ETF
-   holdings store stopped there or the route reads an old vintage; if the store, move the item to its owner.
-3. `riskmodels_get_filer` gives Parkwood two totals in one response: snapshot `total_aum_usd` $1,182,801,000 (mapped
-   positions) and holdings `total_aum_usd` $1,450,155,000 (as filed). The AUM field clean-up above covers the names.
-4. `riskmodels_get_return_attribution` for one year of one stock returned 70.8 KB (NVDA, 2026-12-19), more than MCP
-   clients display. Return a summary by default and the daily rows on request, as #602 did for `riskmodels_get_returns`.
+1. `riskmodels_get_filer` gives Parkwood two totals in one response: snapshot `total_aum_usd` $1,182,801,000 (mapped
+   positions) and holdings `total_aum_usd` $1,450,155,000 (as filed). RMAPI-46 covers the names.
+2. When FDAG-154 fixes the amounts for State Street funds and QQQ, remove the percentage note from the OpenAPI spec and
+   `riskmodels_get_etf`. Published ETF holdings end 2026-11-18 until FDAG-153 republishes them.
 
 ## RMAPI-56 · Tickers the fundamentals store lists directly: stale, empty or unnamed rows (2026-12-20)
 
@@ -298,3 +293,12 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
 
 **Impact:** HYGIENE · `authenticateRequest` (`lib/supabase/auth-helper.ts`) reads a per-minute limit only from a `rate:N` scope and otherwise uses 60, while the metered routes use the key's `rate_limit_per_minute`. An org key set to 120 is refused at 61 on `/balance`, `/estimate` and the full `/tickers` list; a key set to 30 is allowed 60.
 **Needs:** engineering. Use the validated key's limit, after checking which stored limits are below 60.
+
+## RMAPI-58 · `/returns-decomposition` options that do not do what they say (2026-12-20)
+
+**Impact:** MATERIAL · A caller who sets either option gets numbers that do not match the label.
+**Needs:** engineering
+
+1. `market_factor_etf` is copied into the response and never used; the split is always against SPY. Refuse other values, or remove it.
+2. `threshold` is reported as `threshold_used`, but the stored Lstar level and residual, built at 0.01, win whenever they exist
+   (`resolveLstarForRow` in `lib/risk/returns-decomposition-service.ts`). Apply it, or refuse other values. Check `/lstar` and `/batch/lstar` too.

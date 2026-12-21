@@ -12098,7 +12098,7 @@
             "schema": {
               "type": "string"
             },
-            "description": "Comma-separated factor keys (bitcoin,gold,...); default all six. Same as query param `factor`."
+            "description": "Comma-separated factor keys (bitcoin,gold,...); default all 18 (10 macro, 8 style). Same as query param `factor`."
           },
           {
             "name": "return_type",
@@ -12207,7 +12207,7 @@
     "/macro-factors": {
       "get": {
         "summary": "Macro factor daily return series",
-        "description": "Returns long-format rows from Supabase `macro_factors` (`factor_key`, `teo`, `return_gross`) for the requested date range. No stock ticker is required. Omit `factors` to use all ten canonical keys (`inflation`, `term_spread`, `short_rates`, `credit`, `oil`, `gold`, `usd`, `volatility`, `bitcoin`, `vix_spot`); aliases such as `btc` → `bitcoin`, `xau`/`gld` → `gold`, and legacy v1 names (`dxy` → `usd`, `vix` → `vix_spot`, `ust10y2y` → `term_spread`) normalize automatically. Default date range: from five calendar years before `end` through `end` (UTC date); default `end` is today. Maximum span: 20 years. Cost: $0.005 per request. JSON Schema (MCP): https://riskmodels.app/schemas/macro-factors-series-v1.json\n",
+        "description": "Returns long-format rows from Supabase `macro_factors` (`factor_key`, `teo`, `return_gross`) for the requested date range. No stock ticker is required. Omit `factors` to use all 18 canonical keys: 10 macro (`inflation`, `term_spread`, `short_rates`, `credit`, `oil`, `gold`, `usd`, `volatility`, `bitcoin`, `vix_spot`) and 8 style (`momentum`, `quality`, `low_vol`, `value`, `growth`, `size`, `dividend`, `moat`); aliases such as `btc` → `bitcoin`, `xau`/`gld` → `gold`, and legacy v1 names (`dxy` → `usd`, `vix` → `vix_spot`, `ust10y2y` → `term_spread`) normalize automatically. Default date range: from five calendar years before `end` through `end` (UTC date); default `end` is today. Maximum span: 20 years. Cost: $0.005 per request. JSON Schema (MCP): https://riskmodels.app/schemas/macro-factors-series-v1.json\n",
         "operationId": "getMacroFactorSeries",
         "externalDocs": {
           "description": "JSON Schema for GET /macro-factors 200 response body.",
@@ -18532,7 +18532,7 @@
     "/data/etf/{ticker}": {
       "get": {
         "summary": "ETF capabilities, identifiers and base metrics",
-        "description": "One ETF: `capabilities` (cascade, priced, priced_from, holdings, holdings_as_of, factor_role) and `identifiers` (bw_sym_id, bw_etf_id, figi, cik, ticker; null where unknown) for every known fund — the holdings catalog, the priced ETF return store, the cascade lists, or an ETF row in the symbol registry. 404 with `code: symbol_not_found` only when the ticker is on none of them.\n\nFunds with holdings also carry the latest knowledge-mode metrics — registry-level metadata (`portfolio_id`, `source_kind`, `teo_frequency`, `sponsor`) and the latest aggregate metrics from the canonical PortfolioSurface zarr (`aum_reported`, `aum_erm3`, `coverage_pct`, `n_total_holdings`, `report_date`, `availability_date`). Bitemporal lineage on response headers — never collapsed: `X-Data-As-Of` (= `report_date`) and `X-Data-Availability` (= `availability_date`). No per-holding rows — call `/api/data/etf/{ticker}/holdings` for those.\n",
+        "description": "One ETF: `capabilities` (cascade, priced, priced_from, holdings, holdings_as_of, factor_role) and `identifiers` (bw_sym_id, bw_etf_id, figi, cik, ticker; null where unknown) for every known fund — the holdings catalog, the priced ETF return store, the cascade lists, or an ETF row in the symbol registry. 404 with `code: symbol_not_found` only when the ticker is on none of them.\n\nFunds with holdings also carry the latest knowledge-mode metrics — registry-level metadata (`portfolio_id`, `source_kind`, `teo_frequency`, `sponsor`) and the latest aggregate metrics from the canonical PortfolioSurface zarr (`aum_reported`, `aum_erm3`, `coverage_pct`, `n_total_holdings`, `report_date`, `availability_date`). For State Street (SPDR) funds and QQQ, `aum_reported`, `aum_erm3` and `adj_mv` are currently percentages of the fund, not dollars; `weight` and `coverage_pct` are correct for every fund. Bitemporal lineage on response headers — never collapsed: `X-Data-As-Of` (= `report_date`) and `X-Data-Availability` (= `availability_date`). No per-holding rows — call `/api/data/etf/{ticker}/holdings` for those.\n",
         "operationId": "getEtfMetricsDataPlane",
         "tags": [
           "Funds Data Plane"
@@ -18820,7 +18820,8 @@
                             "nullable": true
                           },
                           "adj_mv": {
-                            "type": "number"
+                            "type": "number",
+                            "description": "Market value in dollars. For State Street (SPDR) funds and QQQ this is currently a percentage of the fund, as are aum_reported and aum_erm3; weight is correct."
                           },
                           "weight": {
                             "type": "number",
