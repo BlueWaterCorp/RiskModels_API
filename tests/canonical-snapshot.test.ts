@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { buildCanonicalPortfolioSnapshot } from "@/lib/portfolio/canonical-snapshot";
+import { buildCanonicalPortfolioSnapshot, resolveSnapshotPortfolioToWeights } from "@/lib/portfolio/canonical-snapshot";
 import { runPortfolioRiskComputation } from "@/lib/portfolio/portfolio-risk-core";
-import { fetchBatchHistory, resolveSymbolsByTickers } from "@/lib/dal/risk-engine-v3";
+import { fetchBatchHistory, fetchLatestMetricsWithFallback, resolveSymbolsByTickers } from "@/lib/dal/risk-engine-v3";
 import { getRiskMetadata } from "@/lib/dal/risk-metadata";
 import type { SecurityHistoryRow, SymbolRegistryRow } from "@/lib/dal/risk-engine-v3";
 
@@ -12,7 +12,7 @@ vi.mock("@/lib/portfolio/portfolio-risk-core", async (importOriginal) => {
 
 vi.mock("@/lib/dal/risk-engine-v3", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/dal/risk-engine-v3")>();
-  return { ...actual, fetchBatchHistory: vi.fn(), resolveSymbolsByTickers: vi.fn() };
+  return { ...actual, fetchBatchHistory: vi.fn(), fetchLatestMetricsWithFallback: vi.fn(), resolveSymbolsByTickers: vi.fn() };
 });
 
 vi.mock("@/lib/dal/risk-metadata", () => ({
@@ -242,6 +242,55 @@ describe("buildCanonicalPortfolioSnapshot", () => {
     expect(r.body.attribution.gross.length).toBe(5);
     expect(typeof r.body.risk_summary.time_series_caveat).toBe("string");
     expect(r.body.risk_summary.time_series_caveat).toContain("80%");
+  });
+
+  it("gives a shared model symbol's history to both share classes (GOOG + GOOGL)", async () => {
+    const holding = (ticker: string) => ({ ...mockCoreOk.perTicker.MSFT, weight: 0.5, symbol: "FSYM_GOOG" });
+    vi.mocked(runPortfolioRiskComputation).mockResolvedValue({
+      ...mockCoreOk,
+      weights: new Map([["GOOG", 0.5], ["GOOGL", 0.5]]),
+      perTicker: { GOOG: holding("GOOG"), GOOGL: holding("GOOGL") },
+      summary: { total_positions: 2, resolved: 2, errors: 0 },
+    });
+    const teos = ["2026-01-10", "2026-01-11", "2026-01-12", "2026-01-13", "2026-01-14"];
+    const daily = teos.map(() => ({ g: 0.01, l1: 0.006, l2: 0.0015, l3: 0.0005, rr: 0.002, vol: 0.2 }));
+    vi.mocked(fetchBatchHistory).mockResolvedValue(historyRowsForOneTicker("FSYM_GOOG", teos, daily));
+
+    const r = await buildCanonicalPortfolioSnapshot({
+      positions: [{ ticker: "GOOG", weight: 0.5 }, { ticker: "GOOGL", weight: 0.5 }],
+      lookbackDays: 5,
+      mode: "frozen",
+      benchmark: null,
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    // Both halves carry the series: full coverage, no reweighting caveat.
+    expect(r.body.risk_summary.time_series_caveat).toBeUndefined();
+    expect(r.body.attribution.gross.length).toBe(5);
+    for (const g of r.body.attribution.gross) expect(g).toBeCloseTo(0.01, 10);
+    expect(vi.mocked(fetchBatchHistory).mock.lastCall![0]).toEqual(["FSYM_GOOG"]);
+  });
+
+  it("refuses to value a projected share class's share count at its sibling's price (BRK-A)", async () => {
+    vi.mocked(fetchLatestMetricsWithFallback).mockReset();
+    vi.mocked(resolveSymbolsByTickers).mockResolvedValue(
+      new Map<string, SymbolRegistryRow>([[
+        "BRK-A",
+        {
+          symbol: "FSYM_BRKB", ticker: "BRK-A", name: "Berkshire Hathaway", asset_type: "stock",
+          sector_etf: "XLF", subsector_etf: "KIE", is_adr: false,
+          is_modelled_class: false, modelled_ticker: "BRK-B", share_class: "A", modelled_share_class: "B",
+        },
+      ]]),
+    );
+    const r = await resolveSnapshotPortfolioToWeights([{ ticker: "BRK-A", shares: 2 }]);
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.status).toBe(400);
+    expect(r.details).toEqual([
+      expect.objectContaining({ ticker: "BRK-A", reason: "price_unavailable", detail: expect.stringContaining("BRK-B") }),
+    ]);
+    expect(fetchLatestMetricsWithFallback).not.toHaveBeenCalled();
   });
 
   it("slices to lookback length", async () => {

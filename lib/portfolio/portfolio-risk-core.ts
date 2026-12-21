@@ -176,6 +176,25 @@ export function computePortfolioLstarAttribution(
 }
 
 /** Sum weights of positions naming the same ticker (trimmed, upper-cased), keeping first-seen order. */
+/**
+ * Tickers grouped by model symbol. Share classes the model projects onto one
+ * series (GOOG and GOOGL) share a symbol, so a history row belongs to each.
+ */
+export function groupTickersBySymbol(
+  tickers: readonly string[],
+  symbolFor: (ticker: string) => string | null | undefined,
+): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const t of tickers) {
+    const sym = symbolFor(t);
+    if (!sym) continue;
+    const list = out.get(sym);
+    if (list) list.push(t);
+    else out.set(sym, [t]);
+  }
+  return out;
+}
+
 export function netPositionsByTicker(
   positions: { ticker: string; weight: number }[],
 ): { ticker: string; weight: number }[] {
@@ -487,21 +506,26 @@ export async function runPortfolioRiskComputation(
     const startDate = new Date();
     startDate.setFullYear(startDate.getFullYear() - options.years);
 
-    const symbols = resolvedTickers.map((t) => symbolMap.get(t)!.symbol);
+    const symbols = [...new Set(resolvedTickers.map((t) => symbolMap.get(t)!.symbol))];
     const rows = await fetchBatchHistory(symbols, L3_ER_KEYS, {
       periodicity: "daily",
       startDate: startDate.toISOString().split("T")[0],
       orderBy: "asc",
     });
 
+    // Two holdings can share one model symbol (GOOG and GOOGL): each row
+    // belongs to every ticker on that symbol, not just the first.
+    const tickersBySymbol = groupTickersBySymbol(resolvedTickers, (t) => symbolMap.get(t)?.symbol);
     const byDate = new Map<string, Map<string, Record<string, number | null>>>();
     for (const row of rows) {
+      const tickers = tickersBySymbol.get(row.symbol);
+      if (!tickers) continue;
       if (!byDate.has(row.teo)) byDate.set(row.teo, new Map());
       const dateMap = byDate.get(row.teo)!;
-      const ticker = resolvedTickers.find((t) => symbolMap.get(t)?.symbol === row.symbol);
-      if (!ticker) continue;
-      if (!dateMap.has(ticker)) dateMap.set(ticker, {});
-      dateMap.get(ticker)![row.metric_key] = row.metric_value;
+      for (const ticker of tickers) {
+        if (!dateMap.has(ticker)) dateMap.set(ticker, {});
+        dateMap.get(ticker)![row.metric_key] = row.metric_value;
+      }
     }
 
     timeSeriesData = [];

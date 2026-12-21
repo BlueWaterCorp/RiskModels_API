@@ -13,6 +13,7 @@ import {
   type V3MetricKey,
 } from "@/lib/dal/risk-engine-v3";
 import {
+  groupTickersBySymbol,
   normalizeWeights,
   type MissingWeightedPosition,
   runPortfolioRiskComputation,
@@ -197,9 +198,19 @@ export async function resolveSnapshotPortfolioToWeights(
   }
 
   const notional: { ticker: string; weight: number }[] = [];
-  const unpriced: { ticker: string; shares: number | undefined; reason: string }[] = [];
+  const unpriced: { ticker: string; shares: number | undefined; reason: string; detail?: string }[] = [];
   for (const r of rows) {
-    const latest = await fetchLatestMetricsWithFallback(symMap.get(r.ticker)!.symbol, ["price_close"], "daily");
+    const resolved = symMap.get(r.ticker)!;
+    // A projected class (BRK-A answered by BRK-B's series) has no price of
+    // its own here: the sibling's close would misvalue the share count.
+    if (resolved.is_modelled_class === false) {
+      unpriced.push({
+        ticker: r.ticker, shares: r.shares, reason: "price_unavailable",
+        detail: `${r.ticker} is modelled through ${resolved.modelled_ticker ?? "another share class"}, whose price differs; send this position as a weight.`,
+      });
+      continue;
+    }
+    const latest = await fetchLatestMetricsWithFallback(resolved.symbol, ["price_close"], "daily");
     const px = latest?.metrics?.price_close;
     if (px == null || !Number.isFinite(px) || px <= 0) {
       unpriced.push({ ticker: r.ticker, shares: r.shares, reason: "price_unavailable" });
@@ -494,7 +505,7 @@ export async function buildCanonicalPortfolioSnapshot(input: {
   const startDate = new Date();
   startDate.setUTCFullYear(startDate.getUTCFullYear() - years);
   const startStr = startDate.toISOString().slice(0, 10);
-  const symbols = resolvedTickers.map(symbolFor);
+  const symbols = [...new Set(resolvedTickers.map(symbolFor))];
 
   const rows = await fetchBatchHistory(symbols, RETURN_LAYER_KEYS, {
     periodicity: "daily",
@@ -502,15 +513,18 @@ export async function buildCanonicalPortfolioSnapshot(input: {
     orderBy: "asc",
   });
 
+  // GOOG and GOOGL share one model symbol: give each row to both holdings.
+  const tickersBySymbol = groupTickersBySymbol(resolvedTickers, symbolFor);
   const byDate = new Map<string, Map<string, Record<string, number | null>>>();
   for (const row of rows) {
+    const tickers = tickersBySymbol.get(row.symbol);
+    if (!tickers) continue;
     if (!byDate.has(row.teo)) byDate.set(row.teo, new Map());
     const dm = byDate.get(row.teo)!;
-    const t = resolvedTickers.find((u) => symbolFor(u) === row.symbol);
-    if (!t) continue;
-    if (!dm.has(t)) dm.set(t, {});
-    const cell = dm.get(t)!;
-    cell[row.metric_key] = row.metric_value;
+    for (const t of tickers) {
+      if (!dm.has(t)) dm.set(t, {});
+      dm.get(t)![row.metric_key] = row.metric_value;
+    }
   }
 
   const sortedTeos = Array.from(byDate.keys()).sort();

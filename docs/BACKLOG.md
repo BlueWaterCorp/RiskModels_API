@@ -317,14 +317,6 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
 3. Four tickers (`ARTC`, `PAAC`, `ARTCW`, `CCXIW`) are blocked by `WRONG_REGISTRY_LABELS` until ERM3 corrects the labels. The block lifts by itself; then delete the entries.
 4. A dated book keeps a ticker when today's holder is among conflicting candidates, because some old-ticker records are unreliable.
 
-## RMAPI-60 · Portfolios holding two share classes of one company, or sent as share counts (2026-12-21)
-
-**Impact:** MATERIAL · `GOOG` and `GOOGL` held together lose one holding's history; `BRK-A` sent as a share count is valued at the `BRK-B` price.
-**Needs:** nothing; found by code review and reproduced on fixtures, not yet checked on the live API
-
-1. `runPortfolioRiskComputation` and the canonical snapshot give each history row to the first ticker with that model symbol. Sum weights by symbol first.
-2. The share-count conversion in `canonical-snapshot.ts` reads `price_close` from the sibling class. Return `price_unavailable` instead.
-
 ## RMAPI-61 · Partial books in the Python SDK, and two contract errors (2026-12-21)
 
 **Impact:** IMPROVEMENT · the Python SDK rescales partial books to 100% and totals volatility without the missing names.

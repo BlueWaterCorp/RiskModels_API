@@ -878,7 +878,10 @@ components:
                 type: number
                 format: float
                 exclusiveMinimum: 0
-                description: Share count; converted to weights using latest `price_close`.
+                description: >
+                  Share count; converted to weights using latest `price_close`. A share class
+                  modelled through another class (GOOGL through GOOG, BRK-A through BRK-B) has no
+                  price here and returns 400 `price_unavailable`: send that position as a weight.
         lookback_days:
           type: integer
           minimum: 20
