@@ -41,6 +41,8 @@ const { values: args } = parseArgs({
     send: { type: "boolean", default: false },
     limit: { type: "string" },
     expect: { type: "string" },
+    /** Skip accounts created in [from, to), e.g. 2026-11-03,2026-11-22: a sign-up wave whose addresses bounce (RMAPI-56). */
+    "skip-created": { type: "string" },
   },
 });
 
@@ -118,12 +120,18 @@ async function main() {
     allRows<{ user_id: string }>("email_logs", "user_id", ["email_type", CAMPAIGN]),
     allRows<{ user_id: string; balance_usd: number | string | null }>("agent_accounts", "user_id,balance_usd"),
   ]);
+  const [skipFrom, skipTo] = (args["skip-created"] ?? "").split(",");
+  if (args["skip-created"] && !(skipFrom && skipTo && skipFrom < skipTo)) throw new Error("--skip-created needs <from>,<to> dates.");
+  const wave = new Set(
+    skipFrom ? users.filter((u) => (u.created_at ?? "") >= skipFrom && (u.created_at ?? "") < skipTo!).map((u) => u.id) : [],
+  );
   const { recipients, skipped } = selectAnnouncementRecipients(
     users,
     new Map(engagement.map((e) => [e.user_id, e])),
     new Set(feed.filter((f) => f.unsubscribed_at).map((f) => f.email.toLowerCase())),
     new Set(logged.map((l) => l.user_id)),
     new Set(accounts.filter((a) => Number(a.balance_usd ?? 0) < MIN_BALANCE_USD).map((a) => a.user_id)),
+    wave,
   );
   console.log(JSON.stringify({ accounts: users.length, skipped, eligible: recipients.length }));
   if (!args.send) return;
