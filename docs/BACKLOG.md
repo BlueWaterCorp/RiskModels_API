@@ -314,15 +314,15 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
 **Needs:** Conrad's decision on the rule; no behaviour change before that
 
 1. Cause: `resolveMostRecentHolderRows` in `lib/dal/risk-engine-v3.ts` (#434) keeps the previous answer and sets `ticker_reassigned` when the
-   live holder is not in `ds_daily`. #613 gave `/fundamentals` the same answer.
-2. Count (2026-12-21, that code run over all 5,660 tickers with an open holder and another past one): 8 flagged. `FB`, `MCVT` and `TOPW` answer
-   with a different company that still trades. `ADAMZ`, `ARMN`, `MRLN` and `UCFIW` look like one company under two ids (master data, ERM3);
+   live holder has no registry row under the ticker and is not in `ds_daily`. #613 gave `/fundamentals` the same answer.
+2. Count (2026-12-21, that code run over 5,660 candidate tickers): 8 flagged. `FB`, `MCVT` and `TOPW` answer
+   with a different company whose prices run to 2026-12-18. `ADAMZ`, `ARMN`, `MRLN` and `UCFIW` look like one company under two ids (master data, ERM3);
    `AAM-UN` has no name on the old id. Four more answer with an id that no longer holds the ticker and carry no flag: `ARTC`, `ARTCW`, `CCXIW`,
    `PAAC`. Cause not traced.
 3. Portfolio routes hide it: `/portfolio/risk-index` gives an `FB` position Meta's risk with no flag, and `/portfolio/exposure` counts it as
-   modelled with no flag. `/batch/analyze` and `/metrics` show the flag.
-4. Use: in the request log from 2026-11-21 the only calls found naming one of the 8 were our own on 2026-12-21. Most logged requests carry no ticker, so
-   this does not prove that no customer called one.
+   modelled with no flag. `/metrics` and `/batch/analyze` JSON show the flag;
+   batch CSV and Parquet do not.
+4. Customer impact is unknown.
 5. Proposed rule, not approved: with no date and an uncovered current holder, return no data, name the holder and suggest the former holder's ticker;
    with a date, answer with the holder on that date and end the series when its window ends; the same on every route. A ticker that was renamed
    and not reused must keep working.
