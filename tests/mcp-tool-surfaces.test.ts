@@ -633,8 +633,17 @@ describe("default response size", () => {
     expect(summary.attribution.sum_of_daily_returns.gross_return).toBeNull();
   });
 
-  it("return attribution leaves an unexpected or empty body alone", () => {
-    for (const p of [{ error: "x" }, { dates: [], gross_return: [] }]) expect(compactAttribution(p)).toBe(p);
+  it("return attribution leaves an unexpected body alone", () => {
+    const failed = { error: "x" };
+    expect(compactAttribution(failed)).toBe(failed);
+  });
+
+  it("return attribution for a window with no rows still has a summary, and keeps the reason", () => {
+    const out = compactAttribution({ dates: [], gross_return: [], l3_residual_return: [], history_starts: "2025-03-28" });
+    expect(out).toMatchObject({
+      history_starts: "2025-03-28",
+      summary: { gross_return: { n_days: 0, compounded: null }, attribution: { n_days: 0, sum_of_daily_returns: { gross_return: null } } },
+    });
   });
 
   it("fund snapshot summarizes the daily series, keeps the rest, and restores the rows on request", async () => {

@@ -318,7 +318,7 @@ export function compactReturns(payload: Record<string, unknown>): Record<string,
  */
 export function compactAttribution(payload: Record<string, unknown>): Record<string, unknown> {
   const { dates, gross_return: gross } = payload;
-  if (!Array.isArray(dates) || !Array.isArray(gross) || dates.length === 0) return payload;
+  if (!Array.isArray(dates) || !Array.isArray(gross)) return payload;
   const daily = Object.keys(payload).filter(
     (k) => Array.isArray(payload[k]) && (payload[k] as unknown[]).length === dates.length,
   );
@@ -569,7 +569,7 @@ export function registerRiskModelsTools(
         market_factor_etf: z
           .string()
           .optional()
-          .describe("ETF ticker used as the market factor, e.g. QQQ (default SPY)"),
+          .describe("Label only: the split uses SPY as the market factor whatever is sent, e.g. SPY (default SPY)"),
         include_lstar: z
           .boolean()
           .optional()
