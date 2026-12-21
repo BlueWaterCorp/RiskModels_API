@@ -297,4 +297,4 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
    stop more than a year before their close; 237 of them have no CIK. 291 open ones have no period from 2025-12-31 on; 170 have no CIK.
 3. `SQ` is held by `BW-SVPDJ6JAQTBW9`, EQC Liquidating Trust, with no filings; a reader expects Block (`XYZ`).
 4. API: when the listed security is closed, say so (`delisted`, closing date, company name) and do not serve periods after the close as its own.
-5. 4,696 store rows carry the symbol id as their display ticker (ERM3-204), so `/fundamentals/ACVA` is answered through the resolver.
+5. 4,696 store rows carry the symbol id as their display ticker (ERM3-204). `/fundamentals/ACVA` still answers directly, and `answered_by` never shows an id.
