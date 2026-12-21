@@ -32,7 +32,7 @@ export type MacroFactorsSeriesQueryErr = { ok: false; message: string };
 
 /**
  * Parse URLSearchParams for macro factor series GET.
- * Default range: last 5 calendar years through today (UTC). Default factors: all six canonical keys.
+ * Default range: last 5 calendar years through today (UTC). Default factors: all 18 canonical keys.
  */
 export function parseMacroFactorsSeriesQuery(
   searchParams: URLSearchParams,

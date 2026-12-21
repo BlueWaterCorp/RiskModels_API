@@ -7,6 +7,7 @@ import {
   INCLUDE_HISTORY_MONTHS,
   RISKMODELS_TOOL_NAMES,
   compactFundSnapshot,
+  compactAttribution,
   compactReturns,
   historyStartDate,
   includeFailure,
@@ -23,6 +24,79 @@ import { RiskModelsClient } from "../packages/riskmodels-sdk/src/client";
  * The routing test drives every shared tool through a real RiskModelsClient
  * with a stubbed fetch and pins the REST method + path each one calls.
  */
+
+const NVDA_ATTRIBUTION = {
+  "ticker": "NVDA",
+  "dates": [
+    "2025-12-22",
+    "2025-12-23",
+    "2025-12-24"
+  ],
+  "gross_return": [
+    0.014917892403900623,
+    0.030050767585635185,
+    -0.0031712434720247984
+  ],
+  "l1_factor_return": [
+    0.01125573180615902,
+    0.008257390931248665,
+    0.00635523023083806
+  ],
+  "l2_factor_return": [
+    -0.005536555778235197,
+    -0.0011962009593844414,
+    -0.004378152079880238
+  ],
+  "l3_factor_return": [
+    0.00030411314219236374,
+    0.0001903376542031765,
+    -0.00020178104750812054
+  ],
+  "l1_combined_factor_return": [
+    0.01125573180615902,
+    0.008257390931248665,
+    0.00635523023083806
+  ],
+  "l2_combined_factor_return": [
+    0.005719176027923822,
+    0.0070611899718642235,
+    0.001977078150957823
+  ],
+  "l3_combined_factor_return": [
+    0.006023289170116186,
+    0.0072515276260674,
+    0.0017752971034497023
+  ],
+  "l1_residual_return": [
+    0.003662160597741604,
+    0.02179337665438652,
+    -0.009526473470032215
+  ],
+  "l2_residual_return": [
+    0.009198715910315514,
+    0.022989576682448387,
+    -0.0051483213901519775
+  ],
+  "l3_residual_return": [
+    0.00889460276812315,
+    null,
+    -0.004946540575474501
+  ],
+  "market_factor_etf": "SPY",
+  "universe": "US_EQUITY",
+  "data_source": "zarr",
+  "lstar": [
+    "L3",
+    "L3",
+    "L3"
+  ],
+  "lstar_residual_return": [
+    0.00889460276812315,
+    0.022799238562583923,
+    -0.004946540575474501
+  ],
+  "threshold_used": 0.01
+};
 
 const NPM_TOOLS = [
   "riskmodels_analyze_portfolio",
@@ -528,6 +602,25 @@ describe("default response size", () => {
     for (const payload of [{ data: [day] }, { data: [], reason: "etf_outside_priced_universe" }, { error: "x" }]) {
       expect(compactReturns(payload)).toBe(payload);
     }
+  });
+
+  it("return attribution gives totals that add up, and the days on request", async () => {
+    // First three days of GET /returns-decomposition for NVDA, production, 2026-12-20; day 2's residual blanked.
+    const payload = NVDA_ATTRIBUTION;
+    const get = sdk({ getReturnAttribution: async () => payload }).get("riskmodels_get_return_attribution")!;
+    const body = parse(await get({ ticker: "NVDA" }));
+    expect(body.ticker).toBe("NVDA");
+    expect(body.dates).toBeUndefined();
+    expect(body.summary).toMatchObject({ n_days: 2, n_days_left_out: 1, first_date: payload.dates[0], last_date: payload.dates[2] });
+    const sum = body.summary.sum_of_daily_returns;
+    expect(sum.l1_factor_return + sum.l2_factor_return + sum.l3_factor_return + sum.l3_residual_return).toBeCloseTo(sum.gross_return, 5);
+    expect(body.summary.gross_return_compounded).toBeCloseTo((1 + payload.gross_return[0]!) * (1 + payload.gross_return[2]!) - 1, 5);
+    expect(body.omitted.daily_arrays).toContain("lstar");
+    expect(parse(await get({ ticker: "NVDA", include_daily: true }))).toEqual(payload);
+  });
+
+  it("return attribution leaves an unexpected or empty body alone", () => {
+    for (const p of [{ error: "x" }, { dates: [], gross_return: [] }]) expect(compactAttribution(p)).toBe(p);
   });
 
   it("fund snapshot summarizes the daily series, keeps the rest, and restores the rows on request", async () => {

@@ -311,6 +311,40 @@ export function compactReturns(payload: Record<string, unknown>): Record<string,
 }
 
 /**
+ * GET /returns-decomposition returns 12 or more daily arrays (about 60,000
+ * characters a year), more than MCP clients display. Replace them with period
+ * totals over the days on which every return is present, so the parts still add
+ * up: gross = l1 + l2 + l3 factor + l3 residual, day by day and in the sums.
+ */
+export function compactAttribution(payload: Record<string, unknown>): Record<string, unknown> {
+  const { dates, gross_return: gross } = payload;
+  if (!Array.isArray(dates) || !Array.isArray(gross) || dates.length === 0) return payload;
+  const n = dates.length;
+  const daily = Object.keys(payload).filter((k) => Array.isArray(payload[k]) && (payload[k] as unknown[]).length === n);
+  const series = daily.filter((k) => k.endsWith("_return"));
+  const at = (k: string, i: number) => (payload[k] as unknown[])[i];
+  const days = [...dates.keys()].filter((i) => series.every((k) => Number.isFinite(at(k, i))));
+  if (days.length === 0) return payload;
+  const rest = Object.fromEntries(Object.entries(payload).filter(([k]) => !daily.includes(k)));
+  const round = (x: number) => Number(x.toFixed(6));
+  return {
+    ...rest,
+    summary: {
+      first_date: dates[days[0]!],
+      last_date: dates[days[days.length - 1]!],
+      n_days: days.length,
+      n_days_left_out: n - days.length,
+      gross_return_compounded: round(days.reduce((acc, i) => acc * (1 + (at("gross_return", i) as number)), 1) - 1),
+      sum_of_daily_returns: Object.fromEntries(
+        series.map((k) => [k, round(days.reduce((acc, i) => acc + (at(k, i) as number), 0))]),
+      ),
+      note: "Sums of daily returns are not compounded: gross_return = l1_factor_return + l2_factor_return + l3_factor_return + l3_residual_return.",
+    },
+    omitted: { daily_arrays: daily, how_to_include: "Call again with include_daily: true." },
+  };
+}
+
+/**
  * The fund snapshot's portfolio_daily block is most of its size (272 daily rows
  * for a typical fund). Replace the rows with their count and date range.
  */
@@ -506,7 +540,7 @@ export function registerRiskModelsTools(
       title: "RiskModels Return Attribution (factor vs residual)",
       annotations: READ_ONLY_TOOL_ANNOTATIONS,
       description:
-        "Use when you need each day's return of one stock split into market, sector and subsector factor returns and the residual (stock-specific) return. Not for raw total returns (use riskmodels_get_returns) or residual returns for many stocks (use riskmodels_get_residual_returns). Returns, from GET /returns-decomposition, the daily gross return and its additive components (decimal returns); include_lstar adds the residual series at each day's recommended hedge depth. " +
+        "Use when you need one stock's return split into market, sector and subsector factor returns and the residual (stock-specific) return. Not for raw total returns (use riskmodels_get_returns) or residual returns for many stocks (use riskmodels_get_residual_returns). Returns, from GET /returns-decomposition, the date range, the compounded gross return and, for each component, the sum of its daily returns (decimal; the factor and residual sums add up to the gross sum); include_daily returns every day instead, which is about 60,000 characters a year; include_lstar adds the residual series at each day's recommended hedge depth. " +
         EOD +
         " Price: $0.04 per call plus $0.01 per year of history beyond the first.",
       inputSchema: {
@@ -524,22 +558,27 @@ export function registerRiskModelsTools(
         include_lstar: z
           .boolean()
           .optional()
-          .describe("true adds the lstar level and lstar_residual_return arrays, e.g. true (default false)"),
+          .describe("true adds the residual return at the recommended hedge depth (lstar), e.g. true (default false)"),
+        include_daily: z
+          .boolean()
+          .optional()
+          .describe("true returns every day's gross, factor and residual returns (large), e.g. true (default false: totals for the period)"),
         threshold: z
           .number()
           .optional()
           .describe("Marginal explained-risk threshold for the hedge-depth rule, a fraction, e.g. 0.01 (default 0.01)"),
       },
     },
-    async ({ ticker, years, market_factor_etf, include_lstar, threshold }) =>
-      run(() =>
-        sdk.getReturnAttribution(ticker, {
+    async ({ ticker, years, market_factor_etf, include_lstar, include_daily, threshold }) =>
+      run(async () => {
+        const payload = await sdk.getReturnAttribution(ticker, {
           years,
           marketFactorEtf: market_factor_etf,
           includeLstar: include_lstar,
           threshold,
-        }),
-      ),
+        });
+        return include_daily ? payload : compactAttribution(payload);
+      }),
   );
 
   server.registerTool(
@@ -1393,7 +1432,7 @@ export function registerRiskModelsTools(
       title: "RiskModels ETF",
       annotations: READ_ONLY_TOOL_ANNOTATIONS,
       description:
-        "Use when you want one ETF's registry metadata and portfolio surface, and optionally its largest holdings. Not for finding an ETF ticker (use riskmodels_search) or the ETF's daily returns (use riskmodels_get_returns). Returns { snapshot, holdings }: snapshot from GET /data/etf/{ticker} (every known fund, with capabilities cascade = hedge leg in the SPY/sector/subsector cascade, priced = daily returns and beta to SPY since priced_from, holdings = look-through as of holdings_as_of, plus factor_role and FIGI/CIK/BW identifiers), omitted when snapshot is false; holdings, only when holdings_top is set, from GET /data/etf/{ticker}/holdings. Holdings follow the latest published holdings file; registry refreshed end-of-day. Free (no per-call charge).",
+        "Use when you want one ETF's registry metadata and portfolio surface, and optionally its largest holdings. Not for finding an ETF ticker (use riskmodels_search) or the ETF's daily returns (use riskmodels_get_returns). Returns { snapshot, holdings }: snapshot from GET /data/etf/{ticker} (every known fund, with capabilities cascade = hedge leg in the SPY/sector/subsector cascade, priced = daily returns and beta to SPY since priced_from, holdings = look-through as of holdings_as_of, plus factor_role and FIGI/CIK/BW identifiers), omitted when snapshot is false; holdings, only when holdings_top is set, from GET /data/etf/{ticker}/holdings. Holdings follow the latest published holdings file; registry refreshed end-of-day. For State Street (SPDR) funds and QQQ the holdings amounts are currently percentages of the fund, not dollars; use the weights. Free (no per-call charge).",
       inputSchema: {
         ticker: z.string().min(1).describe("ETF ticker symbol, case-insensitive, e.g. SMH"),
         snapshot: z
@@ -1465,7 +1504,7 @@ export function registerRiskModelsTools(
       title: "RiskModels Macro and Sector ETF Factor Returns",
       annotations: READ_ONLY_TOOL_ANNOTATIONS,
       description:
-        "Use when you need macro factor return series (inflation, term spread, short rates, credit, oil, gold, the dollar, volatility, bitcoin, VIX) or the trailing returns of SPY and the 11 GICS sector SPDR ETFs. Not for a stock's correlation with those factors (use riskmodels_get_macro_correlation) or one ETF's daily return series (use riskmodels_get_returns). kind macro returns daily total returns over a date range (GET /macro-factors); kind sector_etf returns closing price and trailing 1, 21, 63 and 252-day total returns on one date (GET /etf/factor-returns). " +
+        "Use when you need macro factor return series (inflation, term spread, short rates, credit, oil, gold, the dollar, volatility, bitcoin, VIX), style factor ETF return series (momentum, quality, low volatility, value, growth, size, dividend, moat) or the trailing returns of SPY and the 11 GICS sector SPDR ETFs. Not for a stock's correlation with those factors (use riskmodels_get_macro_correlation) or one ETF's daily return series (use riskmodels_get_returns). kind macro returns daily total returns for both groups over a date range (GET /macro-factors); kind sector_etf returns closing price and trailing 1, 21, 63 and 252-day total returns on one date (GET /etf/factor-returns). " +
         EOD +
         " Price: $0.005 per call (macro) or $0.02 per call (sector_etf).",
       inputSchema: {
@@ -1476,7 +1515,7 @@ export function registerRiskModelsTools(
           .string()
           .optional()
           .describe(
-            'kind macro only: comma-separated keys from inflation, term_spread, short_rates, credit, oil, gold, usd, volatility, bitcoin, vix_spot, e.g. "oil,gold,usd" (default all ten)',
+            'kind macro only: comma-separated keys from inflation, term_spread, short_rates, credit, oil, gold, usd, volatility, bitcoin, vix_spot, momentum, quality, low_vol, value, growth, size, dividend, moat, e.g. "oil,gold,usd" (default all 18)',
           ),
         start: isoDate("kind macro only: first date, inclusive (default five years before end)", "2021-01-04"),
         end: isoDate("kind macro only: last date, inclusive (default today)", "2026-06-30"),

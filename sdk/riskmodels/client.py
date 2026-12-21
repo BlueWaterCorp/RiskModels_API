@@ -1547,7 +1547,7 @@ class RiskModelsClient:
         Args:
             ticker: Single ticker or list of tickers to analyze.
             factors: Optional list of macro factor keys (e.g., ["vix", "bitcoin"]).
-                     Defaults to all six factors if not specified.
+                     Defaults to all 18 factors (10 macro, 8 style) if not specified.
             return_type: Which return series to use ("gross", "l1", "l2", "l3_residual").
             window_days: Trailing window for correlation (20-2000).
             method: "pearson" or "spearman".
@@ -1670,7 +1670,7 @@ class RiskModelsClient:
         """GET /macro-factors — daily macro factor returns (no ticker).
 
         Long-format rows from Supabase ``macro_factors``: ``factor_key``, ``teo``, ``return_gross``.
-        Omit ``factors`` to use all six canonical keys. Default range: five calendar years through today (UTC);
+        Omit ``factors`` to use all 18 canonical keys (10 macro, 8 style). Default range: five calendar years through today (UTC);
         server enforces a 20-year maximum span.
 
         Args:

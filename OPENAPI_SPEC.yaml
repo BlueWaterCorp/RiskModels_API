@@ -8578,7 +8578,7 @@ paths:
           required: false
           schema:
             type: string
-          description: Comma-separated factor keys (bitcoin,gold,...); default all six. Same as query param `factor`.
+          description: Comma-separated factor keys (bitcoin,gold,...); default all 18 (10 macro, 8 style). Same as query param `factor`.
         - name: return_type
           in: query
           required: false
@@ -8644,9 +8644,10 @@ paths:
       summary: Macro factor daily return series
       description: >
         Returns long-format rows from Supabase `macro_factors` (`factor_key`, `teo`, `return_gross`) for the
-        requested date range. No stock ticker is required. Omit `factors` to use all ten canonical keys
-        (`inflation`, `term_spread`, `short_rates`, `credit`, `oil`, `gold`, `usd`, `volatility`,
-        `bitcoin`, `vix_spot`); aliases such as `btc` → `bitcoin`, `xau`/`gld` → `gold`, and legacy v1
+        requested date range. No stock ticker is required. Omit `factors` to use all 18 canonical keys:
+        10 macro (`inflation`, `term_spread`, `short_rates`, `credit`, `oil`, `gold`, `usd`, `volatility`,
+        `bitcoin`, `vix_spot`) and 8 style (`momentum`, `quality`, `low_vol`, `value`, `growth`, `size`,
+        `dividend`, `moat`); aliases such as `btc` → `bitcoin`, `xau`/`gld` → `gold`, and legacy v1
         names (`dxy` → `usd`, `vix` → `vix_spot`, `ust10y2y` → `term_spread`) normalize automatically.
         Default date range: from five calendar years before `end` through `end` (UTC date); default `end` is today.
         Maximum span: 20 years. Cost: $0.005 per request.
@@ -12652,6 +12653,8 @@ paths:
         metadata (`portfolio_id`, `source_kind`, `teo_frequency`, `sponsor`) and the latest
         aggregate metrics from the canonical PortfolioSurface zarr (`aum_reported`,
         `aum_erm3`, `coverage_pct`, `n_total_holdings`, `report_date`, `availability_date`).
+        For State Street (SPDR) funds and QQQ, `aum_reported`, `aum_erm3` and `adj_mv` are currently
+        percentages of the fund, not dollars; `weight` and `coverage_pct` are correct for every fund.
         Bitemporal lineage on response headers — never collapsed: `X-Data-As-Of`
         (= `report_date`) and `X-Data-Availability` (= `availability_date`). No
         per-holding rows — call `/api/data/etf/{ticker}/holdings` for those.

@@ -274,17 +274,12 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
 ## RMAPI-52 · MCP descriptions and data that disagree with what the tools return (2026-12-19)
 
 **Impact:** IMPROVEMENT · An agent that trusts the tool text gets something else. Found running all 26 tools on production.
-**Needs:** engineering
+**Needs:** engineering, after Funds republishes
 
-1. `riskmodels_get_factor_returns` (kind macro) and `GET /macro-factors` say the default is ten macro factors; the
-   response has 18, adding momentum, quality, low_vol, value, growth, size, dividend and moat. `riskmodels_get_macro_correlation`
-   also returns 18. Decide which is right and make the text, the OpenAPI spec and the default agree.
-2. `riskmodels_get_etf` for SMH returned holdings as of 2026-11-18 on 2026-12-19. Check whether the published ETF
-   holdings store stopped there or the route reads an old vintage; if the store, move the item to its owner.
-3. `riskmodels_get_filer` gives Parkwood two totals in one response: snapshot `total_aum_usd` $1,182,801,000 (mapped
-   positions) and holdings `total_aum_usd` $1,450,155,000 (as filed). The AUM field clean-up above covers the names.
-4. `riskmodels_get_return_attribution` for one year of one stock returned 70.8 KB (NVDA, 2026-12-19), more than MCP
-   clients display. Return a summary by default and the daily rows on request, as #602 did for `riskmodels_get_returns`.
+1. `riskmodels_get_filer` gives Parkwood two totals in one response: snapshot `total_aum_usd` $1,182,801,000 (mapped
+   positions) and holdings `total_aum_usd` $1,450,155,000 (as filed). RMAPI-46 covers the names.
+2. When FDAG-154 fixes the amounts for State Street funds and QQQ, remove the percentage note from the OpenAPI spec and
+   `riskmodels_get_etf`. Published ETF holdings end 2026-11-18 until FDAG-153 republishes them.
 
 ## RMAPI-56 · Tickers the fundamentals store lists directly: stale, empty or unnamed rows (2026-12-20)
 

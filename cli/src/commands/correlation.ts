@@ -12,7 +12,7 @@ export function correlationCommand(): Command {
     .command("post")
     .description("Batch or single ticker correlation vs macro factors (POST /correlation)")
     .requiredOption("--ticker <sym>", "One ticker, or comma-separated list (max 50)")
-    .option("--factors <list>", "Comma-separated factor keys (default: all six)")
+    .option("--factors <list>", "Comma-separated factor keys (default: all 18, 10 macro and 8 style)")
     .option("--return-type <t>", "gross | l1 | l2 | l3_residual", "l3_residual")
     .option("--window-days <n>", "Rolling window length", "252")
     .option("--method <m>", "pearson | spearman", "pearson")
