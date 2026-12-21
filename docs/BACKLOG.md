@@ -289,7 +289,7 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
 ## RMAPI-56 · Tickers the fundamentals store lists directly: stale, empty or unnamed rows (2026-12-20)
 
 **Impact:** MATERIAL · `/fundamentals` answers these with a normal 200, so a reader cannot tell. Causes traced on 2026-12-20 (production store and `security_master`, single-agent counts).
-**Needs:** ERM3 for the identity records (sent to the ERM3 Agent), then engineering for item 4
+**Needs:** ERM3 for the identity records (ERM3-203 for item 1, ERM3-186 for item 2, ERM3-142 for item 3), then engineering for item 4
 
 1. Filings after the close: 1,289 closed securities have fundamentals for periods more than 100 days past their closing date; 421 share
    a CIK with a live line. `UTX` (closed 2020-06-30) carries RTX's quarters to 2026-09-30. Some are preferred lines or notes of a company that still files.
@@ -297,3 +297,4 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
    stop more than a year before their close; 237 of them have no CIK. 291 open ones have no period from 2025-12-31 on; 170 have no CIK.
 3. `SQ` is held by `BW-SVPDJ6JAQTBW9`, EQC Liquidating Trust, with no filings; a reader expects Block (`XYZ`).
 4. API: when the listed security is closed, say so (`delisted`, closing date, company name) and do not serve periods after the close as its own.
+5. 4,696 store rows carry the symbol id as their display ticker (ERM3-204), so `/fundamentals/ACVA` is answered through the resolver.
