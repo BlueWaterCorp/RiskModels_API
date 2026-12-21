@@ -417,6 +417,47 @@ describe("GET /api/fundamentals/[ticker]", () => {
     expect(vi.mocked(getFundamentalsForTicker).mock.calls.every((c) => c[0] === "GOOGL")).toBe(true);
   });
 
+  it("BRK.A and BRK-A get the same market cap and the same sibling answer", async () => {
+    vi.mocked(getFundamentalsForTicker).mockImplementation(async (t: string) =>
+      t === "BRK-A" ? { ticker: t, rows: [CLEAN_ROW as never] } : null,
+    );
+    vi.mocked(resolveSymbolByTicker).mockImplementation(
+      async (t: string) => (t === "BRK-A" ? { symbol: "BW-A", ticker: t } : SIBLING) as never,
+    );
+    vi.mocked(fetchLatestMetricsWithFallback).mockResolvedValue({
+      teo: "2026-12-18",
+      metrics: { market_cap: 700 },
+    } as never);
+    for (const t of ["BRK.A", "BRK-A"]) {
+      const body = await (await fundamentalsGET(req(`/api/fundamentals/${t}`), fakeContext)).json();
+      expect(body.ticker).toBe(t);
+      expect(body.market_cap.value).toBe(700);
+    }
+
+    // Only the sibling is stored: both spellings reach it, each under its own label.
+    vi.mocked(getFundamentalsForTicker).mockImplementation(async (t: string) =>
+      t === "BW-SIBLING" ? { ticker: t, rows: [CLEAN_ROW as never] } : null,
+    );
+    vi.mocked(resolveSymbolByTicker).mockImplementation(
+      async (t: string) => (t === "BRK-A" ? { ...SIBLING, ticker: t } : null) as never,
+    );
+    for (const t of ["BRK.A", "BRK-A"]) {
+      const body = await (await fundamentalsGET(req(`/api/fundamentals/${t}`), fakeContext)).json();
+      expect(body).toMatchObject({ requested_ticker: t, resolved_via: "share_class_sibling" });
+    }
+  });
+
+  it("a delisted sibling, or a store republished with the ticker, stays 404", async () => {
+    onlyGoogInStore();
+    const sibling = { ...SIBLING, symbol: GOOG_ID, ticker: "GOOGL", modelled_ticker: "GOOG" };
+    vi.mocked(resolveSymbolByTicker).mockResolvedValue({ ...sibling, sibling_delisted: true } as never);
+    expect((await fundamentalsGET(req("/api/fundamentals/GOOGL"), fakeContext)).status).toBe(404);
+
+    vi.mocked(resolveSymbolByTicker).mockResolvedValue(sibling as never);
+    vi.mocked(fundamentalsStoreHas).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    expect((await fundamentalsGET(req("/api/fundamentals/GOOGL"), fakeContext)).status).toBe(404);
+  });
+
   it("a renamed or reassigned ticker stays 404", async () => {
     vi.mocked(getFundamentalsForTicker).mockImplementation(async (t: string) =>
       t.startsWith("BW-") ? { ticker: t, rows: [CLEAN_ROW as never] } : null,

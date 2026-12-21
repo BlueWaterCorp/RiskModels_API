@@ -101,6 +101,19 @@ beforeEach(() => {
 });
 
 describe("ERM3-88 share-class sibling resolution", () => {
+  it("marks a sibling that is itself delisted, for internal callers only (RMAPI-54)", async () => {
+    expect(await resolveSymbolByTicker("GOOGL")).not.toHaveProperty("sibling_delisted");
+    const live = REGISTRY["BRK-B"];
+    REGISTRY["BRK-B"] = { ...live, metadata: { is_delisted: true } };
+    try {
+      const rec = await resolveSymbolByTicker("BRK-A");
+      expect(rec).toMatchObject({ resolved_via: "share_class_sibling", sibling_delisted: true });
+      expect(resolutionDisclosure(rec)).not.toHaveProperty("sibling_delisted");
+    } finally {
+      REGISTRY["BRK-B"] = live;
+    }
+  });
+
   it("GOOGL answers with GOOG's id, flagged share_class_sibling", async () => {
     const rec = await resolveSymbolByTicker("GOOGL");
     expect(rec).toMatchObject({

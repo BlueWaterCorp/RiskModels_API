@@ -28,9 +28,9 @@ type ResolvedRow = NonNullable<Awaited<ReturnType<typeof resolveSymbolByTicker>>
  */
 const CLASS_SPECIFIC_SEC_FACTS = ["eps_basic", "eps_diluted", "shares_outstanding_sec"] as const;
 
-/** BRK.B -> BRK-B; null when the ticker is not in dot-class notation. */
-function dashSpelling(ticker: string): string | null {
-  return /^[A-Z]+\.[A-Z]$/.test(ticker) ? ticker.replace(".", "-") : null;
+/** BRK.B -> BRK-B, the spelling the store and the registry use; other tickers unchanged. */
+export function dashSpelling(ticker: string): string {
+  return /^[A-Z]+\.[A-Z]$/.test(ticker) ? ticker.replace(".", "-") : ticker;
 }
 
 export interface ResolvedFundamentals extends FundamentalsResult {
@@ -45,20 +45,22 @@ export async function getResolvedFundamentals(
   opts: Parameters<typeof getFundamentalsForTicker>[1],
 ): Promise<ResolvedFundamentals | null> {
   const dash = dashSpelling(ticker);
-  for (const key of dash ? [ticker, dash] : [ticker]) {
+  for (const key of new Set([ticker, dash])) {
     const own = await getFundamentalsForTicker(key, opts);
     if (own) return { ticker, rows: own.rows, storeKey: key, resolution: null };
     if ((await fundamentalsStoreHas(key)) !== false) return null;
   }
 
-  const resolution = await resolveSymbolByTicker(ticker);
-  if (!isShareClassSibling(resolution) || !resolution) return null;
+  const resolution = await resolveSymbolByTicker(dash);
+  if (!resolution || !isShareClassSibling(resolution) || resolution.sibling_delisted) return null;
   const sibling = await getFundamentalsForTicker(resolution.symbol, opts);
   if (!sibling) return null;
+  // The store may have been republished with the ticker since it was found missing.
+  if ((await fundamentalsStoreHas(dash)) !== false) return null;
   const rows = sibling.rows.map((row) => {
     const sec_facts = { ...row.sec_facts };
     for (const f of CLASS_SPECIFIC_SEC_FACTS) delete sec_facts[f];
     return { ...row, sec_facts };
   });
-  return { ticker, rows, storeKey: resolution.symbol, resolution };
+  return { ticker, rows, storeKey: resolution.symbol, resolution: { ...resolution, ticker } };
 }

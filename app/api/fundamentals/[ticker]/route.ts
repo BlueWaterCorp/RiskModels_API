@@ -10,7 +10,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCorsHeaders } from "@/lib/cors";
 import { withBilling, BillingContext } from "@/lib/agent/billing-middleware";
-import { getResolvedFundamentals } from "@/lib/dal/fundamentals-subject";
+import { dashSpelling, getResolvedFundamentals } from "@/lib/dal/fundamentals-subject";
 import {
   resolutionDisclosure,
   resolutionDisclosureHeaders,
@@ -57,7 +57,7 @@ async function fetchCurrentMarketCap(
   resolution: Awaited<ReturnType<typeof resolveSymbolByTicker>>,
 ): Promise<number | null> {
   try {
-    const symbolRecord = resolution ?? (await resolveSymbolByTicker(ticker));
+    const symbolRecord = resolution ?? (await resolveSymbolByTicker(dashSpelling(ticker)));
     if (!symbolRecord || isShareClassSibling(symbolRecord)) return null;
     const latest = await fetchLatestMetricsWithFallback(
       symbolRecord.symbol,
