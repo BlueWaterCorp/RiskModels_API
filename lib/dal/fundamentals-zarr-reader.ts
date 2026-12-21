@@ -1234,9 +1234,11 @@ async function readRowPackOnce(ticker: string): Promise<FundamentalsRowPack | nu
   // explicit cost-of-debt proxy. v6 packs cannot support provenance.
   // v8 (ERM3-97): keyed by store_version, so a republish to the same path is a
   // miss at once and never serves the previous build's pack.
+  // v9 (RMAPI-54): a pack may now be read by symbol id, and older code serves the
+  // pack's own ticker label, so the two must not share entries during a rollout.
   // Keyed by resolved bw_sym_id, not display ticker — recycled tickers alias
   // two companies onto one string and must not share a cache entry.
-  const ck = generateCacheKey("fundamentals_zarr", "row_pack_v8", {
+  const ck = generateCacheKey("fundamentals_zarr", "row_pack_v9", {
     symbol: identity.symbol,
     store_version: store.storeVersion,
   });
@@ -1254,6 +1256,31 @@ async function readRowPackOnce(ticker: string): Promise<FundamentalsRowPack | nu
     setCache(ck, pack, FUNDAMENTALS_PACK_TTL).catch(console.error);
   }
   return pack;
+}
+
+/**
+ * Whether the store lists this ticker: true, false, or null when it could not be
+ * read. getFundamentalsForTicker returns null for a failed read as well as for a
+ * missing ticker; only a definite false may let another key answer (RMAPI-54).
+ */
+export async function fundamentalsStoreHas(ticker: string): Promise<boolean | null> {
+  try {
+    const store = await openFundamentalsStore();
+    if (!store) return null;
+    let unread = false;
+    for (const coord of ["unique_ticker", "ticker"] as const) {
+      const values = await readStringCoord(store.grp, coord);
+      // A missing chunk decodes as all-empty labels: that is unread, not absent.
+      if (!values?.some((v) => v !== "")) unread = true;
+      else if (values.includes(ticker)) return true;
+    }
+    if (unread) return null;
+    await assertStoreUnmoved(store);
+    return false;
+  } catch (e) {
+    console.error("[fundamentals-zarr] ticker presence check failed", e);
+    return null;
+  }
 }
 
 /** Test hook: the cached row-pack read the public entry points use. */
@@ -1277,7 +1304,8 @@ export async function getFundamentalsForTicker(
 ): Promise<FundamentalsResult | null> {
   const pack = await readRowPackCached(ticker);
   if (!pack) return null;
-  return { ticker: pack.ticker, rows: buildFundamentalsRows(pack, opts) };
+  // The pack is cached by security, so its own ticker is whichever label was asked for first.
+  return { ticker, rows: buildFundamentalsRows(pack, opts) };
 }
 
 /**

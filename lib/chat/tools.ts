@@ -15,7 +15,8 @@ import {
   readFilerHoldingsTopN,
 } from "@/lib/dal/funds-zarr-reader";
 import { fetchMacroFactorSeriesRows } from "@/lib/dal/macro-factors";
-import { getFundamentalsForTicker } from "@/lib/dal/fundamentals-zarr-reader";
+import { getResolvedFundamentals } from "@/lib/dal/fundamentals-subject";
+import { resolutionDisclosure } from "@/lib/dal/resolution-disclosure";
 import { sanitizeFundamentalsRow } from "@/lib/api/fundamentals-contract";
 import {
   resolveSymbolByTicker,
@@ -297,7 +298,7 @@ async function execGetFundamentals(
   erpSupplied: boolean,
 ) {
   const asOf = args.as_of ?? new Date().toISOString().slice(0, 10);
-  const result = await getFundamentalsForTicker(args.ticker, {
+  const result = await getResolvedFundamentals(args.ticker, {
     asOf,
     periods: args.periods,
     erp: args.erp,
@@ -310,15 +311,23 @@ async function execGetFundamentals(
   const rows = result.rows.map((row) =>
     sanitizeFundamentalsRow(row as unknown as Record<string, unknown>),
   );
-  return shapeFundamentalsToolResult({
-    ticker: result.ticker,
-    asOf,
-    rows,
-    erp: args.erp,
-    erpSupplied,
-    taxRate: 0.21,
-    rfTenor: args.rf_tenor,
-  });
+  return {
+    ...shapeFundamentalsToolResult({
+      ticker: result.ticker,
+      asOf,
+      rows,
+      erp: args.erp,
+      erpSupplied,
+      taxRate: 0.21,
+      rfTenor: args.rf_tenor,
+    }),
+    ...resolutionDisclosure(result.resolution),
+    ...(result.resolution
+      ? {
+          share_class_note: `Data is for ${result.resolution.modelled_ticker}, another share class of the same company. EPS and share counts are left out because they differ by class, not because they are unreported.`,
+        }
+      : {}),
+  };
 }
 
 /** Pure shaping of the get_fundamentals tool payload (unit-tested). */
@@ -356,7 +365,7 @@ export function shapeFundamentalsToolResult(params: {
         "Realized historical data only — no forecasts, targets, or buy/sell signals.",
       point_in_time: `Rows visible only where filed_date <= ${asOf}; filed_date_source 'approx' = period_end + 45 days.`,
       sec_facts:
-        "sec_facts carries raw line items ONLY where the serving cell is SEC EDGAR XBRL; a concept absent for a period means vendor-sourced or unreported there, NOT zero. When asked which values are SEC-sourced, name sec_facts and say they come from SEC filings. As-originally-reported, not restated.",
+        "sec_facts carries raw line items ONLY where the serving cell is SEC EDGAR XBRL; a concept absent for a period means vendor-sourced or unreported there (or left out as share_class_note says), NOT zero. When asked which values are SEC-sourced, name sec_facts and say they come from SEC filings. As-originally-reported, not restated.",
       ratios:
         "Capital-return ratios are TTM on a cash-dividend basis; null when trailing-4-quarter net income <= 0 (not meaningful, not zero).",
       cost_of_capital:
@@ -1137,7 +1146,7 @@ export const CHAT_TOOLS_REGISTRY: ChatToolDef[] = [
     name: "get_fundamentals",
     openaiTool: fnTool(
       "get_fundamentals",
-      "Point-in-time quarterly fundamentals for a US equity: per-period sec_facts (raw line items served ONLY where the cell is SEC XBRL — a missing concept means vendor-sourced/unreported, never zero), derived TTM ratios (ROE, FCF margin, leverage), capital-return ratios (payout/retention/buyback/total-payout/sustainable-growth — null when trailing net income <= 0), the equity-bridge residual (a disclosed PLUG, not a measured line), and cost of capital (rf tenor + request ERP -> cost_of_equity, strict reported-data book-weight WACC, separately labeled PIT-lagged high-quality-market proxy WACC, TTM economic_profit). Rows are visible only where filed_date <= as_of — use as_of for anti-look-ahead backtests or 'what was known then' questions. Realized historical data ONLY: never present anything from this tool as a forecast or a buy/sell view. ERP defaults to 0.05 when omitted, but no ERP opinion is stored; quote usage_notes.cost_of_capital and keep strict and proxy fields distinct.",
+      "Point-in-time quarterly fundamentals for a US equity: per-period sec_facts (raw line items served ONLY where the cell is SEC XBRL — a missing concept means vendor-sourced/unreported, or withheld per share_class_note, never zero), derived TTM ratios (ROE, FCF margin, leverage), capital-return ratios (payout/retention/buyback/total-payout/sustainable-growth — null when trailing net income <= 0), the equity-bridge residual (a disclosed PLUG, not a measured line), and cost of capital (rf tenor + request ERP -> cost_of_equity, strict reported-data book-weight WACC, separately labeled PIT-lagged high-quality-market proxy WACC, TTM economic_profit). Rows are visible only where filed_date <= as_of — use as_of for anti-look-ahead backtests or 'what was known then' questions. Realized historical data ONLY: never present anything from this tool as a forecast or a buy/sell view. ERP defaults to 0.05 when omitted, but no ERP opinion is stored; quote usage_notes.cost_of_capital and keep strict and proxy fields distinct.",
       {
         ticker: {
           type: "string",

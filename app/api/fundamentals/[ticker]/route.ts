@@ -10,8 +10,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCorsHeaders } from "@/lib/cors";
 import { withBilling, BillingContext } from "@/lib/agent/billing-middleware";
+import { dashSpelling, getResolvedFundamentals } from "@/lib/dal/fundamentals-subject";
 import {
-  getFundamentalsForTicker,
+  resolutionDisclosure,
+  resolutionDisclosureHeaders,
+  isShareClassSibling,
+} from "@/lib/dal/resolution-disclosure";
+import {
   getFundamentalsSensitivityGrid,
   DEFAULT_ERP_GRID,
   RF_TENORS,
@@ -45,11 +50,15 @@ import { SERVED_HISTORY_START, historyAvailableFromError } from "@/lib/dal/serve
  * Current market cap (EODHD Exhibit B(e)) from the existing metrics surface —
  * a CURRENT snapshot, not PIT per quarter (the fundamentals store carries no
  * price plane). Best-effort: null on any failure, never fails the request.
+ * Withheld when a sibling share class answers (ERM3-88), as on /metrics.
  */
-async function fetchCurrentMarketCap(ticker: string): Promise<number | null> {
+async function fetchCurrentMarketCap(
+  ticker: string,
+  resolution: Awaited<ReturnType<typeof resolveSymbolByTicker>>,
+): Promise<number | null> {
   try {
-    const symbolRecord = await resolveSymbolByTicker(ticker);
-    if (!symbolRecord) return null;
+    const symbolRecord = resolution ?? (await resolveSymbolByTicker(dashSpelling(ticker)));
+    if (!symbolRecord || isShareClassSibling(symbolRecord)) return null;
     const latest = await fetchLatestMetricsWithFallback(
       symbolRecord.symbol,
       ["market_cap"],
@@ -103,22 +112,23 @@ export const GET = withBilling(
 
     try {
       const fetchStart = performance.now();
-      const [result, sensitivityGrid] = await Promise.all([
-        getFundamentalsForTicker(ticker, {
+      const readGrid = (key: string) =>
+        getFundamentalsSensitivityGrid(key, {
+          asOf,
+          erpGrid: erp_grid ?? DEFAULT_ERP_GRID,
+          rfTenorGrid: rf_tenor_grid ?? RF_TENORS,
+          taxRate: tax_rate,
+        });
+      // Started together, so the rows and the grid read the same opened store.
+      const [result, ownGrid] = await Promise.all([
+        getResolvedFundamentals(ticker, {
           asOf,
           periods,
           erp,
           taxRate: tax_rate,
           rfTenor: rf_tenor,
         }),
-        grid
-          ? getFundamentalsSensitivityGrid(ticker, {
-              asOf,
-              erpGrid: erp_grid ?? DEFAULT_ERP_GRID,
-              rfTenorGrid: rf_tenor_grid ?? RF_TENORS,
-              taxRate: tax_rate,
-            })
-          : Promise.resolve(null),
+        grid ? readGrid(ticker) : Promise.resolve(null),
       ]);
 
       if (!result) {
@@ -131,9 +141,10 @@ export const GET = withBilling(
         return response;
       }
 
-      const [metadata, marketCap] = await Promise.all([
+      const [metadata, marketCap, sensitivityGrid] = await Promise.all([
         getRiskMetadata(),
-        fetchCurrentMarketCap(ticker),
+        fetchCurrentMarketCap(ticker, result.resolution),
+        grid && result.storeKey !== ticker ? readGrid(result.storeKey) : Promise.resolve(ownGrid),
       ]);
 
       // Licensing gate: every row is reduced to the contract allowlist here.
@@ -143,6 +154,7 @@ export const GET = withBilling(
 
       const responseBody = {
         ticker: result.ticker,
+        ...resolutionDisclosure(result.resolution),
         as_of: asOf,
         periods_returned: rows.length,
         rows,
@@ -162,6 +174,7 @@ export const GET = withBilling(
       const response = NextResponse.json(responseBody, {
         headers: {
           ...getCorsHeaders(origin),
+          ...resolutionDisclosureHeaders(result.resolution),
           "Content-Type": "application/json",
           "Cache-Control": "private, max-age=300",
           "X-Data-Fetch-Latency-Ms": String(fetchLatency),

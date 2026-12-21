@@ -182,6 +182,8 @@ export interface SymbolRegistryRow {
    * Absent on ordinary resolutions and on answers kept from before.
    */
   resolved_via?: ResolvedVia;
+  /** Internal, never served: the sibling class that answers is itself flagged delisted in the registry. */
+  sibling_delisted?: true;
   /**
    * One definition everywhere: true when the answering security is closed in
    * security_master or flagged delisted in the registry (`symbols`); false
@@ -776,9 +778,6 @@ export async function resolveSymbolByTicker(
 ): Promise<SymbolRegistryRow | null> {
   const upper = ticker.toUpperCase();
 
-  const tryResolve = async (t: string): Promise<SymbolRegistryRow | null> =>
-    normalizeSymbolRow(await tryResolveRaw(t));
-
   // Every registry row seen for the requested ticker (all dead rows feed the
   // holder pass, not only the pick).
   let directRows: Record<string, unknown>[] = [];
@@ -862,7 +861,8 @@ export async function resolveSymbolByTicker(
     // disclose it — relabelling without those fields is the G.35 defect.
     const resolution = await resolveTicker(upper);
     if (resolution.canonical !== upper) {
-      const result = await tryResolve(resolution.canonical);
+      const raw = await tryResolveRaw(resolution.canonical);
+      const result = normalizeSymbolRow(raw);
       // The canonical row is unknown: nothing may stand in for it.
       if (canonicalReadFailed) return null;
       if (result) {
@@ -877,6 +877,7 @@ export async function resolveSymbolByTicker(
           share_class: resolution.requestedClass,
           modelled_share_class: resolution.modelledClass,
           resolved_via: SHARE_CLASS_SIBLING,
+          ...(raw && isDeadSymbolRow(raw) ? { sibling_delisted: true as const } : {}),
         };
       }
     }

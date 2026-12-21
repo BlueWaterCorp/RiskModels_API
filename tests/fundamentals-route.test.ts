@@ -12,6 +12,7 @@ vi.mock("@/lib/dal/fundamentals-zarr-reader", async (importOriginal) => {
     ...actual,
     getFundamentalsForTicker: vi.fn(),
     getFundamentalsSensitivityGrid: vi.fn(),
+    fundamentalsStoreHas: vi.fn(),
   };
 });
 
@@ -25,6 +26,7 @@ vi.mock("@/lib/dal/risk-metadata", () => ({
 }));
 
 import {
+  fundamentalsStoreHas,
   getFundamentalsForTicker,
   getFundamentalsSensitivityGrid,
 } from "@/lib/dal/fundamentals-zarr-reader";
@@ -112,6 +114,8 @@ const CLEAN_ROW = {
 beforeEach(() => {
   vi.mocked(getFundamentalsForTicker).mockReset();
   vi.mocked(getFundamentalsSensitivityGrid).mockReset();
+  vi.mocked(fundamentalsStoreHas).mockReset();
+  vi.mocked(fundamentalsStoreHas).mockResolvedValue(false);
   vi.mocked(resolveSymbolByTicker).mockReset();
   vi.mocked(fetchLatestMetricsWithFallback).mockReset();
   vi.mocked(getRiskMetadata).mockReset();
@@ -314,5 +318,168 @@ describe("GET /api/fundamentals/[ticker]", () => {
     expect(res.headers.get("Content-Type")).toContain("application/json");
     // Billed per-call surface: response must not be publicly cacheable.
     expect(res.headers.get("Cache-Control")).toContain("private");
+  });
+
+  // RMAPI-54: GOOGL is not in the store; the registry answers it with GOOG.
+  const GOOG_ID = "BW-BBG009S3NB30";
+  function onlyGoogInStore() {
+    vi.mocked(getFundamentalsForTicker).mockImplementation(async (t: string) =>
+      t === GOOG_ID || t === "GOOG"
+        ? {
+            ticker: t,
+            rows: [
+              {
+                ...CLEAN_ROW,
+                sec_facts: Object.fromEntries(
+                  ["eps_basic", "eps_diluted", "shares_outstanding_sec", "revenue"].map((k) => [
+                    k,
+                    { value: 1, source: "us_gaap" },
+                  ]),
+                ),
+              } as never,
+            ],
+          }
+        : null,
+    );
+    vi.mocked(fetchLatestMetricsWithFallback).mockResolvedValue({
+      teo: "2026-12-18",
+      metrics: { market_cap: 3_425_231_175_680 },
+    } as never);
+  }
+
+  it("share-class sibling: GOOGL is answered with GOOG, disclosed, without class-specific values", async () => {
+    onlyGoogInStore();
+    vi.mocked(getFundamentalsSensitivityGrid).mockImplementation(async (t: string) =>
+      t === GOOG_ID ? ({ period_end_date: "2025-09-30", cells: [] } as never) : null,
+    );
+    vi.mocked(resolveSymbolByTicker).mockResolvedValue({
+      symbol: GOOG_ID,
+      ticker: "GOOGL",
+      modelled_ticker: "GOOG",
+      is_modelled_class: false,
+      resolved_via: "share_class_sibling",
+    } as never);
+
+    const res = await fundamentalsGET(req("/api/fundamentals/GOOGL?grid=true"), fakeContext);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("X-Ticker-Holder-Ticker")).toBe("GOOG");
+    const body = await res.json();
+    expect(body).toMatchObject({
+      ticker: "GOOGL",
+      requested_ticker: "GOOGL",
+      modelled_ticker: "GOOG",
+      resolved_via: "share_class_sibling",
+      price_withheld: true,
+    });
+    expect(body.market_cap.value).toBeNull();
+    expect(body.rows).toHaveLength(1);
+    expect(Object.keys(body.rows[0].sec_facts)).toEqual(["revenue"]);
+    expect(body.sensitivity_grid.period_end_date).toBe("2025-09-30");
+    // The internal id is a lookup key only.
+    expect(JSON.stringify(body)).not.toContain(GOOG_ID);
+  });
+
+  const SIBLING = {
+    symbol: "BW-SIBLING",
+    ticker: "BRK.A",
+    modelled_ticker: "BRK-B",
+    resolved_via: "share_class_sibling",
+  };
+
+  it("BRK.A reads the store's BRK-A before any sibling, with no disclosure", async () => {
+    vi.mocked(getFundamentalsForTicker).mockImplementation(async (t: string) =>
+      t === "BRK-A" || t === "BW-SIBLING" ? { ticker: t, rows: [CLEAN_ROW as never] } : null,
+    );
+    vi.mocked(resolveSymbolByTicker).mockResolvedValue(SIBLING as never);
+    const res = await fundamentalsGET(req("/api/fundamentals/BRK.A"), fakeContext);
+    expect(res.status).toBe(200);
+    expect(vi.mocked(getFundamentalsForTicker).mock.calls.map((c) => c[0])).toEqual([
+      "BRK.A",
+      "BRK-A",
+    ]);
+    const body = await res.json();
+    expect(body.ticker).toBe("BRK.A");
+    expect(body).not.toHaveProperty("resolved_via");
+    expect(body).not.toHaveProperty("price_withheld");
+    expect(res.headers.get("X-Ticker-Resolved-Via")).toBeNull();
+  });
+
+  it("a failed read is a miss, never the sibling's data", async () => {
+    onlyGoogInStore();
+    vi.mocked(resolveSymbolByTicker).mockResolvedValue({
+      symbol: GOOG_ID,
+      ticker: "GOOGL",
+      modelled_ticker: "GOOG",
+      resolved_via: "share_class_sibling",
+    } as never);
+    for (const has of [true, null]) {
+      vi.mocked(fundamentalsStoreHas).mockResolvedValue(has);
+      const res = await fundamentalsGET(req("/api/fundamentals/GOOGL"), fakeContext);
+      expect(res.status).toBe(404);
+    }
+    expect(vi.mocked(getFundamentalsForTicker).mock.calls.every((c) => c[0] === "GOOGL")).toBe(true);
+  });
+
+  it("BRK.A and BRK-A get the same market cap and the same sibling answer", async () => {
+    vi.mocked(getFundamentalsForTicker).mockImplementation(async (t: string) =>
+      t === "BRK-A" ? { ticker: t, rows: [CLEAN_ROW as never] } : null,
+    );
+    vi.mocked(resolveSymbolByTicker).mockImplementation(
+      async (t: string) => (t === "BRK-A" ? { symbol: "BW-A", ticker: t } : SIBLING) as never,
+    );
+    vi.mocked(fetchLatestMetricsWithFallback).mockResolvedValue({
+      teo: "2026-12-18",
+      metrics: { market_cap: 700 },
+    } as never);
+    for (const t of ["BRK.A", "BRK-A"]) {
+      const body = await (await fundamentalsGET(req(`/api/fundamentals/${t}`), fakeContext)).json();
+      expect(body.ticker).toBe(t);
+      expect(body.market_cap.value).toBe(700);
+    }
+
+    // Only the sibling is stored: both spellings reach it, each under its own label.
+    vi.mocked(getFundamentalsForTicker).mockImplementation(async (t: string) =>
+      t === "BW-SIBLING" ? { ticker: t, rows: [CLEAN_ROW as never] } : null,
+    );
+    vi.mocked(resolveSymbolByTicker).mockImplementation(
+      async (t: string) => (t === "BRK-A" ? { ...SIBLING, ticker: t } : null) as never,
+    );
+    for (const t of ["BRK.A", "BRK-A"]) {
+      const body = await (await fundamentalsGET(req(`/api/fundamentals/${t}`), fakeContext)).json();
+      expect(body).toMatchObject({ requested_ticker: t, resolved_via: "share_class_sibling" });
+    }
+  });
+
+  it("a delisted sibling, or a store republished with the ticker, stays 404", async () => {
+    onlyGoogInStore();
+    const sibling = { ...SIBLING, symbol: GOOG_ID, ticker: "GOOGL", modelled_ticker: "GOOG" };
+    vi.mocked(resolveSymbolByTicker).mockResolvedValue({ ...sibling, sibling_delisted: true } as never);
+    expect((await fundamentalsGET(req("/api/fundamentals/GOOGL"), fakeContext)).status).toBe(404);
+
+    vi.mocked(resolveSymbolByTicker).mockResolvedValue(sibling as never);
+    vi.mocked(fundamentalsStoreHas).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    expect((await fundamentalsGET(req("/api/fundamentals/GOOGL"), fakeContext)).status).toBe(404);
+  });
+
+  it("a renamed or reassigned ticker stays 404", async () => {
+    vi.mocked(getFundamentalsForTicker).mockImplementation(async (t: string) =>
+      t.startsWith("BW-") ? { ticker: t, rows: [CLEAN_ROW as never] } : null,
+    );
+    // An alias row carries the requested label (FB, answered with Meta's id).
+    vi.mocked(resolveSymbolByTicker).mockResolvedValue({
+      symbol: "BW-BBG000MM2P62",
+      ticker: "FB",
+    } as never);
+    expect((await fundamentalsGET(req("/api/fundamentals/FB"), fakeContext)).status).toBe(404);
+  });
+
+  it("a ticker the store knows is answered directly, with no disclosure fields", async () => {
+    onlyGoogInStore();
+    vi.mocked(resolveSymbolByTicker).mockResolvedValue({ symbol: GOOG_ID, ticker: "GOOG" } as never);
+    const body = await (await fundamentalsGET(req("/api/fundamentals/GOOG"), fakeContext)).json();
+    expect(getFundamentalsForTicker).toHaveBeenCalledTimes(1);
+    expect(body).not.toHaveProperty("resolved_via");
+    expect(body.rows[0].sec_facts).toHaveProperty("eps_basic");
+    expect(body.market_cap.value).toBe(3_425_231_175_680);
   });
 });
