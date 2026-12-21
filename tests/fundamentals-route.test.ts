@@ -12,6 +12,7 @@ vi.mock("@/lib/dal/fundamentals-zarr-reader", async (importOriginal) => {
     ...actual,
     getFundamentalsForTicker: vi.fn(),
     getFundamentalsSensitivityGrid: vi.fn(),
+    fundamentalsStoreHas: vi.fn(),
   };
 });
 
@@ -25,6 +26,7 @@ vi.mock("@/lib/dal/risk-metadata", () => ({
 }));
 
 import {
+  fundamentalsStoreHas,
   getFundamentalsForTicker,
   getFundamentalsSensitivityGrid,
 } from "@/lib/dal/fundamentals-zarr-reader";
@@ -112,6 +114,8 @@ const CLEAN_ROW = {
 beforeEach(() => {
   vi.mocked(getFundamentalsForTicker).mockReset();
   vi.mocked(getFundamentalsSensitivityGrid).mockReset();
+  vi.mocked(fundamentalsStoreHas).mockReset();
+  vi.mocked(fundamentalsStoreHas).mockResolvedValue(false);
   vi.mocked(resolveSymbolByTicker).mockReset();
   vi.mocked(fetchLatestMetricsWithFallback).mockReset();
   vi.mocked(getRiskMetadata).mockReset();
@@ -372,15 +376,51 @@ describe("GET /api/fundamentals/[ticker]", () => {
     expect(JSON.stringify(body)).not.toContain(GOOG_ID);
   });
 
-  it("BRK.B notation is answered with no disclosure; a renamed or reassigned ticker stays 404", async () => {
+  const SIBLING = {
+    symbol: "BW-SIBLING",
+    ticker: "BRK.A",
+    modelled_ticker: "BRK-B",
+    resolved_via: "share_class_sibling",
+  };
+
+  it("BRK.A reads the store's BRK-A before any sibling, with no disclosure", async () => {
+    vi.mocked(getFundamentalsForTicker).mockImplementation(async (t: string) =>
+      t === "BRK-A" || t === "BW-SIBLING" ? { ticker: t, rows: [CLEAN_ROW as never] } : null,
+    );
+    vi.mocked(resolveSymbolByTicker).mockResolvedValue(SIBLING as never);
+    const res = await fundamentalsGET(req("/api/fundamentals/BRK.A"), fakeContext);
+    expect(res.status).toBe(200);
+    expect(vi.mocked(getFundamentalsForTicker).mock.calls.map((c) => c[0])).toEqual([
+      "BRK.A",
+      "BRK-A",
+    ]);
+    const body = await res.json();
+    expect(body.ticker).toBe("BRK.A");
+    expect(body).not.toHaveProperty("resolved_via");
+    expect(body).not.toHaveProperty("price_withheld");
+    expect(res.headers.get("X-Ticker-Resolved-Via")).toBeNull();
+  });
+
+  it("a failed read is a miss, never the sibling's data", async () => {
+    onlyGoogInStore();
+    vi.mocked(resolveSymbolByTicker).mockResolvedValue({
+      symbol: GOOG_ID,
+      ticker: "GOOGL",
+      modelled_ticker: "GOOG",
+      resolved_via: "share_class_sibling",
+    } as never);
+    for (const has of [true, null]) {
+      vi.mocked(fundamentalsStoreHas).mockResolvedValue(has);
+      const res = await fundamentalsGET(req("/api/fundamentals/GOOGL"), fakeContext);
+      expect(res.status).toBe(404);
+    }
+    expect(vi.mocked(getFundamentalsForTicker).mock.calls.every((c) => c[0] === "GOOGL")).toBe(true);
+  });
+
+  it("a renamed or reassigned ticker stays 404", async () => {
     vi.mocked(getFundamentalsForTicker).mockImplementation(async (t: string) =>
       t.startsWith("BW-") ? { ticker: t, rows: [CLEAN_ROW as never] } : null,
     );
-    vi.mocked(resolveSymbolByTicker).mockResolvedValue({ symbol: "BW-X", ticker: "BRK-B" } as never);
-    const ok = await fundamentalsGET(req("/api/fundamentals/BRK.B"), fakeContext);
-    expect(ok.status).toBe(200);
-    expect(await ok.json()).toMatchObject({ ticker: "BRK.B" });
-
     // An alias row carries the requested label (FB, answered with Meta's id).
     vi.mocked(resolveSymbolByTicker).mockResolvedValue({
       symbol: "BW-BBG000MM2P62",

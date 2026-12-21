@@ -5,12 +5,15 @@
  * registry answers through notation (BRK.B) or a share-class sibling (GOOGL,
  * answered with GOOG) missed there and returned 404 while /metrics answered.
  *
- * The store is asked for the requested ticker first, so every ticker it knows
- * is answered exactly as before; only a miss goes through the resolver.
+ * The store is asked for the requested ticker first, then for its dash spelling
+ * (the store's own), so BRK.A and BRK-A always give the same answer. Only a ticker
+ * the store definitely does not list goes to the resolver: a failed read stays a
+ * miss, never another security's data.
  * Renamed, reassigned and delisted tickers (FB, SPLG, CTRA) are still not found:
  * they need a disclosure that names the answering company (RMAPI-55).
  */
 import {
+  fundamentalsStoreHas,
   getFundamentalsForTicker,
   type FundamentalsResult,
 } from "@/lib/dal/fundamentals-zarr-reader";
@@ -25,17 +28,15 @@ type ResolvedRow = NonNullable<Awaited<ReturnType<typeof resolveSymbolByTicker>>
  */
 const CLASS_SPECIFIC_SEC_FACTS = ["eps_basic", "eps_diluted", "shares_outstanding_sec"] as const;
 
-const letters = (t: string) => t.toUpperCase().replace(/[^A-Z0-9]/g, "");
-
-/** Same security, other notation (BRK.B and BRK-B). */
-function isNotationOf(ticker: string, row: ResolvedRow): boolean {
-  return !row.resolved_via && row.ticker !== ticker && letters(row.ticker) === letters(ticker);
+/** BRK.B -> BRK-B; null when the ticker is not in dot-class notation. */
+function dashSpelling(ticker: string): string | null {
+  return /^[A-Z]+\.[A-Z]$/.test(ticker) ? ticker.replace(".", "-") : null;
 }
 
 export interface ResolvedFundamentals extends FundamentalsResult {
-  /** Key that found the row in the store: the ticker, or the resolved symbol id. Never serve it. */
+  /** Key that found the row in the store: the ticker, its dash spelling, or the sibling's symbol id. Never serve it. */
   storeKey: string;
-  /** Registry row that answered, when the requested ticker itself was not in the store. */
+  /** Registry row of the sibling class that answered; null when the security itself did. */
   resolution: ResolvedRow | null;
 }
 
@@ -43,21 +44,21 @@ export async function getResolvedFundamentals(
   ticker: string,
   opts: Parameters<typeof getFundamentalsForTicker>[1],
 ): Promise<ResolvedFundamentals | null> {
-  const direct = await getFundamentalsForTicker(ticker, opts);
-  if (direct) return { ...direct, storeKey: ticker, resolution: null };
+  const dash = dashSpelling(ticker);
+  for (const key of dash ? [ticker, dash] : [ticker]) {
+    const own = await getFundamentalsForTicker(key, opts);
+    if (own) return { ticker, rows: own.rows, storeKey: key, resolution: null };
+    if ((await fundamentalsStoreHas(key)) !== false) return null;
+  }
 
   const resolution = await resolveSymbolByTicker(ticker);
-  if (!resolution) return null;
-  if (!isShareClassSibling(resolution) && !isNotationOf(ticker, resolution)) return null;
-  const result = await getFundamentalsForTicker(resolution.symbol, opts);
-  if (!result) return null;
-
-  const rows = isShareClassSibling(resolution)
-    ? result.rows.map((row) => {
-        const sec_facts = { ...row.sec_facts };
-        for (const f of CLASS_SPECIFIC_SEC_FACTS) delete sec_facts[f];
-        return { ...row, sec_facts };
-      })
-    : result.rows;
+  if (!isShareClassSibling(resolution) || !resolution) return null;
+  const sibling = await getFundamentalsForTicker(resolution.symbol, opts);
+  if (!sibling) return null;
+  const rows = sibling.rows.map((row) => {
+    const sec_facts = { ...row.sec_facts };
+    for (const f of CLASS_SPECIFIC_SEC_FACTS) delete sec_facts[f];
+    return { ...row, sec_facts };
+  });
   return { ticker, rows, storeKey: resolution.symbol, resolution };
 }

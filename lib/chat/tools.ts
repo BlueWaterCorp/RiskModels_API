@@ -322,6 +322,11 @@ async function execGetFundamentals(
       rfTenor: args.rf_tenor,
     }),
     ...resolutionDisclosure(result.resolution),
+    ...(result.resolution
+      ? {
+          share_class_note: `Data is for ${result.resolution.modelled_ticker}, another share class of the same company. EPS and share counts are left out because they differ by class, not because they are unreported.`,
+        }
+      : {}),
   };
 }
 

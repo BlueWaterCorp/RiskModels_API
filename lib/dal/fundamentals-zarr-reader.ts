@@ -1258,6 +1258,31 @@ async function readRowPackOnce(ticker: string): Promise<FundamentalsRowPack | nu
   return pack;
 }
 
+/**
+ * Whether the store lists this ticker: true, false, or null when it could not be
+ * read. getFundamentalsForTicker returns null for a failed read as well as for a
+ * missing ticker; only a definite false may let another key answer (RMAPI-54).
+ */
+export async function fundamentalsStoreHas(ticker: string): Promise<boolean | null> {
+  try {
+    const store = await openFundamentalsStore();
+    if (!store) return null;
+    let unread = false;
+    for (const coord of ["unique_ticker", "ticker"] as const) {
+      const values = await readStringCoord(store.grp, coord);
+      // A missing chunk decodes as all-empty labels: that is unread, not absent.
+      if (!values?.some((v) => v !== "")) unread = true;
+      else if (values.includes(ticker)) return true;
+    }
+    if (unread) return null;
+    await assertStoreUnmoved(store);
+    return false;
+  } catch (e) {
+    console.error("[fundamentals-zarr] ticker presence check failed", e);
+    return null;
+  }
+}
+
 /** Test hook: the cached row-pack read the public entry points use. */
 export const _readRowPackCachedForTest = readRowPackCached;
 

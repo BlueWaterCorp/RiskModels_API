@@ -63,6 +63,7 @@ vi.mock("@/lib/cache/redis", async (importOriginal) => {
 
 import {
   _readRowPackCachedForTest,
+  fundamentalsStoreHas,
   resetFundamentalsStoreCache,
 } from "@/lib/dal/fundamentals-zarr-reader";
 import { resetZarrReleaseSlotCache } from "@/lib/dal/zarr-release-slots";
@@ -125,6 +126,8 @@ function publish(companies: Company[], storeVersion?: string): void {
     "symbol/.zattrs": {},
     "ticker/.zarray": zarray([n], "<U12", ""),
     "ticker/.zattrs": {},
+    "unique_ticker/.zarray": zarray([n], "<U12", ""),
+    "unique_ticker/.zattrs": {},
     "period_end_date/.zarray": zarray([p], "<i8", null),
     "period_end_date/.zattrs": { units: DAY_UNITS },
     "filed_date/.zarray": zarray([n, p], "<i8", null),
@@ -134,6 +137,7 @@ function publish(companies: Company[], storeVersion?: string): void {
   };
   objects.set(`${prefix}/symbol/0`, utf32(companies.map((c) => c.symbol), 12));
   objects.set(`${prefix}/ticker/0`, utf32(companies.map((c) => c.ticker), 12));
+  objects.set(`${prefix}/unique_ticker/0`, utf32(companies.map((c) => c.ticker), 12));
   objects.set(`${prefix}/period_end_date/0`, new Uint8Array(new BigInt64Array(peds.map(day)).buffer));
   objects.set(`${prefix}/filed_date/0.0`, new Uint8Array(filed.buffer));
   objects.set(`${prefix}/revenue/0.0`, new Uint8Array(revenue.buffer));
@@ -283,5 +287,30 @@ describe("fundamentals cache keys carry store_version (ERM3-97)", () => {
     publish([AAPL, MSFT, NVDA], "v2bbbb");
     resetFundamentalsStoreCache();
     expect(revenueOf(await _readRowPackCachedForTest("NVDA"))).toEqual([NVDA.revenue]);
+  });
+});
+
+describe("fundamentalsStoreHas (RMAPI-54)", () => {
+  const prefix = () => `eodhd/${zarrFundamentalsBasename()}`;
+
+  it("tells a listed ticker, a missing one and an unreadable store apart", async () => {
+    publish([AAPL, MSFT], "v1aaaa");
+    expect(await fundamentalsStoreHas("AAPL")).toBe(true);
+    expect(await fundamentalsStoreHas("NVDA")).toBe(false);
+    objects.clear();
+    resetFundamentalsStoreCache();
+    expect(await fundamentalsStoreHas("NVDA")).toBeNull();
+  });
+
+  it("a listed ticker whose filings cannot be read is present, not missing", async () => {
+    publish([AAPL, MSFT], "v1aaaa");
+    objects.delete(`${prefix()}/filed_date/0.0`);
+    expect(await fundamentalsStoreHas("AAPL")).toBe(true);
+  });
+
+  it("an unreadable label coordinate is unknown, not missing", async () => {
+    publish([AAPL, MSFT], "v1aaaa");
+    objects.delete(`${prefix()}/unique_ticker/0`);
+    expect(await fundamentalsStoreHas("NVDA")).toBeNull();
   });
 });
