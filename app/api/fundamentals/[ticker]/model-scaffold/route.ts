@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCorsHeaders } from "@/lib/cors";
 import { withBilling, BillingContext } from "@/lib/agent/billing-middleware";
 import { getResolvedFundamentals } from "@/lib/dal/fundamentals-subject";
-import { resolutionDisclosureHeaders } from "@/lib/dal/resolution-disclosure";
+import { isShareClassSibling, resolutionDisclosureHeaders } from "@/lib/dal/resolution-disclosure";
 import { sanitizeFundamentalsRow } from "@/lib/api/fundamentals-contract";
 import { FundamentalsRequestSchema } from "@/lib/api/schemas";
 import { SERVED_HISTORY_START, historyAvailableFromError } from "@/lib/dal/served-history";
@@ -85,7 +85,10 @@ export const GET = withBilling(async (request: NextRequest, _context: BillingCon
     ) as unknown as ModelScaffoldRow[];
 
     const wb = buildWorkbook(
-      result.ticker ?? ticker,
+      // The file outlives its headers, so the sheet itself names the class that answered.
+      isShareClassSibling(result.resolution)
+        ? `${ticker} (${result.resolution?.modelled_ticker} data, share-class sibling)`
+        : result.ticker,
       rows,
       asOf,
       erpUsed,

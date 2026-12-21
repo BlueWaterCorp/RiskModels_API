@@ -327,7 +327,7 @@ describe("GET /api/fundamentals/[ticker]", () => {
               {
                 ...CLEAN_ROW,
                 sec_facts: Object.fromEntries(
-                  ["eps_basic", "shares_outstanding_sec", "revenue"].map((k) => [
+                  ["eps_basic", "eps_diluted", "shares_outstanding_sec", "revenue"].map((k) => [
                     k,
                     { value: 1, source: "us_gaap" },
                   ]),
@@ -370,6 +370,23 @@ describe("GET /api/fundamentals/[ticker]", () => {
     expect(vi.mocked(getFundamentalsSensitivityGrid).mock.calls[0][0]).toBe(GOOG_ID);
     // The internal id is a lookup key only.
     expect(JSON.stringify(body)).not.toContain(GOOG_ID);
+  });
+
+  it("BRK.B notation is answered with no disclosure; a renamed or reassigned ticker stays 404", async () => {
+    vi.mocked(getFundamentalsForTicker).mockImplementation(async (t: string) =>
+      t.startsWith("BW-") ? { ticker: t, rows: [CLEAN_ROW as never] } : null,
+    );
+    vi.mocked(resolveSymbolByTicker).mockResolvedValue({ symbol: "BW-X", ticker: "BRK-B" } as never);
+    const ok = await fundamentalsGET(req("/api/fundamentals/BRK.B"), fakeContext);
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ ticker: "BRK.B" });
+
+    // An alias row carries the requested label (FB, answered with Meta's id).
+    vi.mocked(resolveSymbolByTicker).mockResolvedValue({
+      symbol: "BW-BBG000MM2P62",
+      ticker: "FB",
+    } as never);
+    expect((await fundamentalsGET(req("/api/fundamentals/FB"), fakeContext)).status).toBe(404);
   });
 
   it("a ticker the store knows is answered directly, with no disclosure fields", async () => {
