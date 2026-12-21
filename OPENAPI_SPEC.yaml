@@ -1207,16 +1207,44 @@ components:
         ticker:
           type: string
           example: AAPL
+        answered_by:
+          type: object
+          description: >
+            Present when the store does not list the requested ticker and another ticker's row
+            answers: whose fundamentals these are. `GOOGL` gives `GOOG`; `FB` gives `META`,
+            Meta Platforms. At least one of the two fields is set.
+          properties:
+            ticker:
+              type: string
+              nullable: true
+              example: META
+            name:
+              type: string
+              nullable: true
         resolved_via:
           type: string
-          enum: [share_class_sibling]
+          enum: [most_recent_holder, share_class_sibling]
           description: >
-            Present only when the requested ticker has no row of its own.
-            `share_class_sibling`: another share class of the same company answers it (e.g.
-            `GOOGL` answered with `GOOG`, named in `modelled_ticker`). The betas are the
-            sibling's, `market_cap.value` is null, and `eps_basic`, `eps_diluted` and
-            `shares_outstanding_sec` are left out of `sec_facts`. Same rule as
-            `GET /metrics/{ticker}`.
+            `share_class_sibling`: another share class of the same company answers. The betas are
+            the sibling's, `market_cap.value` is null, and `eps_basic`, `eps_diluted` and
+            `shares_outstanding_sec` are left out of `sec_facts`. `most_recent_holder`: the
+            security that holds or most recently held the ticker answers. Same rules as
+            `GET /ticker-returns`.
+        delisted:
+          type: boolean
+          description: "With `answered_by`, when known: whether the answering company is delisted. `market_cap.value` is null when `true`."
+        ticker_reassigned:
+          type: boolean
+          description: "`true` when the ticker belongs to another security today, named in `current_holder`, and its previous holder answers (`FB`)."
+        current_holder:
+          type: object
+          description: "With `ticker_reassigned`: the security that holds the ticker today."
+          properties:
+            symbol:
+              type: string
+            name:
+              type: string
+              nullable: true
         requested_ticker:
           type: string
           description: "With `resolved_via: share_class_sibling`: the ticker requested (e.g. `GOOGL`)."
@@ -5951,7 +5979,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/InsufficientBalance"
         "404":
-          description: Neither the ticker nor a live sibling share class has readable fundamentals. Renamed and reassigned tickers are not followed.
+          description: No readable fundamentals for the ticker, or for a sibling share class or former holder that could be named.
           content:
             application/json:
               schema:

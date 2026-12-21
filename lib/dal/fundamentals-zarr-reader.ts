@@ -1283,6 +1283,18 @@ export async function fundamentalsStoreHas(ticker: string): Promise<boolean | nu
   }
 }
 
+/** The store's display ticker for a symbol id, or null when absent or unreadable. */
+export async function fundamentalsStoreTicker(symbol: string): Promise<string | null> {
+  const store = await openFundamentalsStore();
+  if (!store) return null;
+  const [ids, tickers] = await Promise.all([
+    readStringCoord(store.grp, "symbol"),
+    readStringCoord(store.grp, "ticker"),
+  ]);
+  const i = ids?.indexOf(symbol) ?? -1;
+  return i >= 0 ? tickers?.[i] || null : null;
+}
+
 /** Test hook: the cached row-pack read the public entry points use. */
 export const _readRowPackCachedForTest = readRowPackCached;
 

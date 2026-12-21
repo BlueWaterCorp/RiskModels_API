@@ -50,7 +50,8 @@ import { SERVED_HISTORY_START, historyAvailableFromError } from "@/lib/dal/serve
  * Current market cap (EODHD Exhibit B(e)) from the existing metrics surface —
  * a CURRENT snapshot, not PIT per quarter (the fundamentals store carries no
  * price plane). Best-effort: null on any failure, never fails the request.
- * Withheld when a sibling share class answers (ERM3-88), as on /metrics.
+ * Withheld when a sibling share class answers (ERM3-88), as on /metrics, and for
+ * a delisted company, whose last market cap is not current.
  */
 async function fetchCurrentMarketCap(
   ticker: string,
@@ -59,6 +60,7 @@ async function fetchCurrentMarketCap(
   try {
     const symbolRecord = resolution ?? (await resolveSymbolByTicker(dashSpelling(ticker)));
     if (!symbolRecord || isShareClassSibling(symbolRecord)) return null;
+    if (resolution?.delisted) return null;
     const latest = await fetchLatestMetricsWithFallback(
       symbolRecord.symbol,
       ["market_cap"],
@@ -155,6 +157,7 @@ export const GET = withBilling(
       const responseBody = {
         ticker: result.ticker,
         ...resolutionDisclosure(result.resolution),
+        ...(result.answered_by ? { answered_by: result.answered_by } : {}),
         as_of: asOf,
         periods_returned: rows.length,
         rows,
@@ -175,6 +178,9 @@ export const GET = withBilling(
         headers: {
           ...getCorsHeaders(origin),
           ...resolutionDisclosureHeaders(result.resolution),
+          ...(result.answered_by?.ticker
+            ? { "X-Ticker-Holder-Ticker": result.answered_by.ticker }
+            : {}),
           "Content-Type": "application/json",
           "Cache-Control": "private, max-age=300",
           "X-Data-Fetch-Latency-Ms": String(fetchLatency),

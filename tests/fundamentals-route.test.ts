@@ -13,6 +13,7 @@ vi.mock("@/lib/dal/fundamentals-zarr-reader", async (importOriginal) => {
     getFundamentalsForTicker: vi.fn(),
     getFundamentalsSensitivityGrid: vi.fn(),
     fundamentalsStoreHas: vi.fn(),
+    fundamentalsStoreTicker: vi.fn(),
   };
 });
 
@@ -27,6 +28,7 @@ vi.mock("@/lib/dal/risk-metadata", () => ({
 
 import {
   fundamentalsStoreHas,
+  fundamentalsStoreTicker,
   getFundamentalsForTicker,
   getFundamentalsSensitivityGrid,
 } from "@/lib/dal/fundamentals-zarr-reader";
@@ -116,6 +118,8 @@ beforeEach(() => {
   vi.mocked(getFundamentalsSensitivityGrid).mockReset();
   vi.mocked(fundamentalsStoreHas).mockReset();
   vi.mocked(fundamentalsStoreHas).mockResolvedValue(false);
+  vi.mocked(fundamentalsStoreTicker).mockReset();
+  vi.mocked(fundamentalsStoreTicker).mockResolvedValue(null);
   vi.mocked(resolveSymbolByTicker).mockReset();
   vi.mocked(fetchLatestMetricsWithFallback).mockReset();
   vi.mocked(getRiskMetadata).mockReset();
@@ -370,6 +374,7 @@ describe("GET /api/fundamentals/[ticker]", () => {
       modelled_ticker: "GOOG",
       resolved_via: "share_class_sibling",
       price_withheld: true,
+      answered_by: { ticker: "GOOG" },
     });
     expect(body.market_cap.value).toBeNull();
     expect(body.rows).toHaveLength(1);
@@ -461,15 +466,68 @@ describe("GET /api/fundamentals/[ticker]", () => {
     expect((await fundamentalsGET(req("/api/fundamentals/GOOGL"), fakeContext)).status).toBe(404);
   });
 
-  it("a renamed or reassigned ticker stays 404", async () => {
+  // FB: the ticker belongs to a ProShares ETF today; Meta Platforms answers (production rows, 2026-12-20).
+  const FB = {
+    symbol: "BW-BBG000MM2P62",
+    ticker: "FB",
+    name: "Meta Platforms Inc Class A",
+    ticker_reassigned: true,
+    current_holder: { symbol: "BW-BBG01VRMNFB1", name: "ProShares S&P 500 Dynamic Buffer ETF" },
+  };
+  function onlyMetaInStore() {
     vi.mocked(getFundamentalsForTicker).mockImplementation(async (t: string) =>
-      t.startsWith("BW-") ? { ticker: t, rows: [CLEAN_ROW as never] } : null,
+      t === FB.symbol
+        ? {
+            ticker: t,
+            rows: [
+              { ...CLEAN_ROW, sec_facts: { eps_basic: { value: 1, source: "us_gaap" } } } as never,
+            ],
+          }
+        : null,
     );
-    // An alias row carries the requested label (FB, answered with Meta's id).
-    vi.mocked(resolveSymbolByTicker).mockResolvedValue({
-      symbol: "BW-BBG000MM2P62",
-      ticker: "FB",
+    vi.mocked(fundamentalsStoreTicker).mockResolvedValue("META");
+    vi.mocked(fetchLatestMetricsWithFallback).mockResolvedValue({
+      teo: "2026-12-18",
+      metrics: { market_cap: 700 },
     } as never);
+  }
+
+  it("a reassigned ticker is answered with the company named, keeping its own EPS and market cap", async () => {
+    onlyMetaInStore();
+    vi.mocked(resolveSymbolByTicker).mockResolvedValue(FB as never);
+    const res = await fundamentalsGET(req("/api/fundamentals/FB"), fakeContext);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("X-Ticker-Holder-Ticker")).toBe("META");
+    const body = await res.json();
+    expect(body).toMatchObject({
+      ticker: "FB",
+      answered_by: { ticker: "META", name: "Meta Platforms Inc Class A" },
+      ticker_reassigned: true,
+    });
+    expect(body.rows[0].sec_facts).toHaveProperty("eps_basic");
+    expect(body.market_cap.value).toBe(700);
+    expect(JSON.stringify(body)).not.toContain(FB.symbol);
+  });
+
+  it("a delisted company's last market cap is not served as current", async () => {
+    onlyMetaInStore();
+    vi.mocked(resolveSymbolByTicker).mockResolvedValue({
+      ...FB,
+      resolved_via: "most_recent_holder",
+      delisted: true,
+    } as never);
+    const body = await (await fundamentalsGET(req("/api/fundamentals/FB"), fakeContext)).json();
+    expect(body).toMatchObject({ delisted: true, answered_by: { ticker: "META" } });
+    expect(body.market_cap.value).toBeNull();
+  });
+
+  it("an answer that cannot be named, or was not verified, stays 404", async () => {
+    onlyMetaInStore();
+    vi.mocked(resolveSymbolByTicker).mockResolvedValue({ ...FB, resolution_degraded: true } as never);
+    expect((await fundamentalsGET(req("/api/fundamentals/FB"), fakeContext)).status).toBe(404);
+
+    vi.mocked(resolveSymbolByTicker).mockResolvedValue({ ...FB, name: null } as never);
+    vi.mocked(fundamentalsStoreTicker).mockResolvedValue("META_OLD");
     expect((await fundamentalsGET(req("/api/fundamentals/FB"), fakeContext)).status).toBe(404);
   });
 
