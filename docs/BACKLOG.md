@@ -310,7 +310,7 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
 
 ## RMAPI-59 · Reused tickers: say so when the new holder is covered, and serve dated lookups (2026-12-21)
 
-**Impact:** MODERATE · step 1 shipped (see the ledger); a ticker whose current holder we cover still answers with no note that another company held it.
+**Impact:** IMPROVEMENT · step 1 shipped (see the ledger); a ticker whose current holder we cover still answers with no note that another company held it.
 **Needs:** the ERM3 ticker-holder table (ERM3-211); Conrad turns the notes on after seeing fixture results
 
 1. Rule (Conrad, 2026-12-21): undated means today's holder. Holder not covered: no data, with the reason. Holder covered: normal risk plus a note
