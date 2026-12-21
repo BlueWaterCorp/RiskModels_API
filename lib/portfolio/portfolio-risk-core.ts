@@ -439,10 +439,17 @@ export async function runPortfolioRiskComputation(
   const tickerMetrics = new Map<string, Record<string, number | null>>();
   const tickerTeos = new Map<string, string>();
 
+  // One read per model symbol: GOOG and GOOGL must see the same row.
+  const latestBySymbol = new Map<string, ReturnType<typeof fetchLatestMetricsWithFallback>>();
   await Promise.all(
     resolvedTickers.map(async (ticker) => {
       const sym = symbolMap.get(ticker)!;
-      const result = await fetchLatestMetricsWithFallback(sym.symbol, keys, "daily");
+      let pending = latestBySymbol.get(sym.symbol);
+      if (!pending) {
+        pending = fetchLatestMetricsWithFallback(sym.symbol, keys, "daily");
+        latestBySymbol.set(sym.symbol, pending);
+      }
+      const result = await pending;
       if (result && keys.some((key) => key !== "price_close" && Number.isFinite(result.metrics[key]))) {
         tickerMetrics.set(ticker, result.metrics);
         tickerTeos.set(ticker, result.teo);

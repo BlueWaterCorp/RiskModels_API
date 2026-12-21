@@ -83,6 +83,15 @@ describe("runPortfolioRiskComputation with two share classes on one model symbol
     expect(r.perTicker.GOOG.price_withheld).toBeUndefined();
     expect(r.perTicker.GOOGL).toMatchObject({ price_close: null, price_withheld: true, modelled_ticker: "GOOG" });
   });
+
+  it("reads the shared symbol's latest metrics once for both classes", async () => {
+    vi.mocked(fetchLatestMetricsWithFallback).mockClear();
+    await runPortfolioRiskComputation(
+      [{ ticker: "GOOG", weight: 0.5 }, { ticker: "GOOGL", weight: 0.5 }],
+      { timeSeries: false, years: 1, includeHedgeRatios: false },
+    );
+    expect(fetchLatestMetricsWithFallback).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("groupTickersBySymbol", () => {

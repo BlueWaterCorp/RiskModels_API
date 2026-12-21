@@ -25,7 +25,7 @@ function singleTickerPngKey(userId: string, ticker: string) {
   const h = createHash("sha256")
     .update(JSON.stringify({ userId, ticker: ticker.toUpperCase(), format: "png" }))
     .digest("hex");
-  return generateCacheKey("risk_snapshot_png_ticker_v2", h);
+  return generateCacheKey("risk_snapshot_png_ticker_v3", h);
 }
 
 async function buildSingleTickerPng(

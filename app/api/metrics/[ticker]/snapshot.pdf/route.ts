@@ -27,7 +27,7 @@ function singleTickerPdfKey(userId: string, ticker: string) {
     .update(JSON.stringify({ userId, ticker: ticker.toUpperCase() }))
     .digest("hex");
   // _v6: ten largest peer tickers under the equal-weighted cohort bar.
-  return generateCacheKey("risk_snapshot_pdf_ticker_v7", h);
+  return generateCacheKey("risk_snapshot_pdf_ticker_v8", h);
 }
 
 async function buildSingleTickerPdf(

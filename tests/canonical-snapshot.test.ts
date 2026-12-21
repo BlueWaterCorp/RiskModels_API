@@ -245,19 +245,22 @@ describe("buildCanonicalPortfolioSnapshot", () => {
   });
 
   it("gives a shared model symbol's history to both share classes (GOOG + GOOGL)", async () => {
-    const holding = (ticker: string) => ({ ...mockCoreOk.perTicker.MSFT, weight: 0.5, symbol: "FSYM_GOOG" });
+    const holding = (w: number, symbol: string) => ({ ...mockCoreOk.perTicker.MSFT, weight: w, symbol });
     vi.mocked(runPortfolioRiskComputation).mockResolvedValue({
       ...mockCoreOk,
-      weights: new Map([["GOOG", 0.5], ["GOOGL", 0.5]]),
-      perTicker: { GOOG: holding("GOOG"), GOOGL: holding("GOOGL") },
-      summary: { total_positions: 2, resolved: 2, errors: 0 },
+      weights: new Map([["GOOG", 0.3], ["GOOGL", 0.3], ["MSFT", 0.4]]),
+      perTicker: { GOOG: holding(0.3, "FSYM_GOOG"), GOOGL: holding(0.3, "FSYM_GOOG"), MSFT: holding(0.4, "FSYM_MSFT") },
+      summary: { total_positions: 3, resolved: 3, errors: 0 },
     });
     const teos = ["2026-01-10", "2026-01-11", "2026-01-12", "2026-01-13", "2026-01-14"];
     const daily = teos.map(() => ({ g: 0.01, l1: 0.006, l2: 0.0015, l3: 0.0005, rr: 0.002, vol: 0.2 }));
-    vi.mocked(fetchBatchHistory).mockResolvedValue(historyRowsForOneTicker("FSYM_GOOG", teos, daily));
+    vi.mocked(fetchBatchHistory).mockResolvedValue([
+      ...historyRowsForOneTicker("FSYM_GOOG", teos, daily),
+      ...historyRowsForOneTicker("FSYM_MSFT", teos, daily),
+    ]);
 
     const r = await buildCanonicalPortfolioSnapshot({
-      positions: [{ ticker: "GOOG", weight: 0.5 }, { ticker: "GOOGL", weight: 0.5 }],
+      positions: [{ ticker: "GOOG", weight: 0.3 }, { ticker: "GOOGL", weight: 0.3 }, { ticker: "MSFT", weight: 0.4 }],
       lookbackDays: 5,
       mode: "frozen",
       benchmark: null,
@@ -268,11 +271,12 @@ describe("buildCanonicalPortfolioSnapshot", () => {
     expect(r.body.risk_summary.time_series_caveat).toBeUndefined();
     expect(r.body.attribution.gross.length).toBe(5);
     for (const g of r.body.attribution.gross) expect(g).toBeCloseTo(0.01, 10);
-    expect(vi.mocked(fetchBatchHistory).mock.lastCall![0]).toEqual(["FSYM_GOOG"]);
-    // One series held twice is one name for the concentration flag (2 x 50%)
-    // and one residual exposure: no diversification credit.
+    expect(vi.mocked(fetchBatchHistory).mock.lastCall![0]).toEqual(["FSYM_GOOG", "FSYM_MSFT"]);
+    // One series held twice is one name for the concentration flag: 30% + 30%
+    // crosses 40% though neither row does, and MSFT alone sits at 40%.
     expect(r.body.risk_summary.concentration.high_single_name).toBe(true);
-    expect(r.body.snapshot.diversification.correlation_adjusted.residual_er).toBeCloseTo(0.15, 10);
+    // Residual concentration counts Alphabet once: (0.6^2 + 0.4^2) x 15%.
+    expect(r.body.snapshot.diversification.correlation_adjusted.residual_er).toBeCloseTo(0.52 * 0.15, 10);
   });
 
   it("nets repeated lots of one ticker before weighting daily returns and positions", async () => {
