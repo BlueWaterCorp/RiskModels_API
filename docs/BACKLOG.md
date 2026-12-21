@@ -1,6 +1,6 @@
 # RiskModels_API Backlog — OPEN items only
 
-**Id prefix:** `RMAPI` · **Next id:** `RMAPI-59`
+**Id prefix:** `RMAPI` · **Next id:** `RMAPI-60`
 
 **If it is in this file, it is open.** Closed work moves to `LEDGER.md` in the PR that closes it — the PR body says
 `Backlog: closes RMAPI-n` (or `Backlog: none`), and the same diff cuts the item and appends
@@ -307,3 +307,22 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
 1. `market_factor_etf` is copied into the response and never used; the split is always against SPY. Refuse other values, or remove it.
 2. `threshold` is reported as `threshold_used`, but the stored Lstar level and residual, built at 0.01, win whenever they exist
    (`resolveLstarForRow` in `lib/risk/returns-decomposition-service.ts`). Apply it, or refuse other values. Check `/lstar` and `/batch/lstar` too.
+
+## RMAPI-59 · A reused ticker answers with the former holder's current data (2026-12-21)
+
+**Impact:** MATERIAL · `FB` returns Meta's data to 2026-12-18, though Meta left the ticker in June 2022 and an ETF we do not cover holds it now.
+**Needs:** Conrad's decision on the rule; no behaviour change before that
+
+1. Cause: `resolveMostRecentHolderRows` in `lib/dal/risk-engine-v3.ts` (#434) keeps the previous answer and sets `ticker_reassigned` when the
+   live holder has no registry row under the ticker and is not in `ds_daily`. #613 gave `/fundamentals` the same answer.
+2. Count (2026-12-21, that code run over 5,660 candidate tickers): 8 flagged. `FB`, `MCVT` and `TOPW` answer
+   with a different company whose prices run to 2026-12-18. `ADAMZ`, `ARMN`, `MRLN` and `UCFIW` look like one company under two ids (master data, ERM3);
+   `AAM-UN` has no name on the old id. Four more answer with an id that no longer holds the ticker and carry no flag: `ARTC`, `ARTCW`, `CCXIW`,
+   `PAAC`. Cause not traced.
+3. Portfolio routes hide it: `/portfolio/risk-index` gives an `FB` position Meta's risk with no flag, and `/portfolio/exposure` counts it as
+   modelled with no flag. `/metrics` and `/batch/analyze` JSON show the flag;
+   batch CSV and Parquet do not.
+4. Customer impact is unknown.
+5. Proposed rule, not approved: with no date and an uncovered current holder, return no data, name the holder and suggest the former holder's ticker;
+   with a date, answer with the holder on that date and end the series when its window ends; the same on every route. A ticker that was renamed
+   and not reused must keep working.
