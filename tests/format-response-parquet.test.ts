@@ -38,6 +38,20 @@ describe("formatResponse parquet schema inference", () => {
     expect(back[0]!.sector_hr ?? null).toBeNull();
   });
 
+  it("keeps an all-null price_close numeric (withheld share-class price)", async () => {
+    const rows = [{ ticker: "BRK-A", price_close: null, price_withheld: true }, { ticker: "PORTFOLIO", weight: 1 }];
+    const res = await formatResponse({ rows, format: "parquet", filename: "t.parquet" });
+    const tmp = path.join(os.tmpdir(), `fr-test-${randomUUID()}.parquet`);
+    fs.writeFileSync(tmp, Buffer.from(await res.arrayBuffer()));
+    try {
+      const reader = await parquet.ParquetReader.openFile(tmp);
+      expect(reader.schema.fields.price_close.primitiveType).toBe("DOUBLE");
+      await reader.close();
+    } finally {
+      fs.unlinkSync(tmp);
+    }
+  });
+
   it("widens an integer-looking first value to DOUBLE when later values are fractional", async () => {
     const rows = [{ x: 0 }, { x: 1.5 }];
     const res = await formatResponse({ rows, format: "parquet", filename: "t.parquet" });

@@ -13,6 +13,9 @@ import {
   type V3MetricKey,
 } from "@/lib/dal/risk-engine-v3";
 import {
+  groupTickersBySymbol,
+  mergePositionsBySymbol,
+  netPositionsByTicker,
   normalizeWeights,
   type MissingWeightedPosition,
   runPortfolioRiskComputation,
@@ -70,6 +73,8 @@ export type CanonicalSnapshotResponse = {
       ticker: string;
       weight: number;
       symbol: string;
+      /** Ticker whose series answers this holding, when it is another share class (BRK-B for BRK-A). */
+      modelled_ticker?: string;
       teo: string | null;
       l3_mkt_er: number | null;
       l3_sec_er: number | null;
@@ -197,9 +202,19 @@ export async function resolveSnapshotPortfolioToWeights(
   }
 
   const notional: { ticker: string; weight: number }[] = [];
-  const unpriced: { ticker: string; shares: number | undefined; reason: string }[] = [];
+  const unpriced: { ticker: string; shares: number | undefined; reason: string; detail?: string }[] = [];
   for (const r of rows) {
-    const latest = await fetchLatestMetricsWithFallback(symMap.get(r.ticker)!.symbol, ["price_close"], "daily");
+    const resolved = symMap.get(r.ticker)!;
+    // A projected class (BRK-A answered by BRK-B's series) has no price of
+    // its own here: the sibling's close would misvalue the share count.
+    if (resolved.is_modelled_class === false) {
+      unpriced.push({
+        ticker: r.ticker, shares: r.shares, reason: "price_unavailable",
+        detail: `${r.ticker} is modelled through ${resolved.modelled_ticker ?? "another share class"}, whose price differs; send the portfolio as weights.`,
+      });
+      continue;
+    }
+    const latest = await fetchLatestMetricsWithFallback(resolved.symbol, ["price_close"], "daily");
     const px = latest?.metrics?.price_close;
     if (px == null || !Number.isFinite(px) || px <= 0) {
       unpriced.push({ ticker: r.ticker, shares: r.shares, reason: "price_unavailable" });
@@ -209,7 +224,9 @@ export async function resolveSnapshotPortfolioToWeights(
   }
   if (unpriced.length) {
     return {
-      ok: false, error: `Could not resolve price_close for ${unpriced[0].ticker}`, status: 400, details: unpriced,
+      ok: false,
+      error: `Could not resolve price_close for ${unpriced[0].ticker}${unpriced[0].detail ? `: ${unpriced[0].detail}` : ""}`,
+      status: 400, details: unpriced,
     };
   }
   return { ok: true, positions: normalizeWeights(notional) };
@@ -487,14 +504,16 @@ export async function buildCanonicalPortfolioSnapshot(input: {
   const partial = core.errorsList.length > 0;
   // Keep the original frozen weights for complete snapshots. For partial
   // snapshots, use the core's netted weights and whole-book coverage.
-  const weightMap = partial ? core.weights : new Map(submitted.map((p) => [p.ticker, p.weight]));
-  const resolvedTickers = partial ? Object.keys(core.perTicker) : submitted.map((p) => p.ticker);
+  // Repeated lots of one ticker are one holding: net them like the core does.
+  const nettedSubmitted = netPositionsByTicker(submitted);
+  const weightMap = partial ? core.weights : new Map(nettedSubmitted.map((p) => [p.ticker, p.weight]));
+  const resolvedTickers = partial ? Object.keys(core.perTicker) : nettedSubmitted.map((p) => p.ticker);
   const symbolFor = (ticker: string) => String(core.perTicker[ticker].symbol);
 
   const startDate = new Date();
   startDate.setUTCFullYear(startDate.getUTCFullYear() - years);
   const startStr = startDate.toISOString().slice(0, 10);
-  const symbols = resolvedTickers.map(symbolFor);
+  const symbols = [...new Set(resolvedTickers.map(symbolFor))];
 
   const rows = await fetchBatchHistory(symbols, RETURN_LAYER_KEYS, {
     periodicity: "daily",
@@ -502,15 +521,18 @@ export async function buildCanonicalPortfolioSnapshot(input: {
     orderBy: "asc",
   });
 
+  // GOOG and GOOGL share one model symbol: give each row to both holdings.
+  const tickersBySymbol = groupTickersBySymbol(resolvedTickers, symbolFor);
   const byDate = new Map<string, Map<string, Record<string, number | null>>>();
   for (const row of rows) {
+    const tickers = tickersBySymbol.get(row.symbol);
+    if (!tickers) continue;
     if (!byDate.has(row.teo)) byDate.set(row.teo, new Map());
     const dm = byDate.get(row.teo)!;
-    const t = resolvedTickers.find((u) => symbolFor(u) === row.symbol);
-    if (!t) continue;
-    if (!dm.has(t)) dm.set(t, {});
-    const cell = dm.get(t)!;
-    cell[row.metric_key] = row.metric_value;
+    for (const t of tickers) {
+      if (!dm.has(t)) dm.set(t, {});
+      dm.get(t)![row.metric_key] = row.metric_value;
+    }
   }
 
   const sortedTeos = Array.from(byDate.keys()).sort();
@@ -536,7 +558,7 @@ export async function buildCanonicalPortfolioSnapshot(input: {
 
   let timeSeriesCaveat: string | undefined;
   if (teoS.length > 0 && coverageTierUsed < 1 - 1e-9) {
-    timeSeriesCaveat = `Daily return / attribution lines include only dates where at least ${(coverageTierUsed * 100).toFixed(0)}% of portfolio weight had full gross + factor strips; holdings missing that day were dropped and the rest ${partial ? "kept their shares of the whole submitted book" : "were reweighted to sum to one for that day's portfolio return (frozen weights elsewhere)"}.`;
+    timeSeriesCaveat = `Daily return / attribution lines include only dates where at least ${(coverageTierUsed * 100).toFixed(0)}% of ${partial ? "the modelled holdings' weight" : "portfolio weight"} had full gross + factor strips; holdings missing that day were dropped and the rest ${partial ? "kept their shares of the whole submitted book" : "were reweighted to sum to one for that day's portfolio return (frozen weights elsewhere)"}.`;
   }
 
   const { cumulative, drawdown } = compoundAndDrawdown(gS);
@@ -558,6 +580,7 @@ export async function buildCanonicalPortfolioSnapshot(input: {
       ticker: t,
       weight,
       symbol: String(pt.symbol ?? ""),
+      ...(typeof pt.modelled_ticker === "string" ? { modelled_ticker: pt.modelled_ticker } : {}),
       teo: (pt.teo as string) ?? null,
       l3_mkt_er: (pt.l3_mkt_er as number) ?? null,
       l3_sec_er: (pt.l3_sec_er as number) ?? null,
@@ -573,8 +596,13 @@ export async function buildCanonicalPortfolioSnapshot(input: {
   }
   perPositions.sort((a, b) => b.weight - a.weight);
 
-  const maxW = perPositions[0]?.weight;
-  const highSingle = maxW != null && maxW > 0.4;
+  // Share classes on one model series (GOOG + GOOGL) are one name here, and a
+  // missing holding's weight still counts (weightMap keeps it in partial books).
+  const maxW = mergePositionsBySymbol(
+    Array.from(weightMap, ([ticker, weight]) => ({ ticker, weight })),
+    (t) => (core.perTicker[t]?.symbol as string | undefined) ?? null,
+  ).reduce<number | undefined>((m, p) => (m == null || p.weight > m ? p.weight : m), undefined);
+  const highSingle = maxW != null && maxW > 0.4 + 1e-9;
 
   // ── Diversification-adjusted decomposition ───────────────────────────────
   // `core.portfolioER` is the naive position-weighted sum (treats the book as
@@ -619,7 +647,11 @@ export async function buildCanonicalPortfolioSnapshot(input: {
   }
 
   const diversification = computeDiversificationMetrics({
-    positions: partial ? Array.from(weightMap, ([ticker, weight]) => ({ ticker, weight })) : submitted,
+    // GOOG + GOOGL on one series are one residual exposure, not two.
+    positions: mergePositionsBySymbol(
+      Array.from(weightMap, ([ticker, weight]) => ({ ticker, weight })),
+      (t) => (core.perTicker[t]?.symbol as string | undefined) ?? null,
+    ),
     tickerMetrics,
     etfCorrelations,
     windowDays: lookbackDays,

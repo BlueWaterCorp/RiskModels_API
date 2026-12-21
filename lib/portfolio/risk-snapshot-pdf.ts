@@ -112,7 +112,9 @@ export async function buildRiskSnapshotPdfBytes(params: {
   text(headLabel, M, y, 28, serifBold, COL.ink);
   if (isSingle) {
     right(usd(headRow.price_close), width - M, y + 6, 15, monoBold, COL.ink);
-    right("last close", width - M, y - 6, 8, sans, COL.inkFaint);
+    // A class answered by a sibling's series (BRK-A by BRK-B) says so where the close would be.
+    const modelledThrough = typeof headRow.modelled_ticker === "string" ? headRow.modelled_ticker : null;
+    right(modelledThrough ? `modelled through ${modelledThrough}` : "last close", width - M, y - 6, 8, sans, COL.inkFaint);
   }
   y -= 16;
   text(

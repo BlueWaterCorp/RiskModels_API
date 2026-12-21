@@ -20,6 +20,9 @@ export type ResponseFormat = "json" | "parquet" | "csv";
  * on an L1 date) is not mistyped as UTF8. Numeric columns are INT64 only when
  * every value is an integer.
  */
+/** Columns that stay numeric when every value is null (a withheld price_close). */
+const NUMERIC_COLUMNS = new Set(["price_close"]);
+
 function inferParquetSchema(
   rows: Record<string, unknown>[],
 ): Record<string, { type: string; optional?: boolean }> {
@@ -28,7 +31,7 @@ function inferParquetSchema(
   for (const row of rows) {
     for (const [key, value] of Object.entries(row)) {
       if (value === null || value === undefined) {
-        schema[key] ??= { type: "UTF8", optional: true };
+        schema[key] ??= { type: NUMERIC_COLUMNS.has(key) ? "DOUBLE" : "UTF8", optional: true };
         continue;
       }
       if (typed.has(key)) {

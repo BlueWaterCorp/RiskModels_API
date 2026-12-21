@@ -176,6 +176,50 @@ export function computePortfolioLstarAttribution(
 }
 
 /** Sum weights of positions naming the same ticker (trimmed, upper-cased), keeping first-seen order. */
+/**
+ * Tickers grouped by model symbol. Share classes the model projects onto one
+ * series (GOOG and GOOGL) share a symbol, so a history row belongs to each.
+ */
+export function groupTickersBySymbol(
+  tickers: readonly string[],
+  symbolFor: (ticker: string) => string | null | undefined,
+): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const t of tickers) {
+    const sym = symbolFor(t);
+    if (!sym) continue;
+    const list = out.get(sym);
+    if (list) list.push(t);
+    else out.set(sym, [t]);
+  }
+  return out;
+}
+
+/**
+ * Positions with every ticker on one model symbol merged into the first, so
+ * math that squares or pairs weights treats GOOG + GOOGL as one holding of
+ * that series. Tickers without a symbol (dropped positions) pass through.
+ */
+export function mergePositionsBySymbol(
+  positions: readonly { ticker: string; weight: number }[],
+  symbolFor: (ticker: string) => string | null | undefined,
+): { ticker: string; weight: number }[] {
+  const out: { ticker: string; weight: number }[] = [];
+  const bySymbol = new Map<string, { ticker: string; weight: number }>();
+  for (const p of positions) {
+    const sym = symbolFor(p.ticker);
+    const held = sym ? bySymbol.get(sym) : undefined;
+    if (held) {
+      held.weight += p.weight;
+      continue;
+    }
+    const row = { ticker: p.ticker, weight: p.weight };
+    if (sym) bySymbol.set(sym, row);
+    out.push(row);
+  }
+  return out;
+}
+
 export function netPositionsByTicker(
   positions: { ticker: string; weight: number }[],
 ): { ticker: string; weight: number }[] {
@@ -395,10 +439,17 @@ export async function runPortfolioRiskComputation(
   const tickerMetrics = new Map<string, Record<string, number | null>>();
   const tickerTeos = new Map<string, string>();
 
+  // One read per model symbol: GOOG and GOOGL must see the same row.
+  const latestBySymbol = new Map<string, ReturnType<typeof fetchLatestMetricsWithFallback>>();
   await Promise.all(
     resolvedTickers.map(async (ticker) => {
       const sym = symbolMap.get(ticker)!;
-      const result = await fetchLatestMetricsWithFallback(sym.symbol, keys, "daily");
+      let pending = latestBySymbol.get(sym.symbol);
+      if (!pending) {
+        pending = fetchLatestMetricsWithFallback(sym.symbol, keys, "daily");
+        latestBySymbol.set(sym.symbol, pending);
+      }
+      const result = await pending;
       if (result && keys.some((key) => key !== "price_close" && Number.isFinite(result.metrics[key]))) {
         tickerMetrics.set(ticker, result.metrics);
         tickerTeos.set(ticker, result.teo);
@@ -436,7 +487,12 @@ export async function runPortfolioRiskComputation(
       l3_sub_er: m?.l3_sub_er ?? null,
       l3_res_er: m?.l3_res_er ?? null,
       vol_23d: m?.vol_23d ?? null,
-      price_close: m?.price_close ?? null,
+      // A class modelled through a sibling (BRK-A through BRK-B) has no
+      // close of its own here; the sibling's would be the wrong price.
+      price_close: sym.is_modelled_class === false ? null : m?.price_close ?? null,
+      ...(sym.is_modelled_class === false
+        ? { price_withheld: true, modelled_ticker: sym.modelled_ticker ?? null }
+        : {}),
       // Lstar-dispatched residual return + level pick. Surfaced on every
       // per-row payload (cheap — already in MetricsV3); the portfolio-level
       // Lstar-aware attribution further down uses these to dispatch ERs.
@@ -487,21 +543,26 @@ export async function runPortfolioRiskComputation(
     const startDate = new Date();
     startDate.setFullYear(startDate.getFullYear() - options.years);
 
-    const symbols = resolvedTickers.map((t) => symbolMap.get(t)!.symbol);
+    const symbols = [...new Set(resolvedTickers.map((t) => symbolMap.get(t)!.symbol))];
     const rows = await fetchBatchHistory(symbols, L3_ER_KEYS, {
       periodicity: "daily",
       startDate: startDate.toISOString().split("T")[0],
       orderBy: "asc",
     });
 
+    // Two holdings can share one model symbol (GOOG and GOOGL): each row
+    // belongs to every ticker on that symbol, not just the first.
+    const tickersBySymbol = groupTickersBySymbol(resolvedTickers, (t) => symbolMap.get(t)?.symbol);
     const byDate = new Map<string, Map<string, Record<string, number | null>>>();
     for (const row of rows) {
+      const tickers = tickersBySymbol.get(row.symbol);
+      if (!tickers) continue;
       if (!byDate.has(row.teo)) byDate.set(row.teo, new Map());
       const dateMap = byDate.get(row.teo)!;
-      const ticker = resolvedTickers.find((t) => symbolMap.get(t)?.symbol === row.symbol);
-      if (!ticker) continue;
-      if (!dateMap.has(ticker)) dateMap.set(ticker, {});
-      dateMap.get(ticker)![row.metric_key] = row.metric_value;
+      for (const ticker of tickers) {
+        if (!dateMap.has(ticker)) dateMap.set(ticker, {});
+        dateMap.get(ticker)![row.metric_key] = row.metric_value;
+      }
     }
 
     timeSeriesData = [];
