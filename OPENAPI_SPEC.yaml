@@ -11033,7 +11033,9 @@ paths:
       description: >
         List tickers in the universe or search by name/symbol. Free (discovery).
         Use the `mag7` flag to retrieve the MAG7 tickers. Use `include_metadata` for
-        sector and ETF assignment per ticker.
+        sector and ETF assignment per ticker. The whole universe with `include_metadata`
+        needs an API key (still free); search, `mag7`, `array=teo` and the plain symbol
+        list do not.
       operationId: getTickers
       tags: [Utility]
       x-pricing:
@@ -11043,7 +11045,9 @@ paths:
         cost_usd: 0
         currency: USD
         billing_code: ticker_search_v2
-      security: []
+      security:
+        - {}
+        - BearerAuth: []
       parameters:
         - name: array
           in: query
@@ -11074,6 +11078,7 @@ paths:
             Include name, sector, sector ETF, and subsector ETF per ticker. The ETF labels are the
             BW taxonomy's, from the symbols registry: the same sector and subsector ETFs the model's
             L2 / L3 hedges use (`GET /peers` and `POST /decompose` read the same labels).
+            Without `search` or `mag7` this needs an API key.
       responses:
         "200":
           description: Ticker list or search results.
@@ -11155,6 +11160,8 @@ paths:
                             Primary hedge ETF of the security's BW industry, a bare ticker (e.g. `SMH`).
                             Absent when unclassified.
                           example: SMH
+        "401":
+          description: The whole universe with `include_metadata=true` was requested without a valid API key.
 
   /estimate:
     post:

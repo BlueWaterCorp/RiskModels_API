@@ -162,7 +162,7 @@ const TOOLS: Array<{
   },
   {
     name: "riskmodels_search_tickers",
-    description: "Universe search (no auth). GET /api/tickers",
+    description: "Universe search (no auth except the whole universe with include_metadata). GET /api/tickers",
     method: "GET",
     path: "/api/tickers",
     properties: {

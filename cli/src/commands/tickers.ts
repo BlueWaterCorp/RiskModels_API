@@ -7,7 +7,7 @@ import { printResults } from "../lib/display.js";
 
 export function tickersCommand(): Command {
   return new Command("tickers")
-    .description("Ticker universe search (GET /tickers, no auth required)")
+    .description("Ticker universe search (GET /tickers; only the whole universe with --metadata needs a key)")
     .option("--search <q>", "Match symbol or company name")
     .option("--mag7", "MAG7 names only")
     .option("--metadata", "Include sector / ETF metadata")

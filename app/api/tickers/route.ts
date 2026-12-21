@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCorsHeaders } from "@/lib/cors";
+import { authenticateOrRespond } from "@/lib/supabase/auth-helper";
 import { searchTickers } from "@/lib/dal/ticker-search";
 import { fetchTradingCalendar } from "@/lib/dal/risk-engine-v3";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -65,6 +66,10 @@ async function enrichMetadataFromSecurityMaster(
     // Ignore
   }
   return metadataMap;
+}
+
+export async function OPTIONS(request: NextRequest) {
+  return new NextResponse(null, { status: 204, headers: getCorsHeaders(request.headers.get("origin")) });
 }
 
 export async function GET(request: NextRequest) {
@@ -200,6 +205,15 @@ export async function GET(request: NextRequest) {
         );
       }
 
+      // The whole universe with company names and sectors needs an API key or a signed-in user
+      // (RMAPI-10). Search, mag7, trading dates and the bare symbol list stay open.
+      if (includeMetadata) {
+        const auth = await authenticateOrRespond(request, {
+          corsHeaders: { ...getCorsHeaders(origin), "Cache-Control": "private, no-store" },
+        });
+        if ("response" in auth) return auth.response;
+      }
+
       const tickerSet = new Set<string>();
 
       // Primary source: symbols table
@@ -248,10 +262,10 @@ export async function GET(request: NextRequest) {
           { tickers, metadata: metadataMap },
           {
             headers: {
-              "Access-Control-Allow-Origin": "*",
+              ...getCorsHeaders(origin),
               "Content-Type": "application/json",
-              "Cache-Control":
-                "public, s-maxage=300, stale-while-revalidate=600",
+              // Never in a shared cache: it would answer callers without a key.
+              "Cache-Control": "private, no-store",
             },
           },
         );

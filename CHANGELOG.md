@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-20 — Full ticker list with names and sectors needs a key
+
+- `GET /tickers?include_metadata=true` for the whole universe needs an API key or a signed-in session and returns 401 without one. It is still free. `search`, `mag7=true` (with or without metadata), `array=teo` and the plain symbol list still need no key.
+
 ## 2026-12-19 — Recommended hedge with side and dollars
 
 - MCP `riskmodels_decompose` with `dollars` (SDK `hedgePosition`) adds `normalized.recommended_hedge`: the ETF legs at the recommended level, each with `side` (short or long) and positive `dollars`. The existing `hedge_notional` amounts are unchanged; they are the L3 legs and use positive for dollars to short, the opposite sign to `hedge_ratio`.

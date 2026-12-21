@@ -8,7 +8,10 @@ vi.mock("@/lib/dal/risk-engine-v3", () => ({
   fetchTradingCalendar: vi.fn(async () => []),
 }));
 
-import { NextRequest } from "next/server";
+vi.mock("@/lib/supabase/auth-helper", () => ({ authenticateOrRespond: vi.fn() }));
+
+import { NextRequest, NextResponse } from "next/server";
+import { authenticateOrRespond } from "@/lib/supabase/auth-helper";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { GET } from "@/app/api/tickers/route";
 import { searchTickers } from "@/lib/dal/ticker-search";
@@ -104,7 +107,43 @@ function stubSupabase() {
 
 beforeEach(() => {
   mirrorTickers = [];
-  vi.mocked(createAdminClient).mockReturnValue(stubSupabase() as never);
+  vi.mocked(createAdminClient).mockClear().mockReturnValue(stubSupabase() as never);
+  vi.mocked(authenticateOrRespond).mockReset().mockResolvedValue({ user: { id: "u1" } } as never);
+});
+
+describe("GET /api/tickers access", () => {
+  const get = (q: string) => GET(new NextRequest(`http://test/api/tickers${q}`));
+  const refuse = () =>
+    vi.mocked(authenticateOrRespond).mockResolvedValue({
+      response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }),
+    } as never);
+
+  it.each(["?include_metadata=true", "?array=ticker&include_metadata=true", "?search=&include_metadata=true", "?mag7=1&include_metadata=true"])(
+    "the whole universe with metadata is refused without a key: %s",
+    async (q) => {
+      refuse();
+      const res = await get(q);
+      expect(res.status).toBe(401);
+      expect(await res.json()).toEqual({ error: "Unauthorized" });
+      expect(createAdminClient).not.toHaveBeenCalled();
+    },
+  );
+
+  it("a keyed answer is never stored in a shared cache", async () => {
+    const res = await get("?include_metadata=true");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+  });
+
+  it.each(["", "?mag7=true", "?mag7=true&include_metadata=true", "?search=NVDA&include_metadata=true"])(
+    "stays open without a key: %s",
+    async (q) => {
+      refuse();
+      const res = await get(q);
+      expect(res.status).toBe(200);
+      expect(authenticateOrRespond).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("GET /api/tickers?include_metadata=true", () => {

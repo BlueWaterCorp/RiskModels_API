@@ -71,11 +71,6 @@ From the archived master, row O.11 (`BWMACRO/docs/ceo/archive/MASTER_BACKLOG_202
 **Impact:** MATERIAL · `_fund_identity()` falls back silently when `funds.json` missing [`_fund_data.py:603–617`] — returns `{}` so `fund_name=bw_fund_id` (e.g. `BW-FUND-S000004988`) and `equity_style_9box=None` in renders. In Cloud Run, `FUNDS_DAG_DATA_ROOT` is not set so the fallback sibling path doesn't resolve. Same trigger as O.9 — bundle the fix (set the env + bake the JSON to a GCS-mounted root). **Needs:** engineering.
 From the archived master, row P.2 (`BWMACRO/docs/ceo/archive/MASTER_BACKLOG_2026-10.md`; full text and evidence there). Status at archive: P.2: Open — overlaps O.9 operational half.
 
-## RMAPI-10 · `/api/tickers?include_metadata=true` is an unauthenticated whole-universe metadata dump
-
-**Impact:** MATERIAL · `/api/tickers?include_metadata=true` — unauthenticated whole-universe dump of company name + EODHD-derived sector, no limit param, `Access-Control-Allow-Origin: *`, 5-min CDN cache. Reference metadata is B(e)-permitted to *display* but this is neither per-symbol nor authenticated. `mag7=true` variant (7 symbols) is fine. Needs a consumer check first — `lib/llms-txt.ts` documents it as public JSON **Needs:** engineering.
-From the archived master, row V.9 (`BWMACRO/docs/ceo/archive/MASTER_BACKLOG_2026-10.md`; full text and evidence there). Status at archive: V.9: Open. ~2h.
-
 ## RMAPI-11 · EODHD Exhibit B posture: signed PDF links, the free tier, and print-render price columns
 
 **Impact:** MATERIAL · V.11: Verify whether the DD artifact renders price/market cap; V.13: Free tier weakens "authenticated": `POST /api/auth/provision-free` is unauthenticated + self-serve (anonymous user, no identity, no payment), 3 keys/IP/day × …; V.15: `/(print)/render-snapshot` renders a Price column across the holder's portfolio (up to 100 rows) in one authenticated, billed request. **Needs:** DECISION.
