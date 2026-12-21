@@ -288,9 +288,12 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
 
 ## RMAPI-56 · Tickers the fundamentals store lists directly: stale, empty or unnamed rows (2026-12-20)
 
-**Impact:** MATERIAL · `/fundamentals` answers these with a normal 200, so a reader cannot tell. Read on the production store 2026-12-20.
-**Needs:** engineering, with ERM3 for item 1
+**Impact:** MATERIAL · `/fundamentals` answers these with a normal 200, so a reader cannot tell. Causes traced on 2026-12-20 (production store and `security_master`, single-agent counts).
+**Needs:** ERM3 for the identity records (sent to the ERM3 Agent), then engineering for item 4
 
-1. `CTRA` and `COG` end at 2021-09-30, although Coterra Energy traded until 2026-05-07. Find where its later filings went (ERM3).
-2. `SQ` (now `XYZ`) returns no rows and `BBBY` a row without a cost of equity. Decide between an empty 200 and the current ticker's data.
-3. `UTX` returns RTX's rows to 2026-09-30 with no `answered_by`: the store lists it as an older label of the same security.
+1. Filings after the close: 1,289 closed securities have fundamentals for periods more than 100 days past their closing date; 421 share
+   a CIK with a live line. `UTX` (closed 2020-06-30) carries RTX's quarters to 2026-09-30. Some are preferred lines or notes of a company that still files.
+2. Filings that stop early: `CTRA` ends 2021-09-30 (Coterra, `BW-BBG000C3GN47`, closed 2026-03-31, has no CIK). 299 closed securities
+   stop more than a year before their close; 237 of them have no CIK. 291 open ones have no period from 2025-12-31 on; 170 have no CIK.
+3. `SQ` is held by `BW-SVPDJ6JAQTBW9`, EQC Liquidating Trust, with no filings; a reader expects Block (`XYZ`).
+4. API: when the listed security is closed, say so (`delisted`, closing date, company name) and do not serve periods after the close as its own.
