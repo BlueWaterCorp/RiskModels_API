@@ -93,21 +93,27 @@ function stubSupabase() {
         limit = n;
         return q;
       };
-      // Like the database: a page never exceeds the row cap, whatever is asked.
-      let page: [number, number] | null = null;
-      q.range = (from: number, to: number) => {
-        page = [from, Math.min(to + 1, from + rowCap)];
+      // Like the database: no read returns more than the row cap, whatever is asked.
+      // `symbol` is the id column; the fixtures leave it out, so the ticker stands in.
+      let after = "";
+      q.gt = (_col: string, v: string) => {
+        after = v;
         return q;
       };
       const rows = () => {
-        let out = base.filter((r) => filters.every((f) => f(r)));
-        if (page) out = out.slice(...page);
-        return limit === null ? out : out.slice(0, limit);
+        const out = base
+          .filter((r) => filters.every((f) => f(r)))
+          .map((r) => ({ ...r, symbol: r.ticker as string }))
+          .sort((a, b) => (a.symbol < b.symbol ? -1 : 1))
+          .filter((r) => r.symbol > after);
+        return out.slice(0, Math.min(limit ?? Infinity, rowCap));
       };
       q.maybeSingle = async () => ({ data: rows()[0] ?? null, error: null });
       (q as { then?: unknown }).then = (resolve: (v: unknown) => unknown) =>
         Promise.resolve(
-          page && page[0] >= failFrom ? { data: null, error: { message: "timeout" } } : { data: rows(), error: null },
+          failTable === table && (table !== "symbols" || after)
+            ? { data: null, error: { message: "timeout" } }
+            : { data: rows(), error: null },
         ).then(resolve);
       return q;
     },
@@ -115,11 +121,11 @@ function stubSupabase() {
 }
 
 let rowCap = 10_000;
-let failFrom = Infinity;
+let failTable: string | null = null;
 
 beforeEach(() => {
   rowCap = 10_000;
-  failFrom = Infinity;
+  failTable = null;
   mirrorTickers = [];
   vi.mocked(createAdminClient).mockClear().mockReturnValue(stubSupabase() as never);
   vi.mocked(authenticateRequest).mockReset().mockResolvedValue({ user: { id: "u1" }, error: null } as never);
@@ -195,8 +201,14 @@ describe("GET /api/tickers full list", () => {
 
   it("a failed page is an error, not a shorter list", async () => {
     rowCap = 3;
-    failFrom = 3;
+    failTable = "symbols";
     const res = await GET(new NextRequest("http://test/api/tickers"));
+    expect(res.status).toBe(500);
+  });
+
+  it("a failed name lookup is an error for the full list, not a ticker shown as a name", async () => {
+    failTable = "security_master";
+    const res = await GET(new NextRequest("http://test/api/tickers?include_metadata=true"));
     expect(res.status).toBe(500);
   });
 });

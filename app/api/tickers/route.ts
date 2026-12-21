@@ -37,6 +37,8 @@ function firstSubsectorEtf(raw: string | null | undefined): string | undefined {
 async function enrichMetadataFromSecurityMaster(
   metadataMap: Record<string, TickerMetadata>,
   tickers: string[],
+  // The full list fails rather than showing a ticker in place of a name it could not read.
+  strict = false,
 ): Promise<Record<string, TickerMetadata>> {
   const needEnrich = tickers.filter(
     (t) => metadataMap[t] && metadataMap[t].name === t,
@@ -56,6 +58,8 @@ async function enrichMetadataFromSecurityMaster(
           .is("valid_to", null),
       ),
     );
+    const failed = results.find((r) => r.error)?.error;
+    if (failed) throw new Error(`security_master names: ${failed.message}`);
     const data = results.flatMap((r) => r.data ?? []);
     if (data.length > 0) {
       const updated = { ...metadataMap };
@@ -71,8 +75,8 @@ async function enrichMetadataFromSecurityMaster(
       });
       return updated;
     }
-  } catch (_) {
-    // Ignore
+  } catch (error) {
+    if (strict) throw error;
   }
   return metadataMap;
 }
@@ -89,20 +93,18 @@ const KEYED_HEADERS = {
 
 /**
  * Every row of `symbols`. The database returns at most 10,000 rows per request
- * whatever is asked, so read on until an empty page. A failed page throws: a
- * partial list would look complete.
+ * whatever is asked, so read on, after the last id seen, until an empty page. A
+ * failed page throws: a partial list would look complete.
  */
 async function fetchAllSymbols(includeMetadata: boolean): Promise<any[]> {
   const admin = createAdminClient();
-  const columns = includeMetadata ? "ticker, name, sector_etf, subsector_etf, metadata" : "ticker";
+  const columns = includeMetadata ? "symbol, ticker, name, sector_etf, subsector_etf, metadata" : "symbol, ticker";
   const rows: any[] = [];
   for (;;) {
-    const { data, error } = await admin
-      .from("symbols")
-      .select(columns)
-      .order("symbol", { ascending: true })
-      .range(rows.length, rows.length + 9_999);
-    if (error) throw new Error(`symbols page at ${rows.length}: ${error.message}`);
+    let page = admin.from("symbols").select(columns).order("symbol", { ascending: true }).limit(10_000);
+    if (rows.length > 0) page = page.gt("symbol", rows[rows.length - 1].symbol);
+    const { data, error } = await page;
+    if (error) throw new Error(`symbols page after ${rows.length} rows: ${error.message}`);
     if (!data || data.length === 0) break;
     rows.push(...data);
   }
@@ -300,6 +302,7 @@ export async function GET(request: NextRequest) {
         metadataMap = await enrichMetadataFromSecurityMaster(
           metadataMap,
           tickers,
+          true,
         );
 
         return NextResponse.json(
