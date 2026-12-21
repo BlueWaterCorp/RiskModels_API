@@ -8,6 +8,7 @@
  * Response field names use V3 abbreviated convention (V3_DATA_CONTRACT.md).
  */
 
+import type { TickerRefusal } from "@/lib/identity/ticker-policy";
 import { resolveSymbolByTicker, fetchHistoryWithSource, pivotHistory } from '@/lib/dal/risk-engine-v3';
 import { historyStartForPredatingWindow } from '@/lib/risk/history-window';
 
@@ -97,12 +98,12 @@ export class L3DecompositionService {
   async getDecomposition(
     ticker: string,
     marketFactorEtf: string = 'SPY',
-    options?: { years?: number },
+    options?: { years?: number; refusals?: Map<string, TickerRefusal> },
   ): Promise<L3DecompositionResult | null> {
     const upperTicker = ticker.toUpperCase();
     const years = options?.years ?? 1; // allow-default: parameter - omitted history window defaults to one year
 
-    return this.getDecompositionFromSecurityHistory(upperTicker, marketFactorEtf, years);
+    return this.getDecompositionFromSecurityHistory(upperTicker, marketFactorEtf, years, options?.refusals);
   }
 
   /** V3 contract path: daily L3 series from GCS Zarr via `fetchHistory`. */
@@ -110,9 +111,10 @@ export class L3DecompositionService {
     ticker: string,
     marketFactorEtf: string,
     years: number,
+    refusals?: Map<string, TickerRefusal>,
   ): Promise<L3DecompositionResult | null> {
     try {
-      const symbolRecord = await resolveSymbolByTicker(ticker);
+      const symbolRecord = await resolveSymbolByTicker(ticker, { refusals: refusals });
       if (!symbolRecord) return null;
 
       const startDate = new Date();

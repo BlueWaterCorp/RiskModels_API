@@ -95,6 +95,7 @@ describe("GET /api/peers", () => {
     expect(body.warnings).toEqual(RESULT.warnings);
     expect(mockFetch).toHaveBeenCalledWith({
       ticker: "NVDA",
+      refusals: expect.any(Map),
       groupBy: undefined,
       limit: 6,
     });

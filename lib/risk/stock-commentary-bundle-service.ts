@@ -26,6 +26,7 @@
  * the composer.
  */
 
+import type { TickerRefusal } from "@/lib/identity/ticker-policy";
 import {
   resolveSymbolByTicker,
   fetchLatestMetricsWithFallback,
@@ -362,6 +363,7 @@ function absGross(...hrs: Array<number | null | undefined>): number | null {
  * cannot be resolved or has no latest metrics.
  */
 export async function getStockCommentaryBundle(params: {
+  refusals?: Map<string, TickerRefusal>;
   ticker: string;
   window?: string;
 }): Promise<StockCommentaryBundle | null> {
@@ -372,7 +374,7 @@ export async function getStockCommentaryBundle(params: {
     throw new Error(`Invalid window '${params.window ?? ""}'`);
   }
 
-  const symbolRecord = await resolveSymbolByTicker(ticker);
+  const symbolRecord = await resolveSymbolByTicker(ticker, { refusals: params.refusals });
   if (!symbolRecord) return null;
 
   const latest = await fetchLatestMetricsWithFallback(

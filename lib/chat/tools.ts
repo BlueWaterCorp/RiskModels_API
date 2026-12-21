@@ -403,7 +403,7 @@ const RISK_METRIC_KEYS = [
 async function execGetRiskMetrics(args: z.infer<typeof getRiskMetricsArgs>) {
   const { ticker } = args;
   const symbolRecord = await resolveSymbolByTicker(ticker);
-  if (!symbolRecord) {
+  if (!symbolRecord || symbolRecord.resolution_degraded) {
     throw new Error(`Symbol not found for ticker ${ticker}`);
   }
   const latestData = await fetchLatestMetrics(
@@ -508,7 +508,7 @@ async function execCompareTickers(args: z.infer<typeof compareTickersArgs>) {
     args.tickers.map(async (ticker) => {
       try {
         const symbolRecord = await resolveSymbolByTicker(ticker);
-        if (!symbolRecord) {
+        if (!symbolRecord || symbolRecord.resolution_degraded) {
           unresolved.push({ ticker, reason: "symbol not found" });
           return;
         }
@@ -566,7 +566,7 @@ async function execCompareTickers(args: z.infer<typeof compareTickersArgs>) {
 async function execGetHedgeBasket(args: z.infer<typeof getHedgeBasketArgs>) {
   const { ticker, user_segment } = args;
   const symbolRecord = await resolveSymbolByTicker(ticker);
-  if (!symbolRecord) {
+  if (!symbolRecord || symbolRecord.resolution_degraded) {
     throw new Error(`Symbol not found for ticker ${ticker}`);
   }
 

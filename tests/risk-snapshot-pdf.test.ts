@@ -43,6 +43,7 @@ function mockComputationOk(titleTicker = "NVDA"): PortfolioRiskComputationOk {
     volCoverage: 1,
     aggregation: "covered_weights_not_renormalized",
     data_quality_flags: [],
+    weights: new Map([[titleTicker, 1]]),
     perTicker: {
       [titleTicker]: {
         weight: 1,

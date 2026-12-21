@@ -23,6 +23,7 @@
  * not apply. Default θ = 1%.
  */
 
+import type { TickerRefusal } from "@/lib/identity/ticker-policy";
 import {
   resolveSymbolByTicker,
   fetchHistoryWithSource,
@@ -96,6 +97,7 @@ export interface LstarResult {
 }
 
 export interface GetLstarOptions {
+  refusals?: Map<string, TickerRefusal>;
   years?: number;
   threshold?: number;
   axis?: LstarAxis;
@@ -281,7 +283,7 @@ export class LstarService {
     const threshold = options?.threshold ?? LSTAR_DEFAULT_THRESHOLD;
     const axis: LstarAxis = options?.axis ?? "industry";
 
-    const symbolRecord = await resolveSymbolByTicker(upperTicker);
+    const symbolRecord = await resolveSymbolByTicker(upperTicker, { refusals: options?.refusals });
     if (!symbolRecord) return null;
 
     const startDate = new Date();

@@ -125,16 +125,17 @@ export const POST = withBilling(
           );
         }
       }
+      const datedCoverage = datedBookCoverage(submitted, transitions);
       const result = await computePortfolioExposure(positions, {
         lookbackDays: lookback_days,
         basis: hedge_level,
         asOf: as_of,
         topContributors: top_contributors,
         includePositions: include_positions,
+        ...(datedCoverage.dropped.length ? { submittedPositions: submitted, droppedOnTransition: datedCoverage.dropped } : {}),
       });
 
       if ("error" in result) {
-        const datedCoverage = datedBookCoverage(submitted, transitions);
         // No stock with metrics and no ETF held with returns: a 4xx, so not billed.
         return NextResponse.json(
           {
@@ -158,7 +159,6 @@ export const POST = withBilling(
 
       const metadata = await getRiskMetadata();
       const latency = Math.round(performance.now() - fetchStart);
-      const datedCoverage = datedBookCoverage(submitted, transitions);
       const resultWithDatedCoverage = datedCoverage.dropped.length
         ? {
             ...result,

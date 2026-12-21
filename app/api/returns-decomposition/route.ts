@@ -1,3 +1,4 @@
+import { refusalFields, type TickerRefusal } from "@/lib/identity/ticker-policy";
 import { NextRequest, NextResponse } from "next/server";
 import { withBilling, BillingContext } from "@/lib/agent/billing-middleware";
 import {
@@ -62,7 +63,9 @@ export const GET = withBilling(
     try {
       const fetchStart = performance.now();
       const service = getReturnsDecompositionService();
+      const refusals = new Map<string, TickerRefusal>();
       const result = await service.getDecomposition(ticker, market_factor_etf, {
+        refusals,
         years,
         includeLstar,
         threshold,
@@ -70,7 +73,7 @@ export const GET = withBilling(
 
       if (!result) {
         return NextResponse.json(
-          { error: "Not found" },
+          { error: "Not found", ...refusalFields(refusals.get(ticker)) },
           { status: 404, headers: getCorsHeaders(origin) },
         );
       }

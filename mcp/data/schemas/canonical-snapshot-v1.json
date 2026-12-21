@@ -30,6 +30,7 @@
     },
     {
       "title": "CanonicalSnapshotResponseCore",
+      "description": "Weights are shares of the whole submitted book, missing positions included. Daily strips for partial books use covered weights.",
       "type": "object",
       "required": ["snapshot", "time_behavior", "attribution", "risk_summary", "metadata"],
       "properties": {

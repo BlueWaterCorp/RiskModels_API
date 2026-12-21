@@ -103,7 +103,7 @@ function stubSupabase() {
       const rows = () => {
         const out = base
           .filter((r) => filters.every((f) => f(r)))
-          .map((r) => ({ ...r, symbol: r.ticker as string }))
+          .map((r) => ({ ...r, symbol: (r.symbol ?? r.ticker) as string }))
           .sort((a, b) => (a.symbol < b.symbol ? -1 : 1))
           .filter((r) => r.symbol > after);
         return out.slice(0, Math.min(limit ?? Infinity, rowCap));
@@ -197,6 +197,24 @@ describe("GET /api/tickers full list", () => {
     const body = await (await GET(new NextRequest(`http://test/api/tickers${q}`))).json();
     expect(body.tickers).toEqual(SYMBOLS.map((r) => r.ticker as string).sort());
     if (q) expect(Object.keys(body.metadata).sort()).toEqual(body.tickers);
+  });
+
+  it.each(["", "?include_metadata=true"])("omits blocked catalogue pairs: %s", async (q) => {
+    SYMBOLS.push(
+      { ticker: "ARTC", symbol: "BW-C0001005010", name: "Wrong company" },
+      { ticker: "PAAC", symbol: "test-servable-paac", name: "Valid company" },
+    );
+    try {
+      const body = await (await GET(new NextRequest(`http://test/api/tickers${q}`))).json();
+      expect(body.tickers).not.toContain("ARTC");
+      expect(body.tickers).toContain("PAAC");
+      if (q) {
+        expect(body.metadata).not.toHaveProperty("ARTC");
+        expect(body.metadata.PAAC).toEqual({ name: "Valid company" });
+      }
+    } finally {
+      SYMBOLS.splice(-2);
+    }
   });
 
   it("a failed page is an error, not a shorter list", async () => {

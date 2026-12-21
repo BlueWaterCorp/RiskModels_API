@@ -196,13 +196,18 @@ export interface TickerResolution {
   modelledClass: string | null;
 }
 
+/** Canonical spelling of the same security, before any sibling projection. */
+export function normalizeTickerNotation(ticker: string): string {
+  return NOTATION_ALIASES[ticker] ?? ticker;
+}
+
 /** Pure resolution against a given projection table. */
 function resolveAgainst(
   ticker: string,
   projections: Record<string, ClassProjection>,
 ): TickerResolution {
   const requested = (ticker ?? "").trim().toUpperCase();
-  const normalized = NOTATION_ALIASES[requested] ?? requested;
+  const normalized = normalizeTickerNotation(requested);
   const projection = projections[normalized];
 
   if (!projection) {

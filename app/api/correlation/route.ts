@@ -84,7 +84,7 @@ export const POST = withBilling(
 
       if ("error" in result && "status" in result) {
         return NextResponse.json(
-          { error: result.error },
+          { error: result.error, ...(result.reason ? { reason: result.reason, refusal: result.refusal } : {}) },
           { status: result.status, headers: getCorsHeaders(origin) },
         );
       }

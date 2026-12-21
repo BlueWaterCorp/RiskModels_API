@@ -44,7 +44,7 @@
     },
     "ticker_reassigned": {
       "type": "boolean",
-      "description": "true when the security master shows a different security holding the ticker today that the API cannot serve (no registry row under the ticker, no daily history), so the answer is still the previous holder's series (e.g. FB keeps answering Meta while another security holds FB). Absent otherwise."
+      "description": "True when an unmodelled current holder and the returned series represent the same company under different ids."
     },
     "current_holder": {
       "type": "object",

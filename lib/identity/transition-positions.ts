@@ -9,13 +9,16 @@
  * ticker under which today's registry holds the security it became, and reports every rewrite with
  * its event ids and exact ratios.
  *
- * Tickers that resolve on the held date follow the original reviewed-event behavior. For an
+ * Reviewed events carry resolved holdings forward. An unreviewed change to a different
+ * company drops the holding. For an
  * explicitly dated book, only an unresolved ticker is mapped from its current security back to the
  * held date, and only a dated security-master row can prove that the security existed then.
  * Positions carry dollar values, which a ratio does not change; a split into several securities
  * (spin-off) cannot be priced here and is reported `unsupported` with the position left as submitted.
  * A position that cannot be mapped safely, became cash or was cancelled is dropped and reported.
  */
+import { isDeadSymbolRow } from "@/lib/dal/risk-engine-v3";
+import { normalizeCik } from "@/lib/identity/ticker-policy";
 import { loadEvents, type IdentityAnswer, type IdentitySource } from "@/lib/identity/resolve";
 import {
   applyEvents,
@@ -85,7 +88,7 @@ type MasterRow = {
   valid_to: string | null;
   merged_into: string | null;
 };
-type SymbolRow = { symbol: string; ticker: string | null; name: string | null };
+type SymbolRow = { symbol: string; ticker: string | null; name: string | null; metadata?: unknown };
 type TransitionEvidence = {
   aliases: AliasRow[];
   masters: MasterRow[];
@@ -93,40 +96,66 @@ type TransitionEvidence = {
   windows: TickerWindow[];
 };
 
+/** security_master writes this date when the real start is unknown. */
+const PLACEHOLDER_START = "2000-01-01";
+
 const covers = (row: { valid_from: string | null; valid_to: string | null }, date: string) =>
   (!row.valid_from || row.valid_from.slice(0, 10) <= date) && (!row.valid_to || date < row.valid_to.slice(0, 10));
 
 const baseIdentity = { duplicate_records: [] as string[], excluded_candidates: [] as Array<{ bw_sym_id: string; reason: string }> };
 
-const postgrestValue = (value: string) => `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
+async function readEvidenceChunks<T>(
+  table: string,
+  keys: string[],
+  read: (chunk: string[]) => PromiseLike<{
+    data: T[] | null;
+    error: { message: string } | null;
+    count: number | null;
+  }>,
+): Promise<T[]> {
+  const chunks: string[][] = [];
+  for (let i = 0; i < keys.length; i += 100) chunks.push(keys.slice(i, i + 100));
+  const rows: T[] = [];
+  // Each phase runs two reads side by side, with at most three chunks per read.
+  for (let i = 0; i < chunks.length; i += 3) {
+    const results = await Promise.all(chunks.slice(i, i + 3).map(read));
+    for (const { data, error, count } of results) {
+      if (error) throw new Error(`${table} read failed: ${error.message}`);
+      if (typeof count !== "number" || (data?.length ?? 0) < count) {
+        throw new Error(`${table} read incomplete: received ${data?.length ?? 0} of ${count} rows`);
+      }
+      rows.push(...(data ?? []));
+    }
+  }
+  return rows;
+}
 
-/** One batched read per identity table for the request. */
 async function transitionEvidence(tickers: string[], events: SecurityEvent[], knownAsOf: string | null): Promise<TransitionEvidence> {
   const eventTickers = effectiveEvents(events, knownAsOf)
     .flatMap((e) => [...e.inputs, ...e.outputs].map((l) => l.ticker).filter(Boolean));
   const lookupTickers = [...new Set([...tickers, ...eventTickers])];
   const admin = createAdminClient();
-  const [al, sy] = await Promise.all([
-    admin.from("security_aliases")
-      .select("bw_sym_id, alias_type, alias_value, valid_from, valid_to")
-      .in("alias_value", lookupTickers)
-      .in("alias_type", TICKER_ALIAS_TYPES),
-    admin.from("symbols").select("symbol, ticker, name").in("ticker", lookupTickers),
+  const [aliases, symbols] = await Promise.all([
+    readEvidenceChunks<AliasRow>("security_aliases", lookupTickers, (chunk) =>
+      admin.from("security_aliases")
+        .select("bw_sym_id, alias_type, alias_value, valid_from, valid_to", { count: "exact" })
+        .in("alias_value", chunk)
+        .in("alias_type", TICKER_ALIAS_TYPES),
+    ),
+    readEvidenceChunks<SymbolRow>("symbols", lookupTickers, (chunk) =>
+      admin.from("symbols").select("symbol, ticker, name, metadata", { count: "exact" }).in("ticker", chunk),
+    ),
   ]);
-  if (al.error) throw new Error(`security_aliases read failed: ${al.error.message}`);
-  if (sy.error) throw new Error(`symbols read failed: ${sy.error.message}`);
-  const aliases = (al.data ?? []) as AliasRow[];
-  const symbols = (sy.data ?? []) as SymbolRow[];
   const ids = [...new Set([...aliases.map((r) => r.bw_sym_id), ...symbols.map((r) => r.symbol)])];
-  const masterFilters = [
-    ids.length ? `bw_sym_id.in.(${ids.map(postgrestValue).join(",")})` : null,
-    `ticker.in.(${lookupTickers.map(postgrestValue).join(",")})`,
-  ].filter((value): value is string => value !== null);
-  const sm = await admin.from("security_master")
-    .select("bw_sym_id, ticker, company_name, cik, valid_from, valid_to, merged_into")
-    .or(masterFilters.join(","));
-  if (sm.error) throw new Error(`security_master read failed: ${sm.error.message}`);
-  return { aliases, masters: (sm.data ?? []) as MasterRow[], symbols, windows: tickerWindows(events, knownAsOf) };
+  const readMaster = (column: "bw_sym_id" | "ticker", keys: string[]) =>
+    readEvidenceChunks<MasterRow>("security_master", keys, (chunk) =>
+      admin.from("security_master")
+        .select("bw_sym_id, ticker, company_name, cik, valid_from, valid_to, merged_into", { count: "exact" })
+        .in(column, chunk),
+    );
+  const [byId, byTicker] = await Promise.all([readMaster("bw_sym_id", ids), readMaster("ticker", lookupTickers)]);
+  const masters = [...new Map([...byId, ...byTicker].map((row) => [row.bw_sym_id, row])).values()];
+  return { aliases, masters, symbols, windows: tickerWindows(events, knownAsOf) };
 }
 
 function contradictedBy(windows: TickerWindow[], id: string, heldOn: string): boolean {
@@ -250,6 +279,14 @@ function currentIdentity(ticker: string, asOf: string, evidence: TransitionEvide
   return { ...common, status: ids.length ? "ambiguous" : "unavailable", bw_sym_id: null, source: null, candidates: ids };
 }
 
+/** Match pricing's live registry preference before consulting historical labels. */
+function pricingIdentity(ticker: string, today: string, evidence: TransitionEvidence): IdentityAnswer {
+  const live = evidence.symbols.filter((row) => row.ticker?.trim().toUpperCase() === ticker && !isDeadSymbolRow(row));
+  if (live.length !== 1) return currentIdentity(ticker, today, evidence);
+  const id = live[0].symbol;
+  return { ...baseIdentity, status: "resolved", bw_sym_id: id, source: "current_holder", candidates: [id] };
+}
+
 function retiredBeforeHeldDate(ticker: string, heldOn: string, evidence: TransitionEvidence): boolean {
   const mine = evidence.windows.filter((w) => w.ticker === ticker);
   const endedOwners = new Set(mine.filter((w) => w.end !== null && w.end <= heldOn).map((w) => w.bw_sym_id));
@@ -267,31 +304,84 @@ export async function transitionPositions<T extends { ticker: string }>(
   opts: {
     heldOn: string;
     asOf: string;
+    today?: string;
     knownAsOf?: string | null;
     mapCurrentTickerToHeldDate?: boolean;
     /** Internal: heldTickerWindows reuses one request-level evidence batch for every time slice. */
     preloaded?: { events: SecurityEvent[]; evidence: TransitionEvidence };
   },
 ): Promise<TransitionResult<T>> {
-  const { heldOn, asOf } = opts;
+  const { heldOn, asOf, today = new Date().toISOString().slice(0, 10) } = opts;
   if (heldOn > asOf) throw new Error(`positions_as_of ${heldOn} is after as_of ${asOf}`);
   const events = opts.preloaded?.events ?? await loadEvents();
   const eff = effectiveEvents(events, opts.knownAsOf ?? null);
   const eventTickers = new Set(eff.flatMap((e) => [...e.inputs, ...e.outputs].map((l) => l.ticker).filter(Boolean)));
   const byId = new Map(events.map((e) => [e.event_id, e]));
   const submittedTickers = [...new Set(positions.map((p) => p.ticker.trim().toUpperCase()))];
-  const touched = (opts.mapCurrentTickerToHeldDate ?? true) ? submittedTickers : submittedTickers.filter((t) => eventTickers.has(t));
+  const touched = submittedTickers;
   if (!touched.length) return { positions, transitions: [] };
   const evidence = opts.preloaded?.evidence ?? await transitionEvidence(touched, events, opts.knownAsOf ?? null);
 
   // ticker -> what it became (null: leave the position as submitted)
   const plan = new Map<string, { ticker: string | null; drop: boolean; transition: PositionTransition }>();
+  const masterById = new Map(evidence.masters.map((r) => [r.bw_sym_id, r]));
   for (const t of touched) {
     const identity = resolveFromEvidence(t, heldOn, evidence);
     const base = {
       submitted_ticker: t, held_on: heldOn, as_of: asOf, identity_source: identity.source,
       source_bw_sym_id: identity.bw_sym_id, ...labelFields(identity.bw_sym_id, heldOn, evidence),
     };
+    if (identity.status === "ambiguous") {
+      const candidates = identity.candidates.map((id) => masterById.get(id));
+      const ciks = new Set(candidates.map((row) => normalizeCik(row?.cik)).filter(Boolean));
+      // Unreviewed old-ticker records attach unrelated companies to large names (TM, URI), so mixed evidence that
+      // still includes today's holder is not proof of a change.
+      const currentId = pricingIdentity(t, today, evidence).bw_sym_id;
+      if (ciks.size > 1 && !(currentId && identity.candidates.includes(currentId))) {
+        plan.set(t, {
+          ticker: null, drop: true,
+          transition: {
+            ...base, status: "dropped", bw_sym_id: null, ticker: null, outcome: "held_identity_ambiguous",
+            event_ids: [], steps: [],
+            detail: `${t} on ${heldOn} is ambiguous between ${identity.candidates.map((id, i) =>
+              candidates[i]?.company_name ? `${candidates[i]?.company_name} (${id})` : id
+            ).join(", ")}.`,
+          },
+        });
+        continue;
+      }
+    }
+    if (!eventTickers.has(t)) {
+      if (identity.status === "resolved" && identity.bw_sym_id) {
+        const current = pricingIdentity(t, today, evidence);
+        if (current.status === "resolved" && current.bw_sym_id && current.bw_sym_id !== identity.bw_sym_id) {
+          const heldMaster = masterById.get(identity.bw_sym_id);
+          const currentMaster = masterById.get(current.bw_sym_id);
+          const heldCik = normalizeCik(heldMaster?.cik);
+          const currentCik = normalizeCik(currentMaster?.cik);
+          // An alias that was never closed cannot show who held the ticker once the current holder had started.
+          const start = currentMaster?.valid_from?.slice(0, 10);
+          const unclosedAlias = start && start > PLACEHOLDER_START && start <= heldOn &&
+            evidence.aliases.some((a) => a.bw_sym_id === identity.bw_sym_id && a.alias_value.toUpperCase() === t && !a.valid_to) &&
+            heldMaster?.ticker?.toUpperCase() !== t;
+          if (heldCik && currentCik && heldCik !== currentCik && !unclosedAlias) {
+            const registry = registryTicker(identity.bw_sym_id, evidence);
+            const heldName = heldMaster?.company_name ?? identity.bw_sym_id;
+            const currentName = currentMaster?.company_name ?? current.bw_sym_id;
+            plan.set(t, {
+              ticker: null, drop: true,
+              transition: {
+                ...base, status: "dropped", bw_sym_id: null, ticker: null,
+                outcome: "held_security_differs_from_current_holder", event_ids: [], steps: [],
+                detail: `${t} on ${heldOn} was ${heldName}${registry ? ` (registry ticker ${registry})` : ""}. ${t} on ${today} belongs to ${currentName}. Position dropped.`,
+              },
+            });
+          }
+        }
+        continue;
+      }
+      if (opts.mapCurrentTickerToHeldDate === false) continue;
+    }
     if (retiredBeforeHeldDate(t, heldOn, evidence)) {
       plan.set(t, {
         ticker: null, drop: true,
@@ -306,7 +396,9 @@ export async function transitionPositions<T extends { ticker: string }>(
     }
     if (identity.status !== "resolved" || !identity.bw_sym_id) {
       if (opts.mapCurrentTickerToHeldDate ?? true) {
-        const current = currentIdentity(t, asOf, evidence);
+        const current = identity.status === "ambiguous"
+          ? pricingIdentity(t, today, evidence)
+          : currentIdentity(t, today, evidence);
         if (current.status !== "resolved" || !current.bw_sym_id) {
           plan.set(t, {
             ticker: null, drop: true,
@@ -315,7 +407,7 @@ export async function transitionPositions<T extends { ticker: string }>(
               ...labelFields(current.bw_sym_id, heldOn, evidence),
               status: "dropped", bw_sym_id: null, ticker: null, outcome: `current_identity_${current.status}`,
               event_ids: [], steps: [],
-              detail: `${t} on ${heldOn}: identity ${identity.status}; ${t} on ${asOf}: identity ${current.status}. Position dropped to avoid pricing an unverified security.`,
+              detail: `${t} on ${heldOn}: identity ${identity.status}; ${t} on ${today}: identity ${current.status}. Position dropped to avoid pricing an unverified security.`,
             },
           });
           continue;
@@ -335,7 +427,7 @@ export async function transitionPositions<T extends { ticker: string }>(
               ...labelFields(current.bw_sym_id, heldOn, evidence),
               status: "dropped", bw_sym_id: null, ticker: null, outcome: "current_security_not_valid_on_held_date",
               event_ids: [], steps: [],
-              detail: `${t} on ${asOf} resolves to ${current.bw_sym_id}, but no dated security-master row proves that security existed on ${heldOn}. Position dropped.`,
+              detail: `${t} on ${today} resolves to ${current.bw_sym_id}, but no dated security-master row proves that security existed on ${heldOn}. Position dropped.`,
             },
           });
           continue;
@@ -361,7 +453,6 @@ export async function transitionPositions<T extends { ticker: string }>(
       });
       continue;
     }
-    if (!eventTickers.has(t)) continue;
     const carry = applyEvents(events, {
       bw_sym_id: identity.bw_sym_id, quantity: parseDecimal("1"), acquired_on: heldOn, as_of: asOf, ticker: t,
       known_as_of: opts.knownAsOf ?? null, fractions: "exact",

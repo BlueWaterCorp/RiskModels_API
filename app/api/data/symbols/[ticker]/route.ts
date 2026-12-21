@@ -1,3 +1,4 @@
+import { projectionRefusal, wrongRegistryLabel, refusalFields, type TickerRefusal } from "@/lib/identity/ticker-policy";
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { resolveTicker } from "@/lib/ticker-aliases";
@@ -30,28 +31,39 @@ export async function GET(
   // Resolve notation (BRK.B → BRK-B) and share-class projection (GOOGL → GOOG)
   // separately, so the response can report the second and stay quiet about the
   // first.
-  const resolution = await resolveTicker(ticker);
-  const canonicalTicker = resolution.canonical;
+  const upper = ticker.trim().toUpperCase();
+  let resolution = { requested: upper, canonical: upper, projected: false, requestedClass: null, modelledClass: null } as Awaited<ReturnType<typeof resolveTicker>>;
 
   // Every row for the ticker (recycled tickers keep their dead holders), then
   // the DAL's pick — live first, then lowest bw_sym_id. maybeSingle() 500'd
   // on the second row.
-  const { data: rows, error } = await supabase
+  const read = (label: string) => supabase
     .from("symbols")
     .select(
       "symbol, ticker, name, asset_type, sector_etf, subsector_etf, is_adr, metadata, latest_metrics, latest_vol, latest_teo",
     )
-    .eq("ticker", canonicalTicker)
+    .eq("ticker", label)
     .order("symbol", { ascending: true });
 
+  let { data: rows, error } = await read(upper);
+  if (!error && !rows?.length) {
+    resolution = await resolveTicker(ticker);
+    if (resolution.canonical !== upper && (!resolution.projected || !projectionRefusal(upper, resolution.canonical))) {
+      ({ data: rows, error } = await read(resolution.canonical));
+    }
+  }
+
   if (error) {
-    console.error(`[data/symbols] Error resolving ${canonicalTicker}:`, error);
+    console.error(`[data/symbols] Error resolving ${resolution.canonical}:`, error);
     return NextResponse.json({ error: "Internal error" }, { status: 500 });
   }
   type SymbolRow = NonNullable<typeof rows>[number];
   const data = pickLiveRow((rows ?? []) as unknown as Record<string, unknown>[]) as unknown as
     | SymbolRow
     | null;
+
+  const wrong = data && wrongRegistryLabel(data.ticker, data.symbol);
+  if (wrong) return NextResponse.json({ error: "Ticker not found", ...refusalFields(wrong) }, { status: 404 });
 
   // No live registry row carries the ticker: defer to the shared DAL
   // resolver so this route and /ticker-returns name the same security: the
@@ -67,11 +79,13 @@ export async function GET(
     resolution.canonical === resolution.requested.trim().toUpperCase();
   let holder: Awaited<ReturnType<typeof resolveSymbolByTicker>> = null;
   if (!data || deadRow) {
-    holder = await resolveSymbolByTicker(ticker, { disclosing: true });
+    const refusals = new Map<string, TickerRefusal>();
+    holder = await resolveSymbolByTicker(upper, { disclosing: true, refusals });
+    const refusal = refusals.get(upper);
     // DAL found nothing: 404 only when there is no registry row either; a
     // loaded dead row stays (same as the batch route).
-    if (!holder && !data) {
-      return NextResponse.json({ error: "Ticker not found" }, { status: 404 });
+    if (refusal || (!holder && !data)) {
+      return NextResponse.json({ error: "Ticker not found", ...refusalFields(refusal) }, { status: 404 });
     }
   }
   // DAL returned nothing for a dead registry row (its checks could not run):

@@ -1,7 +1,8 @@
+import { refusalFields, type TickerRefusal } from "@/lib/identity/ticker-policy";
 import { NextRequest, NextResponse } from "next/server";
 import { getCorsHeaders } from "@/lib/cors";
 import { withBilling, BillingContext } from "@/lib/agent/billing-middleware";
-import { fundamentalsTitle, getResolvedFundamentals } from "@/lib/dal/fundamentals-subject";
+import { dashSpelling, fundamentalsTitle, getResolvedFundamentals } from "@/lib/dal/fundamentals-subject";
 import { resolutionDisclosureHeaders } from "@/lib/dal/resolution-disclosure";
 import { sanitizeFundamentalsRow } from "@/lib/api/fundamentals-contract";
 import { FundamentalsRequestSchema } from "@/lib/api/schemas";
@@ -65,16 +66,17 @@ export const GET = withBilling(async (request: NextRequest, _context: BillingCon
   ];
 
   try {
+    const refusals = new Map<string, TickerRefusal>();
     const result = await getResolvedFundamentals(ticker, {
       asOf,
       periods,
       erp: erpUsed,
       taxRate: taxUsed,
       rfTenor: rf_tenor,
-    });
+    }, refusals);
     if (!result || !result.rows?.length) {
       return NextResponse.json(
-        { error: "Symbol not found or no PIT-visible fundamentals" },
+        { error: "Symbol not found or no PIT-visible fundamentals", ...refusalFields(refusals.get(dashSpelling(ticker))) },
         { status: 404, headers: getCorsHeaders(origin) },
       );
     }

@@ -5,6 +5,8 @@
  * builds one aligned ETF covariance matrix ending on that date.
  */
 
+import { type TickerRefusal } from "@/lib/identity/ticker-policy";
+import { PARTIAL_PORTFOLIO_FLAG } from "@/lib/portfolio/portfolio-risk-core";
 import {
   fetchBatchHistory,
   fetchBatchLatestSummary,
@@ -23,6 +25,7 @@ import {
   type StockInput,
   type Basis,
   type ExposureWarning,
+  isNetPosition,
 } from "./signed-exposure";
 
 const IN_CHUNK = 200;
@@ -112,7 +115,11 @@ export interface DroppedPosition {
     | "no_risk_metrics"
     | "not_at_snapshot_teo"
     | "no_data_at_as_of"
-    | "insufficient_history";
+    | "insufficient_history"
+    | "resolution_degraded"
+    | "etf_no_return_history_in_window"
+    | TickerRefusal["code"];
+  refusal?: TickerRefusal;
   teo?: string | null;
   /** Plain-English explanation of `reason`, for people reading the response. */
   detail?: string;
@@ -151,7 +158,16 @@ export function etfExclusion(ticker: string, hasAnyReturns: boolean): EtfExclusi
 
 /** One sentence per drop reason; `not_at_snapshot_teo` names both dates. */
 export function dropDetail(d: DroppedPosition, snapshotTeo: string | null): string {
+  if (d.refusal) return d.refusal.message;
   switch (d.reason) {
+    case "ticker_reassigned":
+    case "not_common_class":
+    case "registry_label_wrong":
+      return "The requested ticker could not be safely modelled.";
+    case "resolution_degraded":
+      return "The ticker identity could not be verified.";
+    case "etf_no_return_history_in_window":
+      return ETF_EXCLUSION_DETAIL.etf_no_return_history_in_window;
     case "etf_outside_priced_universe":
       return ETF_EXCLUSION_DETAIL.etf_outside_priced_universe + " It is left out of the book.";
     case "symbol_not_found":
@@ -203,19 +219,20 @@ function mode(values: string[]): string | null {
 export async function resolveAll(
   tickers: string[],
   notRetried?: string[],
+  refusals = new Map<string, TickerRefusal>(),
 ): Promise<Map<string, SymbolRegistryRow>> {
   const out = new Map<string, SymbolRegistryRow>();
   // Tickers the batch already ran through the most-recent-holder pass are
   // decided; retrying them one by one would only repeat that pass.
   const holderPassed = new Set<string>();
   for (const part of chunks(tickers, IN_CHUNK)) {
-    const m = await resolveSymbolsByTickers(part, { holderPassed });
+    const m = await resolveSymbolsByTickers(part, { holderPassed, refusals });
     for (const [k, v] of m) out.set(k.toUpperCase(), v);
   }
-  const unresolved = tickers.filter((t) => !out.has(t) && !holderPassed.has(t.toUpperCase()));
+  const unresolved = tickers.filter((t) => !out.has(t) && !holderPassed.has(t.toUpperCase()) && !refusals.has(t.toUpperCase()));
   notRetried?.push(...unresolved.slice(MAX_FALLBACK_RESOLVES));
   const missing = unresolved.slice(0, MAX_FALLBACK_RESOLVES);
-  const retried = await Promise.all(missing.map((t) => resolveSymbolByTicker(t)));
+  const retried = await Promise.all(missing.map((t) => resolveSymbolByTicker(t, { refusals })));
   missing.forEach((t, i) => {
     const row = retried[i];
     if (row) out.set(t, row);
@@ -278,12 +295,16 @@ export async function computePortfolioExposure(
     asOf?: string;
     topContributors?: number | "all";
     includePositions?: boolean;
+    submittedPositions?: ExposurePosition[];
+    droppedOnTransition?: ReadonlyArray<{ value_usd: number }>;
   },
 ) {
-  const inputGross = positions.reduce((a, p) => a + Math.abs(p.value), 0);
+  const submitted = opts.submittedPositions ?? positions;
+  const inputGross = submitted.reduce((a, p) => a + Math.abs(p.value), 0);
   const tickers = [...new Set(positions.map((p) => p.ticker.toUpperCase()))];
   const notRetried: string[] = [];
-  const registry = await resolveAll(tickers, notRetried);
+  const refusals = new Map<string, TickerRefusal>();
+  const registry = await resolveAll(tickers, notRetried, refusals);
 
   const dropped: DroppedPosition[] = [];
   const valueByTicker = new Map<string, number>();
@@ -298,15 +319,19 @@ export async function computePortfolioExposure(
   };
   const stocksBySymbol = new Map<string, StockInput>();
   const direct = new Map<string, DirectEtfInput>();
+  const directLabels = new Map<string, Set<string>>();
   for (const p of positions) {
     const t = p.ticker.toUpperCase();
     const row = registry.get(t);
-    if (!row) {
+    const refusal = refusals.get(t);
+    if (!row || refusal || row.resolution_degraded) {
       if (!dropped.some((d) => d.ticker === t)) {
         // A fund on the ETF catalog or the ERM3 register that the symbol
         // registry cannot price is named as such, not as an unknown ticker.
         dropped.push(
-          isKnownEtf(t)
+          refusal ? { ticker: t, value_usd: submittedValue(t), reason: refusal.code, refusal }
+            : row?.resolution_degraded ? { ticker: t, value_usd: submittedValue(t), reason: "resolution_degraded" }
+            : isKnownEtf(t)
             ? { ticker: t, value_usd: submittedValue(t), reason: "etf_outside_priced_universe", see: etfSee(t) }
             : { ticker: t, value_usd: submittedValue(t), reason: "symbol_not_found" },
         );
@@ -318,6 +343,9 @@ export async function computePortfolioExposure(
       const cur = direct.get(key) ?? { ticker: key, value: 0 };
       cur.value += p.value;
       direct.set(key, cur);
+      const labels = directLabels.get(key) ?? new Set<string>();
+      labels.add(t);
+      directLabels.set(key, labels);
       continue;
     }
     // Net by model security: two rows (or two share classes) of one symbol
@@ -384,6 +412,14 @@ export async function computePortfolioExposure(
     snapshotTeo = await latestMarketTeo(opts.asOf ?? new Date().toISOString().slice(0, 10));
   }
   if (!snapshotTeo) {
+    for (const stock of stocksBySymbol.values()) {
+      for (const ticker of stock.tickers) {
+        dropped.push({ ticker, value_usd: submittedValue(ticker), reason: opts.asOf ? "no_data_at_as_of" : "no_risk_metrics" });
+      }
+    }
+    for (const labels of directLabels.values()) {
+      for (const ticker of labels) dropped.push({ ticker, value_usd: submittedValue(ticker), reason: etfExclusion(ticker, false).reason });
+    }
     return { error: "no_risk_metrics" as const, dropped: explain(dropped, null) };
   }
 
@@ -463,7 +499,7 @@ export async function computePortfolioExposure(
   for (const d of direct.keys()) etfUniverse.add(d);
   const etfRegistry = await resolveAll([...etfUniverse]);
   const etfBySymbol = new Map<string, string>();
-  for (const [t, row] of etfRegistry) etfBySymbol.set(row.symbol, t);
+  for (const [t, row] of etfRegistry) if (!row.resolution_degraded) etfBySymbol.set(row.symbol, t);
 
   const returnsByEtf = new Map<string, Map<string, number>>();
   const startDate = isoMinusDays(snapshotTeo, Math.ceil(opts.lookbackDays * 1.6) + 10);
@@ -484,8 +520,19 @@ export async function computePortfolioExposure(
   const { cov, excluded } = buildEtfCovariance(returnsByEtf, snapshotTeo, opts.lookbackDays);
   const noReturns = [...etfUniverse].filter((e) => !returnsByEtf.has(e));
 
-  // Nothing to compute: no stock with metrics and no ETF held with returns.
-  if (stocks.length === 0 && ![...direct.keys()].some((e) => cov?.etfs.includes(e))) {
+  for (const [key, labels] of directLabels) {
+    if (cov?.etfs.includes(key)) continue;
+    for (const ticker of labels) {
+      const refusal = refusals.get(ticker);
+      dropped.push({
+        ticker, value_usd: submittedValue(ticker),
+        reason: refusal?.code ?? etfExclusion(key, returnsByEtf.has(key)).reason,
+        ...(refusal ? { refusal } : {}),
+      });
+    }
+  }
+  const modelledEtfs = [...direct.keys()].filter((key) => cov?.etfs.includes(key)).length;
+  if (stocks.length === 0 && modelledEtfs === 0) {
     return { error: "no_risk_metrics" as const, dropped: explain(dropped, snapshotTeo) };
   }
 
@@ -499,6 +546,14 @@ export async function computePortfolioExposure(
     includePositions: opts.includePositions,
   });
 
+  const hasNetExposure = (d: { value_usd: number }) => isNetPosition(d.value_usd, inputGross);
+  const partial = dropped.some(hasNetExposure) || opts.droppedOnTransition?.some(hasNetExposure) || result.partial;
+  const risk = partial && result.risk
+    ? {
+        ...result.risk,
+        total: { ...result.risk.total, daily_variance_usd2: null, daily_vol_usd: null, annual_vol_usd: null },
+      }
+    : result.risk;
   const warnings: ExposureWarning[] = [...result.warnings];
   const netted = stocks.filter((s) => s.tickers.length > 1);
   if (netted.length) {
@@ -524,8 +579,8 @@ export async function computePortfolioExposure(
     });
   }
 
-  const long = positions.filter((p) => p.value > 0).reduce((a, p) => a + p.value, 0);
-  const short = positions.filter((p) => p.value < 0).reduce((a, p) => a + p.value, 0);
+  const long = submitted.filter((p) => p.value > 0).reduce((a, p) => a + p.value, 0);
+  const short = submitted.filter((p) => p.value < 0).reduce((a, p) => a + p.value, 0);
   return {
     as_of: {
       requested_as_of: opts.asOf ?? null,
@@ -539,15 +594,17 @@ export async function computePortfolioExposure(
       etf_mapping: "current symbol registry (not point-in-time)",
     },
     book: {
-      positions_submitted: positions.length,
+      positions_submitted: submitted.length,
       gross_usd: Math.round(inputGross * 100) / 100,
       net_usd: Math.round((long + short) * 100) / 100,
       long_usd: Math.round(long * 100) / 100,
       short_usd: Math.round(short * 100) / 100,
       modelled_stocks: stocks.length,
-      direct_etfs: direct.size,
+      direct_etfs: modelledEtfs,
     },
     ...result,
+    risk,
+    ...(partial ? { partial: true, data_quality_flags: [...result.data_quality_flags, PARTIAL_PORTFOLIO_FLAG] } : {}),
     coverage: {
       ...result.coverage,
       dropped: explain(dropped, snapshotTeo),

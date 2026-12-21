@@ -41,9 +41,8 @@ function query(rows: unknown[], fail = false) {
       filtered = filtered.filter((r) => vals.includes(r[col]));
       return q;
     },
-    or: () => q,
     then: (res: (v: unknown) => unknown) =>
-      Promise.resolve(fail ? { data: null, error: { message: "connection refused" } } : { data: filtered, error: null }).then(res),
+      Promise.resolve(fail ? { data: null, error: { message: "connection refused" } } : { data: filtered, error: null, count: filtered.length }).then(res),
   };
   return q;
 }

@@ -66,7 +66,7 @@ const METRIC_KEYS: V3MetricKey[] = [
 async function getTickerMetrics(ticker: string): Promise<TickerMetrics | null> {
   try {
     const symbolRecord = await resolveSymbolByTicker(ticker);
-    if (!symbolRecord) return null;
+    if (!symbolRecord || symbolRecord.resolution_degraded) return null;
 
     const latest = await fetchLatestMetricsWithFallback(
       symbolRecord.symbol,

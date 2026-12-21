@@ -5,6 +5,21 @@
   "type": "object",
   "required": ["title", "as_of", "portfolio_risk_index", "per_ticker", "_metadata"],
   "properties": {
+    "partial": { "const": true },
+    "missing_positions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["ticker", "weight", "reason"],
+        "properties": {
+          "ticker": { "type": "string" },
+          "weight": { "type": "number", "description": "Share of the whole submitted book, missing positions included." },
+          "reason": { "type": "string" },
+          "error": { "type": "string" },
+          "refusal": { "type": "object", "required": ["code", "message"] }
+        }
+      }
+    },
     "title": {
       "type": "string",
       "description": "Report title (user-supplied or auto-generated)"
@@ -30,6 +45,7 @@
           }
         },
         "portfolio_volatility_23d": {
+          "description": "Null when any submitted position is unmodelled.",
           "type": ["number", "null"],
           "description": "23-day weighted annualized portfolio volatility"
         },
@@ -51,7 +67,7 @@
         },
         "aggregation": {
           "const": "covered_weights_not_renormalized",
-          "description": "Missing names are excluded and covered weights retain their original scale."
+          "description": "Weights are shares of the whole submitted book, missing positions included."
         },
         "lstar_variance_decomposition": {
           "type": "object",
@@ -148,7 +164,7 @@
         "required": ["ticker", "weight"],
         "properties": {
           "ticker": { "type": "string", "description": "Uppercased ticker symbol." },
-          "weight": { "type": "number", "description": "Supplied portfolio weight (not necessarily normalized to 1)." },
+          "weight": { "type": "number", "description": "Share of the whole submitted book, missing positions included." },
           "l3_mkt_er": { "type": ["number", "null"], "description": "Fraction of this position's variance explained by the market factor (0–1)." },
           "l3_sec_er": { "type": ["number", "null"], "description": "Fraction explained by the sector factor after removing market (0–1)." },
           "l3_sub_er": { "type": ["number", "null"], "description": "Fraction explained by the subsector factor after removing market and sector (0–1)." },

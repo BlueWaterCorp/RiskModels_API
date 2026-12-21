@@ -5,6 +5,7 @@
  * (3) Two positions that become one ticker are netted (FB and META recorded on 2021-12-31 both price as META).
  * Supabase and the DAL are mocked; the real portfolio core and transition step run.
  */
+import type { ResolveTickerOptions } from "@/lib/dal/risk-engine-v3";
 import { readFileSync } from "fs";
 import { join } from "path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -39,8 +40,7 @@ function query(rows: unknown[]) {
       filtered = filtered.filter((r) => vals.includes(r[col]));
       return q;
     },
-    or: () => q,
-    then: (res: (v: unknown) => unknown) => Promise.resolve({ data: filtered, error: null }).then(res),
+    then: (res: (v: unknown) => unknown) => Promise.resolve({ data: filtered, error: null, count: filtered.length }).then(res),
   };
   return q;
 }
@@ -60,17 +60,36 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 const resolved: string[][] = [];
-vi.mock("@/lib/dal/risk-engine-v3", () => ({
+const priced: string[] = [];
+const refusal = {
+  code: "ticker_reassigned" as const,
+  message: "FB has a new holder.",
+  current_holder: { symbol: "BW-BBG01VRMNFB1", name: "ProShares S&P 500 Dynamic Buffer ETF" },
+  former_holder: { symbol: META, name: "Meta Platforms", current_ticker: "META", ended_on: null },
+};
+
+vi.mock("@/lib/dal/risk-engine-v3", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/dal/risk-engine-v3")>()),
   resolveSymbolByTicker: vi.fn(async () => null),
-  fetchBatchHistory: vi.fn(async () => new Map()),
-  resolveSymbolsByTickers: vi.fn(async (tickers: string[]) => {
+  fetchBatchHistory: vi.fn(async (symbols: string[], keys: string[]) =>
+    keys.includes("returns_gross") ? symbols.flatMap((symbol) =>
+      Object.entries({ returns_gross: 0.01, l1_fr: 0.004, l2_fr: 0.001, l3_fr: 0.001, l3_rr: 0.004 })
+        .map(([metric_key, metric_value]) => ({ symbol, teo: "2026-10-22", metric_key, metric_value })),
+    ) : [],
+  ),
+  resolveSymbolsByTickers: vi.fn(async (tickers: string[], options: ResolveTickerOptions) => {
     resolved.push(tickers);
-    return new Map(tickers.map((t) => [t, { symbol: `BW-${t}`, sector_etf: "XLK", subsector_etf: null }]));
+    if (tickers.includes("FB")) options?.refusals?.set("FB", refusal);
+    return new Map(tickers.filter((t) => t !== "FB").map((t) => [t, {
+      symbol: t === "META" ? META : t === "AAPL" ? AAPL : `BW-${t}`, sector_etf: "XLK", subsector_etf: null,
+      ...(t === "MCVT" ? { resolution_degraded: true } : {}),
+    }]));
   }),
-  fetchLatestMetricsWithFallback: vi.fn(async () => ({
-    teo: "2026-10-22",
-    metrics: { l3_mkt_er: 0.4, l3_sec_er: 0.1, l3_sub_er: 0.1, l3_res_er: 0.4, vol_23d: 0.3, price_close: 100 },
-  })),
+  fetchLatestMetricsWithFallback: vi.fn(async (symbol: string) => {
+    priced.push(symbol);
+    return { teo: "2026-10-22",
+    metrics: { l1_mkt_hr: -1, l3_mkt_er: 0.4, l3_sec_er: 0.1, l3_sub_er: 0.1, l3_res_er: 0.4, vol_23d: 0.3, price_close: 100 } };
+  }),
 }));
 vi.mock("@/lib/risk/hedge-recommendation-service", () => ({ computeHedgeRecommendationSnapshot: vi.fn(async () => null) }));
 vi.mock("@/lib/agent/billing-user", () => ({ getBillingUserId: async () => ({ userId: "u1" }) }));
@@ -89,8 +108,19 @@ vi.mock("@/lib/cache/redis", () => ({
 vi.mock("@/lib/dal/risk-metadata", () => ({ getRiskMetadata: async () => ({}) }));
 vi.mock("@/lib/dal/response-headers", () => ({ addMetadataHeaders: () => {}, buildMetadataBody: () => ({}) }));
 
+vi.mock("@/lib/api/webhooks", () => ({ dispatchWebhookEvent: async () => undefined }));
+vi.mock("@/lib/portfolio/portfolio-diversification-etf-returns", () => ({
+  fetchEtfCorrelationMatrices: async () => ({ sector: { etfs: [], R: [] }, subsector: { etfs: [], R: [] } }),
+}));
+vi.mock("@/lib/portfolio/playwright-pdf-worker", () => ({ renderSnapshotPdf: vi.fn(async () => new Uint8Array([1])) }));
+vi.mock("@/lib/portfolio/playwright-png-worker", () => ({ renderSnapshotPng: vi.fn(async () => new Uint8Array([1])) }));
+
 import { NextRequest } from "next/server";
 import { POST } from "@/app/api/portfolio/risk-snapshot/route";
+import { POST as postRiskIndex } from "@/app/api/portfolio/risk-index/route";
+import { POST as postSnapshot } from "@/app/api/snapshot/route";
+import { renderSnapshotPdf } from "@/lib/portfolio/playwright-pdf-worker";
+import { renderSnapshotPng } from "@/lib/portfolio/playwright-png-worker";
 import { _resetIdentityCache } from "@/lib/identity/resolve";
 import { transitionFootnotes } from "@/lib/identity/transition-positions";
 
@@ -181,4 +211,136 @@ describe("transitionFootnotes", () => {
       detail: "SPCX on 2026-10-22 resolves to BW-BBG000NQF3Z5, which was not valid on 2026-05-01. Position dropped.",
     }])[1]).toContain("which was not valid on 2026-05-01");
   });
+});
+
+describe("RMAPI-59 partial weighted books", () => {
+  const positions = [{ ticker: "AAPL", weight: 0.6 }, { ticker: "FB", weight: 0.4 }];
+  const missing = { ticker: "FB", weight: 0.4, reason: "ticker_reassigned", refusal };
+
+  async function call(handler: typeof POST, path: string, body: unknown) {
+    return handler(new NextRequest(`http://test/api/${path}`, { method: "POST", body: JSON.stringify(body) }));
+  }
+
+  beforeEach(() => { priced.length = 0; });
+
+  it.each([
+    ["portfolio/risk-index", postRiskIndex],
+    ["portfolio/risk-snapshot", POST],
+  ] as const)("%s normalizes partial books at every input scale", async (path, handler) => {
+    for (const scale of [1, 100, 100000]) {
+      priced.length = 0;
+      const res = await call(handler, path, {
+        positions: positions.map((p) => ({ ...p, weight: p.weight * scale })),
+        no_cache: true, include_diversification: true,
+      });
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body).toMatchObject({
+        partial: true, missing_positions: [missing],
+        portfolio_risk_index: { portfolio_volatility_23d: null, variance_decomposition: { market: 0.24 } },
+        per_ticker: { AAPL: { weight: 0.6 } },
+      });
+      expect(priced).toEqual([AAPL]);
+      expect(body.per_ticker.FB).toBeUndefined();
+      expect(body.data_quality_flags).toContain("portfolio_volatility_unavailable_unmodelled_positions");
+      if (handler === POST) {
+        expect(body.portfolio_hedge_levels.L1.market_hr).toBe(-0.6);
+        expect(body.portfolio_risk_index.diversification).toMatchObject({
+          er_coverage: 0.6, naive_pws: { market_er: 0.24 },
+        });
+      }
+    }
+
+    const complete = await (await call(handler, path, { positions: [positions[0]], no_cache: true })).json();
+    expect(complete).not.toHaveProperty("partial");
+    expect(complete.portfolio_risk_index.portfolio_volatility_23d).toBe(0.3);
+    expect(complete.per_ticker.AAPL.weight).toBe(1);
+    if (handler === POST) expect(complete.portfolio_hedge_levels.L1.market_hr).toBe(-1);
+  });
+
+  it("reports each reason when nothing can be modelled", async () => {
+    const res = await call(postRiskIndex, "portfolio/risk-index", { positions: [
+      { ticker: "FB", weight: 40000 }, { ticker: "MCVT", weight: 60000 },
+    ] });
+    expect(res.status).toBe(400);
+    const { errors } = await res.json();
+    expect(errors).toMatchObject([missing, { ticker: "MCVT", reason: "resolution_degraded", weight: 0.6 }]);
+    expect(priced).toEqual([]);
+  });
+
+  it.each([1, 100, 100000])("canonical snapshot scales the daily strip to the covered weight (scale %s)", async (scale) => {
+    const portfolio = positions.map((p) => ({ ...p, weight: p.weight * scale }));
+    const res = await call(postSnapshot, "snapshot", { type: "portfolio", portfolio });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toMatchObject({
+      partial: true, missing_positions: [missing],
+      snapshot: { portfolio_volatility_23d: null, positions: [{ ticker: "AAPL", weight: 0.6 }] },
+    });
+    expect(body.time_behavior.cumulative_return[0]).toBeCloseTo(0.006, 12);
+    expect(priced).toEqual([AAPL]);
+  });
+
+  it("CSV shows covered portfolio weight", async () => {
+    const res = await call(postRiskIndex, "portfolio/risk-index?format=csv", {
+      positions: [{ ticker: "AAPL", weight: 60 }, { ticker: "FB", weight: 40 }],
+    });
+    expect(res.status).toBe(200);
+    const [header, ...rows] = (await res.text()).trim().split(/\r?\n/);
+    const weightColumn = header.split(",").indexOf("weight");
+    expect(rows.find((row) => row.startsWith("PORTFOLIO,"))?.split(",")[weightColumn]).toBe("0.6");
+  });
+
+  it("includes dated drops in the weight denominator and diversification coverage", async () => {
+    _resetIdentityCache();
+    const { status, body } = await post({
+      positions: [{ ticker: "AAPL", weight: 60000 }, { ticker: "SPCX", weight: 40000 }],
+      positions_as_of: "2026-05-01",
+      include_diversification: true,
+    });
+    expect(status).toBe(200);
+    expect(body).toMatchObject({
+      partial: true,
+      missing_positions: [{ ticker: "SPCX", weight: 0.4, reason: "current_security_not_valid_on_held_date" }],
+      per_ticker: { AAPL: { weight: 0.6 } },
+      portfolio_risk_index: { diversification: { er_coverage: 0.6, naive_pws: { market_er: 0.24 } } },
+    });
+  });
+
+  it("reports normalized weights when all dated positions are dropped", async () => {
+    _resetIdentityCache();
+    const { status, body } = await post({
+      positions: [{ ticker: "SPCX", weight: 40000 }], positions_as_of: "2026-05-01",
+    });
+    expect(status).toBe(400);
+    expect(body.errors).toMatchObject([{ ticker: "SPCX", weight: 1 }]);
+  });
+
+  it("canonical snapshot refuses unpriceable shares with a 400 and the refusal", async () => {
+    const res = await call(postSnapshot, "snapshot", {
+      type: "portfolio", portfolio: positions.map(({ ticker }) => ({ ticker, shares: 3 })),
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({
+      reason: "ticker_reassigned", refusal, details: [{ ticker: "FB", shares: 3, refusal }],
+    });
+    expect(priced).not.toContain(META);
+  });
+
+  it.each([["pdf", renderSnapshotPdf], ["png", renderSnapshotPng]] as const)(
+    "%s includes the partial line and passes null volatility to the renderer",
+    async (format, render) => {
+      vi.stubEnv("PLAYWRIGHT_PDF_ENABLED", "true");
+      try {
+        const res = await call(POST, "portfolio/risk-snapshot", { positions, format, no_cache: true });
+        expect(res.status).toBe(200);
+        expect(render).toHaveBeenCalledWith(expect.objectContaining({
+          footnotes: ["Partial: 1 of 2 positions modelled"],
+          portfolio_risk_index: expect.objectContaining({ portfolio_volatility_23d: null }),
+        }), expect.any(String));
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    },
+  );
 });

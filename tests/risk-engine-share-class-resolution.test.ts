@@ -1,7 +1,15 @@
+import type { TickerRefusal } from "@/lib/identity/ticker-policy";
+import { indexFromCoords } from "@/lib/dal/daily-ticker-index";
+import { readDailyTickerHolderIndex } from "@/lib/dal/zarr-reader";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: vi.fn(),
+}));
+
+vi.mock("@/lib/dal/zarr-reader", async (orig) => ({
+  ...(await orig<typeof import("@/lib/dal/zarr-reader")>()),
+  readDailyTickerHolderIndex: vi.fn(async () => null),
 }));
 
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -25,6 +33,8 @@ import { resolveTicker, _resetClassProjectionsCache } from "@/lib/ticker-aliases
 
 /** Registry rows keyed by ticker — modelled classes only, like production. */
 const REGISTRY: Record<string, Record<string, unknown>> = {
+  MS: row("BW-BBG000BLZRJ2", "MS", "XLF"),
+  ALVO: row("alvotech-common", "ALVO", "XLV"),
   GOOG: row("BW-BBG009S3NB30", "GOOG", "XLC"),
   "BRK-B": row("BW-BBG000DWG505", "BRK-B", "XLF"),
   LEN: row("BW-BBG000BN5HF7", "LEN", "XLY"),
@@ -46,6 +56,8 @@ function row(symbol: string, ticker: string, sectorEtf: string) {
 
 /** Mirror rows as `class_projections_current` serves them (H.144). */
 const PROJECTION_ROWS = [
+  { requested_ticker: "MS-PQ", modelled_ticker: "MS" },
+  { requested_ticker: "ALVOW", modelled_ticker: "ALVO" },
   {
     requested_ticker: "GOOGL",
     requested_class: "A",
@@ -123,9 +135,37 @@ function stubSupabase() {
 describe("risk-engine-v3 ticker resolution routes through the resolveTicker seam (C.13)", () => {
   beforeEach(() => {
     _resetClassProjectionsCache();
+    vi.mocked(readDailyTickerHolderIndex).mockResolvedValue(null);
     vi.mocked(createAdminClient).mockReturnValue(stubSupabase() as never);
     process.env.NEXT_PUBLIC_SUPABASE_URL = "http://stub.local";
     process.env.SUPABASE_SERVICE_ROLE_KEY = "stub-key";
+  });
+
+  it.each([["MS-PQ", "MS"], ["ALVOW", "ALVO"]])("%s cannot borrow %s history", async (ticker, common) => {
+    const single = new Map<string, TickerRefusal>();
+    const batch = new Map<string, TickerRefusal>();
+    expect(await resolveSymbolByTicker(ticker, { refusals: single })).toBeNull();
+    expect((await resolveSymbolsByTickers([ticker], { refusals: batch })).has(ticker)).toBe(false);
+    expect(single.get(ticker)).toMatchObject({
+      code: "not_common_class", common_ticker: common,
+      message: `${ticker} has no modelled series of its own, and ${common} common stock's numbers do not apply to it.`,
+    });
+    expect(batch).toEqual(single);
+  });
+
+  it("a preferred with its own registry row or daily series still answers", async () => {
+    const ticker = "MS-PQ";
+    const id = "ms-preferred";
+    REGISTRY[ticker] = row(id, ticker, "XLF");
+    try {
+      expect((await resolveSymbolByTicker(ticker))?.symbol).toBe(id);
+      expect((await resolveSymbolsByTickers([ticker])).get(ticker)?.symbol).toBe(id);
+    } finally {
+      delete REGISTRY[ticker];
+    }
+    vi.mocked(readDailyTickerHolderIndex).mockResolvedValue(indexFromCoords([id], [ticker], [ticker], [`${ticker}.US`]));
+    expect((await resolveSymbolByTicker(ticker))?.symbol).toBe(id);
+    expect((await resolveSymbolsByTickers([ticker])).get(ticker)?.symbol).toBe(id);
   });
 
   it("GOOG resolves to its own row — never projected onto GOOGL", async () => {
@@ -181,6 +221,24 @@ describe("risk-engine-v3 ticker resolution routes through the resolveTicker seam
       share_class: null,
       modelled_share_class: null,
     });
+  });
+
+  it.each(["BRK.A", "BRKA", "BRK-A"])("projects %s to the reviewed Berkshire sibling in both resolvers", async (ticker) => {
+    const single = await resolveSymbolByTicker(ticker);
+    expect(single).toMatchObject({ ticker, modelled_ticker: "BRK-B", is_modelled_class: false });
+    expect((await resolveSymbolsByTickers([ticker])).get(ticker)).toEqual(single);
+  });
+
+  it("discloses a delisted projected sibling in both resolvers", async () => {
+    const original = REGISTRY.GOOG;
+    REGISTRY.GOOG = { ...original, metadata: { is_delisted: true } };
+    try {
+      const single = await resolveSymbolByTicker("GOOGL");
+      expect(single).toMatchObject({ sibling_delisted: true });
+      expect((await resolveSymbolsByTickers(["GOOGL"])).get("GOOGL")).toEqual(single);
+    } finally {
+      REGISTRY.GOOG = original;
+    }
   });
 
   it("BRK-A projects onto BRK-B with disclosure", async () => {

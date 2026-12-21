@@ -1,3 +1,4 @@
+import type { ResolveTickerOptions } from "@/lib/dal/risk-engine-v3";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const SNAP = "2026-10-07";
@@ -42,7 +43,11 @@ const latestRows: Record<string, { teo: string; metrics: Record<string, number |
 const historyCalls: Array<{ symbols: string[]; keys: string[]; opts: Record<string, unknown> }> = [];
 
 vi.mock("@/lib/dal/risk-engine-v3", () => ({
-  resolveSymbolsByTickers: vi.fn(async (ts: string[]) => {
+  resolveSymbolsByTickers: vi.fn(async (ts: string[], options: ResolveTickerOptions) => {
+    if (ts.includes("FB")) options.refusals?.set("FB", {
+      code: "ticker_reassigned", message: "FB has a new holder.",
+      current_holder: { symbol: "BW-BBG01VRMNFB1", name: "ProShares S&P 500 Dynamic Buffer ETF" },
+    });
     const m = new Map();
     for (const t of ts) if (registry[t]) m.set(t, registry[t]);
     return m;
@@ -89,6 +94,17 @@ vi.mock("@/lib/dal/risk-engine-v3", () => ({
       : [];
   }),
 }));
+
+vi.mock("@/lib/agent/billing-middleware", () => ({
+  withBilling: (handler: (req: Request, context: unknown) => Promise<Response>) =>
+    (req: Request) => handler(req, { userId: "u1", requestId: "test", costUsd: 0 }),
+}));
+vi.mock("@/lib/dal/risk-metadata", () => ({ getRiskMetadata: async () => ({}) }));
+vi.mock("@/lib/dal/response-headers", () => ({ addMetadataHeaders: () => {}, buildMetadataBody: () => ({}) }));
+vi.mock("@/lib/identity/transition-positions", () => ({ transitionPositions: vi.fn() }));
+import { transitionPositions } from "@/lib/identity/transition-positions";
+import { NextRequest } from "next/server";
+import { POST } from "@/app/api/portfolio/exposure/route";
 
 import {
   EXPOSURE_AS_OF_EARLIEST,
@@ -318,4 +334,100 @@ describe("computePortfolioExposure (loader)", () => {
     expect(dflt.risk.residual.top_contributors).toHaveLength(2);
     expect(dflt.scenario_inputs.positions).toBeUndefined();
   });
+});
+
+it("POST /portfolio/exposure refuses FB and nulls only the total volatility", async () => {
+  const res = await POST(new NextRequest("http://test/api/portfolio/exposure", {
+    method: "POST", body: JSON.stringify({ positions: [{ ticker: "NVDA", value: 6000 }, { ticker: "FB", value: 4000 }] }),
+  }));
+  expect(res.status).toBe(200);
+  const body = await res.json();
+  expect(body).toMatchObject({
+    partial: true,
+    coverage: {
+      input_gross_usd: 10000, modelled_stock_gross_usd: 6000,
+      dropped: [{
+        ticker: "FB", value_usd: 4000, reason: "ticker_reassigned",
+        refusal: { current_holder: { symbol: "BW-BBG01VRMNFB1" } },
+      }],
+    },
+    risk: {
+      total: { daily_variance_usd2: null, daily_vol_usd: null, annual_vol_usd: null },
+      systematic: { annual_vol_usd: expect.any(Number) },
+      residual: { annual_vol_usd: expect.any(Number) },
+    },
+  });
+});
+
+it("reports a dropped ticker with zero net dollars and preserves total volatility", async () => {
+  const res = await POST(new NextRequest("http://test/api/portfolio/exposure", {
+    method: "POST",
+    body: JSON.stringify({ positions: [
+      { ticker: "NVDA", value: 60 }, { ticker: "BAD", value: 10.1 }, { ticker: "BAD", value: 20.2 }, { ticker: "BAD", value: -30.3 },
+    ] }),
+  }));
+  expect(res.status).toBe(200);
+  const body = await res.json();
+  expect(body.coverage.dropped).toEqual([expect.objectContaining({ ticker: "BAD", value_usd: expect.closeTo(0, 6) })]);
+  expect(body).not.toHaveProperty("partial");
+  expect(body.risk.total.annual_vol_usd).toEqual(expect.any(Number));
+});
+
+it.each([false, true])("withholds total risk only for a nonzero excluded net position (offset %s)", async (offset) => {
+  const original = latestRows["S-AMD"];
+  latestRows["S-AMD"] = { teo: SNAP, metrics: fullMetrics({ l3_res_er: null }) };
+  try {
+    const positions = [{ ticker: "NVDA", value: 60 }, { ticker: "AMD", value: 40 }];
+    if (offset) positions.push({ ticker: "AMD", value: -40 });
+    const res = await POST(new NextRequest("http://test/api/portfolio/exposure", {
+      method: "POST", body: JSON.stringify({ positions }),
+    }));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.coverage.excluded_from_lstar).toEqual([expect.objectContaining({ ticker: "AMD" })]);
+    if (offset) {
+      expect(body).not.toHaveProperty("partial");
+      expect(body.risk.total.annual_vol_usd).toEqual(expect.any(Number));
+    } else {
+      expect(body).toMatchObject({
+        partial: true,
+        coverage: { by_calculation: { total_risk: 0.6 } },
+        risk: { total: { daily_variance_usd2: null, daily_vol_usd: null, annual_vol_usd: null } },
+      });
+    }
+  } finally {
+    latestRows["S-AMD"] = original;
+  }
+});
+
+it.each([false, true])("reports the submitted book after a dated drop (offset %s)", async (offset) => {
+  const long = { ticker: "NVDA", value: 60 };
+  vi.mocked(transitionPositions).mockResolvedValueOnce({
+    positions: [long],
+    transitions: [{
+      submitted_ticker: "LB", held_on: "2019-01-02", as_of: SNAP, status: "dropped",
+      outcome: "held_security_differs_from_current_holder", identity_source: null,
+      source_bw_sym_id: null, bw_sym_id: null, ticker: null, held_date_tickers: [],
+      event_ids: [], steps: [], detail: "LB has a different holder.",
+    }],
+  });
+  const positions = [long, { ticker: "LB", value: -40 }];
+  if (offset) positions.push({ ticker: "LB", value: 40 });
+  const res = await POST(new NextRequest("http://test/api/portfolio/exposure", {
+    method: "POST", body: JSON.stringify({ positions, positions_as_of: "2019-01-02" }),
+  }));
+  expect(res.status).toBe(200);
+  const body = await res.json();
+  expect(body).toMatchObject({
+    book: { gross_usd: offset ? 140 : 100, long_usd: offset ? 100 : 60, short_usd: -40,
+      net_usd: offset ? 60 : 20, positions_submitted: positions.length, modelled_stocks: 1 },
+    coverage: { modelled_stock_gross_usd: 60, dropped: [expect.objectContaining({ ticker: "LB", value_usd: offset ? 0 : -40 })] },
+  });
+  if (offset) {
+    expect(body).not.toHaveProperty("partial");
+    expect(body.risk.total.annual_vol_usd).toEqual(expect.any(Number));
+  } else {
+    expect(body.partial).toBe(true);
+    expect(body.risk.total.annual_vol_usd).toBeNull();
+  }
 });

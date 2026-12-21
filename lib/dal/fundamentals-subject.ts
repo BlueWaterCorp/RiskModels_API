@@ -3,13 +3,12 @@
  *
  * The fundamentals store is keyed by its own ticker labels, so a ticker the
  * registry answers through notation (BRK.B), a share-class sibling (GOOGL,
- * answered with GOOG) or an old ticker (FB, answered with Meta Platforms) missed
+ * answered with GOOG) or a retired ticker missed
  * there and returned 404 while /metrics answered.
  *
  * The store is asked for the requested ticker first, then for its dash spelling
- * (the store's own), so BRK.A and BRK-A always give the same answer. Only a ticker
- * the store definitely does not list goes to the resolver: a failed read stays a
- * miss, never another security's data.
+ * (the store's own), so BRK.A and BRK-A always give the same answer. A direct
+ * hit checks for holder refusals before serving. A failed store read stays a miss.
  * An answer from the resolver always names the company it belongs to
  * (`answered_by`); one that cannot be named or was not verified is not served
  * (RMAPI-55).
@@ -20,6 +19,7 @@ import {
   getFundamentalsForTicker,
   type FundamentalsResult,
 } from "@/lib/dal/fundamentals-zarr-reader";
+import type { TickerRefusal } from "@/lib/identity/ticker-policy";
 import { resolveSymbolByTicker } from "@/lib/dal/risk-engine-v3";
 import { isShareClassSibling } from "@/lib/dal/resolution-disclosure";
 
@@ -41,6 +41,8 @@ export interface ResolvedFundamentals extends FundamentalsResult {
   storeKey: string;
   /** Registry row that answered through the resolver; null when the ticker itself is listed. */
   resolution: ResolvedRow | null;
+  /** Registry row used to check a direct store hit and look up its current market cap. */
+  directResolution?: ResolvedRow | null;
   /** With `resolution`: whose fundamentals these are. */
   answered_by: AnsweredBy | null;
 }
@@ -63,15 +65,30 @@ const publicTicker = (t: string | null | undefined): string | null =>
 export async function getResolvedFundamentals(
   ticker: string,
   opts: Parameters<typeof getFundamentalsForTicker>[1],
+  refusals?: Map<string, TickerRefusal>,
 ): Promise<ResolvedFundamentals | null> {
   const dash = dashSpelling(ticker);
   for (const key of new Set([ticker, dash])) {
     const own = await getFundamentalsForTicker(key, opts);
-    if (own) return { ticker, rows: own.rows, storeKey: key, resolution: null, answered_by: null };
+    if (own) {
+      const holderRefusals = new Map<string, TickerRefusal>();
+      const singleHolderEvidence = new Set<string>();
+      const directResolution = await resolveSymbolByTicker(dash, {
+        refusals: holderRefusals,
+        singleHolderEvidence,
+      }).catch(() => null);
+      const refusal = holderRefusals.get(dash);
+      if (refusal?.code === "ticker_reassigned") {
+        refusals?.set(dash, refusal);
+        return null;
+      }
+      if (directResolution?.resolution_degraded && !singleHolderEvidence.has(dash)) return null;
+      return { ticker, rows: own.rows, storeKey: key, resolution: null, directResolution, answered_by: null };
+    }
     if ((await fundamentalsStoreHas(key)) !== false) return null;
   }
 
-  const resolution = await resolveSymbolByTicker(dash, { disclosing: true });
+  const resolution = await resolveSymbolByTicker(dash, { disclosing: true, refusals });
   if (!resolution || resolution.sibling_delisted || resolution.resolution_degraded) return null;
   const [found, storeTicker] = await Promise.all([
     getFundamentalsForTicker(resolution.symbol, opts),

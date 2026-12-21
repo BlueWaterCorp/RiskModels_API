@@ -103,7 +103,18 @@ export const POST = withBilling(
       // Point in time (ERM3-73): tickers in reviewed events get dated windows; the SDK joins each
       // holding through the window covering its own date. Window targets are delivered too.
       const { windows: tickerWindows, targets: windowTargets, unavailable: windowsUnavailable } = await historyTickerWindows(tickers);
-      const { names, directEtfs, dropped, targets } = await resolveHistoryNames(tickers, resolveAll, windowTargets);
+      const { names, directEtfs, dropped, targets } = await resolveHistoryNames(tickers, (ts, refusals) => resolveAll(ts, undefined, refusals), windowTargets);
+      if (!names.length && !directEtfs.length) {
+        return NextResponse.json(
+          {
+            error: "No data",
+            message: "None of the requested tickers has model history in range.",
+            dropped,
+            history_available_from: EXPOSURE_FIELD_START,
+          },
+          { status: 422, headers },
+        );
+      }
       const bySymbol = new Map(names.map((n) => [n.symbol, n]));
 
       const slice = await readExposureMonthEndPanel({
@@ -216,6 +227,7 @@ export const POST = withBilling(
           ticker_windows: tickerWindows,
           window_targets: targets,
           dropped,
+          ...(dropped.length ? { partial: true } : {}),
           history_available_from: EXPOSURE_FIELD_START,
           warnings,
           notes: [

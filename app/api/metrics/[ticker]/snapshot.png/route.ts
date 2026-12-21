@@ -1,3 +1,4 @@
+import { refusalFields } from "@/lib/identity/ticker-policy";
 import { createHash } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { withBilling, BillingContext } from "@/lib/agent/billing-middleware";
@@ -24,7 +25,7 @@ function singleTickerPngKey(userId: string, ticker: string) {
   const h = createHash("sha256")
     .update(JSON.stringify({ userId, ticker: ticker.toUpperCase(), format: "png" }))
     .digest("hex");
-  return generateCacheKey("risk_snapshot_png_ticker", h);
+  return generateCacheKey("risk_snapshot_png_ticker_v2", h);
 }
 
 async function buildSingleTickerPng(
@@ -47,6 +48,7 @@ async function buildSingleTickerPng(
         error: "Ticker not found",
         message: "Could not resolve symbol for ticker",
         errors: core.errors,
+        ...refusalFields(core.errors[0]?.refusal),
       },
       { status: 404, headers: getCorsHeaders(origin) },
     );

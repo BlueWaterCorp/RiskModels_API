@@ -1,3 +1,4 @@
+import { refusalFields, type TickerRefusal } from "@/lib/identity/ticker-policy";
 import { NextRequest, NextResponse } from "next/server";
 import { getCorsHeaders } from "@/lib/cors";
 import { withBilling, BillingContext } from "@/lib/agent/billing-middleware";
@@ -114,10 +115,11 @@ export const POST = withBilling(
     );
 
     try {
-      const symbolRecord = await resolveSymbolByTicker(ticker);
+      const refusals = new Map<string, TickerRefusal>();
+      const symbolRecord = await resolveSymbolByTicker(ticker, { refusals });
       if (floorErr) {
         if (!symbolRecord) {
-          return NextResponse.json(floorErr, {
+          return NextResponse.json({ ...floorErr, ...refusalFields(refusals.get(ticker)) }, {
             status: 404,
             headers: corsHeaders,
           });
@@ -140,7 +142,7 @@ export const POST = withBilling(
       if (!symbolRecord) {
         const metadata = await getRiskMetadata();
         const response = NextResponse.json(
-          { error: "Symbol not found" },
+          { error: "Symbol not found", ...refusalFields(refusals.get(ticker)) },
           { status: 404, headers: corsHeaders },
         );
         addMetadataHeaders(response, metadata);

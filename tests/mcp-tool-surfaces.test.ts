@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { createMcpServer as createHostedServer } from "@/lib/mcp/server";
@@ -168,6 +169,20 @@ describe("MCP tool set 2.0 surfaces", () => {
       expect(Object.keys(openai[name]!.inputSchema?.shape ?? {}), name).toEqual(Object.keys(sse[name]!.inputSchema?.shape ?? {}));
     }
     expect(priced).toBeGreaterThan(20);
+  });
+
+  it("points partial exposure readers to both coverage lists", () => {
+    const { _registeredTools: tools } = createHostedServer({ apiKey: "k" }) as unknown as {
+      _registeredTools: Record<string, { description: string }>;
+    };
+    const spec = JSON.parse(readFileSync("mcp/data/openapi.json", "utf8"));
+    const partial = spec.paths["/portfolio/exposure"].post.responses["200"]
+      .content["application/json"].schema.properties.partial;
+    const capabilities = JSON.parse(readFileSync("mcp/data/capabilities.json", "utf8"));
+    const capability = capabilities.find((entry: { id: string }) => entry.id === "portfolio-exposure");
+    for (const description of [tools.riskmodels_portfolio_exposure.description, partial.description, capability.description]) {
+      expect(description).toMatch(/coverage\.dropped[^.]*?(?:coverage\.)?excluded_from_lstar/);
+    }
   });
 
   it("npm and hosted servers share titles, descriptions and input schemas", () => {

@@ -1,3 +1,4 @@
+import { refusalFields } from "@/lib/identity/ticker-policy";
 import { createHash } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { withBilling, BillingContext } from "@/lib/agent/billing-middleware";
@@ -26,7 +27,7 @@ function singleTickerPdfKey(userId: string, ticker: string) {
     .update(JSON.stringify({ userId, ticker: ticker.toUpperCase() }))
     .digest("hex");
   // _v6: ten largest peer tickers under the equal-weighted cohort bar.
-  return generateCacheKey("risk_snapshot_pdf_ticker_v6", h);
+  return generateCacheKey("risk_snapshot_pdf_ticker_v7", h);
 }
 
 async function buildSingleTickerPdf(
@@ -49,6 +50,7 @@ async function buildSingleTickerPdf(
         error: "Ticker not found",
         message: "Could not resolve symbol for ticker",
         errors: core.errors,
+        ...refusalFields(core.errors[0]?.refusal),
       },
       { status: 404, headers: getCorsHeaders(origin) },
     );

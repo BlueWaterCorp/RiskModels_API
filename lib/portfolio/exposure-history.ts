@@ -11,6 +11,7 @@
  * lib/data-license.ts RAW_SERIES_KEYS).
  */
 
+import { type TickerRefusal } from "@/lib/identity/ticker-policy";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
@@ -303,20 +304,26 @@ export async function toParquet(
  */
 export async function resolveHistoryNames(
   tickers: string[],
-  resolve: (t: string[]) => Promise<Map<string, { symbol: string; ticker: string; asset_type: string | null; sector_etf: string | null; subsector_etf: string | null }>>,
+  resolve: (t: string[], refusals: Map<string, TickerRefusal>) => Promise<Map<string, { symbol: string; ticker: string; asset_type: string | null; sector_etf: string | null; subsector_etf: string | null; resolution_degraded?: boolean }>>,
   windowTargets: string[] = [],
-): Promise<{ names: HistoryName[]; directEtfs: string[]; dropped: Array<{ ticker: string; reason: string }>; targets: string[] }> {
+): Promise<{ names: HistoryName[]; directEtfs: string[]; dropped: Array<{ ticker: string; reason: string; refusal?: TickerRefusal }>; targets: string[] }> {
   const submitted = [...new Set(tickers.map((t) => t.toUpperCase()))];
   const targets = [...new Set(windowTargets.map((t) => t.toUpperCase()))].filter((t) => !submitted.includes(t));
   const upper = [...submitted, ...targets];
-  const registry = await resolve(upper);
-  const dropped: Array<{ ticker: string; reason: string }> = [];
+  const refusals = new Map<string, TickerRefusal>();
+  const registry = await resolve(upper, refusals);
+  const dropped: Array<{ ticker: string; reason: string; refusal?: TickerRefusal }> = [];
   const bySymbol = new Map<string, HistoryName>();
   const directEtfs: string[] = [];
   for (const t of upper) {
     const row = registry.get(t);
-    if (!row) {
-      dropped.push({ ticker: t, reason: targets.includes(t) ? "window_target_not_found" : "symbol_not_found" });
+    const refusal = refusals.get(t);
+    if (!row || refusal || row.resolution_degraded) {
+      dropped.push({
+        ticker: t,
+        reason: refusal?.code ?? (row?.resolution_degraded ? "resolution_degraded" : targets.includes(t) ? "window_target_not_found" : "symbol_not_found"),
+        ...(refusal ? { refusal } : {}),
+      });
       continue;
     }
     if ((row.asset_type ?? "").toLowerCase() === "etf") {

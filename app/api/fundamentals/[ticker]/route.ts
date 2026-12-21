@@ -7,10 +7,11 @@
  * line items are withheld by lib/api/fundamentals-contract (allowlist + per-cell
  * SEC-provenance gate); only SEC-basis facts ship.
  */
+import { refusalFields, type TickerRefusal } from "@/lib/identity/ticker-policy";
 import { NextRequest, NextResponse } from "next/server";
 import { getCorsHeaders } from "@/lib/cors";
 import { withBilling, BillingContext } from "@/lib/agent/billing-middleware";
-import { dashSpelling, getResolvedFundamentals } from "@/lib/dal/fundamentals-subject";
+import { dashSpelling, getResolvedFundamentals, type ResolvedFundamentals } from "@/lib/dal/fundamentals-subject";
 import {
   resolutionDisclosure,
   resolutionDisclosureHeaders,
@@ -25,10 +26,7 @@ import {
   buildFundamentalsDisclosures,
   sanitizeFundamentalsRow,
 } from "@/lib/api/fundamentals-contract";
-import {
-  resolveSymbolByTicker,
-  fetchLatestMetricsWithFallback,
-} from "@/lib/dal/risk-engine-v3";
+import { fetchLatestMetricsWithFallback } from "@/lib/dal/risk-engine-v3";
 import { getRiskMetadata } from "@/lib/dal/risk-metadata";
 import { addMetadataHeaders, buildMetadataBody } from "@/lib/dal/response-headers";
 import { FundamentalsRequestSchema } from "@/lib/api/schemas";
@@ -54,11 +52,10 @@ import { SERVED_HISTORY_START, historyAvailableFromError } from "@/lib/dal/serve
  * a delisted company or a stale row, whose last market cap is not current.
  */
 async function fetchCurrentMarketCap(
-  ticker: string,
-  resolution: Awaited<ReturnType<typeof resolveSymbolByTicker>>,
+  { ticker, resolution, directResolution }: ResolvedFundamentals,
 ): Promise<number | null> {
   try {
-    const symbolRecord = resolution ?? (await resolveSymbolByTicker(dashSpelling(ticker)));
+    const symbolRecord = resolution ?? directResolution;
     if (!symbolRecord || isShareClassSibling(symbolRecord)) return null;
     if (resolution?.delisted) return null;
     const latest = await fetchLatestMetricsWithFallback(
@@ -127,6 +124,7 @@ export const GET = withBilling(
           taxRate: tax_rate,
         });
       // Started together, so the rows and the grid read the same opened store.
+      const refusals = new Map<string, TickerRefusal>();
       const [result, ownGrid] = await Promise.all([
         getResolvedFundamentals(ticker, {
           asOf,
@@ -134,14 +132,14 @@ export const GET = withBilling(
           erp,
           taxRate: tax_rate,
           rfTenor: rf_tenor,
-        }),
+        }, refusals),
         grid ? readGrid(ticker) : Promise.resolve(null),
       ]);
 
       if (!result) {
         const metadata = await getRiskMetadata();
         const response = NextResponse.json(
-          { error: "Symbol not found" },
+          { error: "Symbol not found", ...refusalFields(refusals.get(dashSpelling(ticker))) },
           { status: 404, headers: getCorsHeaders(origin) },
         );
         addMetadataHeaders(response, metadata);
@@ -150,7 +148,7 @@ export const GET = withBilling(
 
       const [metadata, marketCap, sensitivityGrid] = await Promise.all([
         getRiskMetadata(),
-        fetchCurrentMarketCap(ticker, result.resolution),
+        fetchCurrentMarketCap(result),
         grid && result.storeKey !== ticker ? readGrid(result.storeKey) : Promise.resolve(ownGrid),
       ]);
 

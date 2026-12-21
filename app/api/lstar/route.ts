@@ -1,3 +1,4 @@
+import { refusalFields, type TickerRefusal } from "@/lib/identity/ticker-policy";
 import { NextRequest, NextResponse } from "next/server";
 import { withBilling, BillingContext } from "@/lib/agent/billing-middleware";
 import { getLstarService } from "@/lib/risk/lstar-service";
@@ -62,14 +63,16 @@ export const GET = withBilling(
     try {
       const fetchStart = performance.now();
       const service = getLstarService();
+      const refusals = new Map<string, TickerRefusal>();
       const result = await service.getLstar(ticker, market_factor_etf, {
+        refusals,
         years,
         threshold,
         axis,
       });
 
       if (!result) {
-        return NextResponse.json({ error: "Not found" }, { status: 404 });
+        return NextResponse.json({ error: "Not found", ...refusalFields(refusals.get(ticker)) }, { status: 404 });
       }
 
       const metadata = await getRiskMetadata();

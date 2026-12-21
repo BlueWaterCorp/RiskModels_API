@@ -3,6 +3,7 @@
  * Mirrors GET /api/tickers?search= logic (symbols + security_master fallback).
  */
 
+import { wrongRegistryLabel, type TickerRefusal } from "@/lib/identity/ticker-policy";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { resolveSymbolByTicker } from "@/lib/dal/risk-engine-v3";
 import { resolutionDisclosure, type ResolutionDisclosure } from "@/lib/dal/resolution-disclosure";
@@ -14,11 +15,10 @@ export type TickerSearchRow = {
   name?: string;
   sector?: string;
 } & ResolutionDisclosure;
-// Disclosure (ResolutionDisclosure): set when no live security holds the
-// ticker and the match is its most recent (possibly delisted) holder, or a
-// sibling share class of the same company answers it (GOOGL → GOOG) — same
-// disclosure as /ticker-returns. `ticker_reassigned`: the ticker now belongs
-// to a security the API cannot serve (FB).
+// As with /ticker-returns, resolution disclosure identifies answers from a
+// former holder or a reviewed sibling share class (GOOGL → GOOG).
+// `ticker_reassigned` identifies a retained answer for the same company
+// when an unmodelled security now holds the ticker.
 
 /**
  * Ticker-shaped query (no spaces, 2-10 chars of A-Z / 0-9 / . / -). One-
@@ -33,10 +33,10 @@ const TICKER_SHAPE = /^[A-Z0-9][A-Z0-9.-]{1,9}$/;
  * for ordinary tickers, which the symbols queries already answer, and for
  * non-ticker-shaped queries.
  */
-async function mostRecentHolderRow(upperSearch: string): Promise<TickerSearchRow | null> {
+async function mostRecentHolderRow(upperSearch: string, refusals: Map<string, TickerRefusal>): Promise<TickerSearchRow | null> {
   if (!TICKER_SHAPE.test(upperSearch)) return null;
   try {
-    const rec = await resolveSymbolByTicker(upperSearch, { disclosing: true });
+    const rec = await resolveSymbolByTicker(upperSearch, { disclosing: true, refusals });
     if (!rec?.resolved_via && !rec?.ticker_reassigned) return null;
     return {
       symbol: upperSearch,
@@ -96,6 +96,7 @@ async function enrichFromSecurityMaster(
 export async function searchTickers(
   query: string,
   includeMetadata = true,
+  refusals = new Map<string, TickerRefusal>(),
 ): Promise<TickerSearchRow[]> {
   const trimmed = query.trim();
   if (!trimmed) return [];
@@ -105,14 +106,19 @@ export async function searchTickers(
 
   const { data: metadataMatches, error: metadataError } = await admin
     .from("symbols")
-    .select("ticker, name, sector_etf, metadata")
+    .select("symbol, ticker, name, sector_etf, metadata")
     .or(`ticker.ilike.%${upperSearch}%,name.ilike.%${upperSearch}%`)
     .limit(10);
 
   if (!metadataError && metadataMatches && metadataMatches.length > 0) {
     // ERM3-41: name and sector ETF come from the registry row's own columns. `sector` here has
     // always carried the sector ETF (the holder and security_master paths below fill it the same way).
-    const rows: TickerSearchRow[] = (metadataMatches as {
+    const available = metadataMatches.filter((row) => {
+      const refusal = wrongRegistryLabel(row.ticker, row.symbol);
+      if (refusal && row.ticker.toUpperCase() === upperSearch) refusals.set(upperSearch, refusal);
+      return !refusal;
+    });
+    const rows: TickerSearchRow[] = (available as {
       ticker: string;
       name?: string | null;
       sector_etf?: string | null;
@@ -122,24 +128,25 @@ export async function searchTickers(
       name: includeMetadata ? m.name || m.ticker : undefined,
       sector: includeMetadata ? m.sector_etf || undefined : undefined,
     }));
-    const exactLive = (metadataMatches as { ticker: string; metadata?: { is_delisted?: boolean } }[]).some(
+    const exactLive = (available as { ticker: string; metadata?: { is_delisted?: boolean } }[]).some(
       (m) => m.ticker.toUpperCase() === upperSearch && m.metadata?.is_delisted !== true,
     );
-    if (!exactLive) {
+    if (!exactLive && !refusals.has(upperSearch)) {
       // Fuzzy hits (CTRA → nothing, MF → MFA, MFC, …) or only a dead exact
       // row: lead with the resolver's holder when the most-recent-holder pass
       // chose one (it replaces the dead row only for a live holder).
-      const holder = await mostRecentHolderRow(upperSearch);
+      const holder = await mostRecentHolderRow(upperSearch, refusals);
       if (holder) {
         const rest = rows.filter((r) => r.ticker.toUpperCase() !== upperSearch);
         return enrichFromSecurityMaster([holder, ...rest].slice(0, 10));
       }
     }
-    return enrichFromSecurityMaster(rows);
+    return enrichFromSecurityMaster(refusals.has(upperSearch) ? rows.filter((r) => r.ticker !== upperSearch) : rows);
   }
 
-  const holder = await mostRecentHolderRow(upperSearch);
+  const holder = await mostRecentHolderRow(upperSearch, refusals);
   if (holder) return [holder];
+  if (refusals.has(upperSearch)) return [];
 
   try {
     const { data: smMatches } = await admin

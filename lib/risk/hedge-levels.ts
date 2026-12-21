@@ -198,7 +198,7 @@ export function buildHedgeLevels(
   return out;
 }
 
-function weightedMean(parts: Array<{ w: number; v: number | null }>): number | null {
+function weightedMean(parts: Array<{ w: number; v: number | null }>, wholeBook = false): number | null {
   let numSum = 0;
   let den = 0;
   for (const { w, v } of parts) {
@@ -206,7 +206,7 @@ function weightedMean(parts: Array<{ w: number; v: number | null }>): number | n
     numSum += w * v;
     den += w;
   }
-  return den > 0 ? numSum / den : null;
+  return den > 0 ? (wholeBook ? numSum : numSum / den) : null;
 }
 
 const SNAPSHOT_SCALAR_KEYS = [
@@ -228,6 +228,7 @@ const SNAPSHOT_SCALAR_KEYS = [
 export function aggregatePortfolioHedgeLevels(
   weightsByTicker: Record<string, number>,
   blocksByTicker: Record<string, HedgeLevelsBlock | undefined | null>,
+  partial = false,
 ): HedgeLevelsBlock {
   const LEVELS = ["L1", "L2", "L3"] as const;
   const out: HedgeLevelsBlock = {} as HedgeLevelsBlock;
@@ -260,9 +261,9 @@ export function aggregatePortfolioHedgeLevels(
     }
 
     const row: LevelHedgeSnapshot = {
-      market_hr: weightedMean(partsLists.market_hr),
-      sector_hr: weightedMean(partsLists.sector_hr),
-      subsector_hr: weightedMean(partsLists.subsector_hr),
+      market_hr: weightedMean(partsLists.market_hr, partial),
+      sector_hr: weightedMean(partsLists.sector_hr, partial),
+      subsector_hr: weightedMean(partsLists.subsector_hr, partial),
       market_er: weightedMean(partsLists.market_er),
       sector_er: weightedMean(partsLists.sector_er),
       subsector_er: weightedMean(partsLists.subsector_er),

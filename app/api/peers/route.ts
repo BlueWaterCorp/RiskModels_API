@@ -1,3 +1,4 @@
+import { refusalFields, type TickerRefusal } from "@/lib/identity/ticker-policy";
 import { NextRequest, NextResponse } from "next/server";
 import { withBilling, BillingContext } from "@/lib/agent/billing-middleware";
 import { getCorsHeaders } from "@/lib/cors";
@@ -40,7 +41,9 @@ export const GET = withBilling(
 
     try {
       const fetchStart = performance.now();
+      const refusals = new Map<string, TickerRefusal>();
       const result = await fetchPeersByTicker({
+        refusals,
         ticker,
         groupBy,
         limit: limit as number | undefined,
@@ -48,7 +51,7 @@ export const GET = withBilling(
 
       if (!result) {
         return NextResponse.json(
-          { error: "Symbol not found", message: `Ticker '${ticker}' not found` },
+          { error: "Symbol not found", ...refusalFields(refusals.get(ticker)), message: `Ticker '${ticker}' not found` },
           { status: 404, headers: getCorsHeaders(origin) },
         );
       }

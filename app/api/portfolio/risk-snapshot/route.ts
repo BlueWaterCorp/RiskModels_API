@@ -16,7 +16,7 @@ import {
   PortfolioRiskSnapshotRequestSchema,
   type PortfolioRiskSnapshotRequest,
 } from "@/lib/api/schemas";
-import { netPositionsByTicker, runPortfolioRiskComputation } from "@/lib/portfolio/portfolio-risk-core";
+import { runPortfolioRiskComputation, type MissingWeightedPosition } from "@/lib/portfolio/portfolio-risk-core";
 import { computeDiversificationMetrics, type DiversificationTickerMetrics } from "@/lib/portfolio/portfolio-diversification";
 import { fetchEtfCorrelationMatrices } from "@/lib/portfolio/portfolio-diversification-etf-returns";
 import { buildRiskSnapshotPdf } from "@/lib/portfolio/risk-snapshot-pdf";
@@ -27,7 +27,7 @@ import { transitionFootnotes, transitionPositions, type PositionTransition } fro
 
 export const dynamic = "force-dynamic";
 
-const CACHE_NS = "risk_snapshot";
+const CACHE_NS = "risk_snapshot_rmapi59";
 
 type CachePayload = PortfolioRiskSnapshotCache;
 
@@ -59,6 +59,7 @@ async function buildSnapshotResponse(
   // as_of_date is only the printed label and never triggers this step.
   let validation = request;
   let transitions: PositionTransition[] = [];
+  let droppedPositions: MissingWeightedPosition[] = [];
   if (request.positions_as_of) {
     const t = await transitionPositions(request.positions, {
       heldOn: request.positions_as_of,
@@ -66,25 +67,29 @@ async function buildSnapshotResponse(
     });
     validation = { ...request, positions: t.positions };
     transitions = t.transitions;
-    if (!t.positions.length) {
-      return NextResponse.json(
-        { error: "No valid positions", message: "Every position was removed by the dated-book transition; see transitions", transitions },
-        { status: 400, headers: getCorsHeaders(origin) },
-      );
-    }
+    const dropped = new Map(transitions.filter((transition) => transition.status === "dropped")
+      .map((transition) => [transition.submitted_ticker, transition]));
+    droppedPositions = request.positions.flatMap((p) => {
+      const transition = dropped.get(p.ticker);
+      return transition ? [{ ...p, reason: transition.outcome, error: transition.detail }] : [];
+    });
   }
   const core = await runPortfolioRiskComputation(validation.positions, {
     timeSeries: false,
     years: 1,
     includeHedgeRatios: true,
+    droppedPositions,
   });
 
   if (core.status === "invalid") {
     return NextResponse.json(
       {
         error: "No valid positions",
-        message: "None of the provided tickers could be resolved",
+        message: validation.positions.length
+          ? "None of the provided tickers could be resolved"
+          : "Every position was removed by the dated-book transition; see transitions",
         errors: core.errors,
+        ...(transitions.length ? { transitions } : {}),
       },
       { status: 400, headers: getCorsHeaders(origin) },
     );
@@ -106,6 +111,11 @@ async function buildSnapshotResponse(
     validation.as_of_date ?? (teoLabel || new Date().toISOString().split("T")[0]);
   const title = validation.title ?? "Portfolio";
   const footnotes = transitionFootnotes(transitions);
+  if (core.errorsList.length) {
+    const missing = new Set(core.errorsList.map((p) => p.ticker));
+    const modelled = validation.positions.filter((p) => !missing.has(p.ticker) || p.ticker in core.perTicker).length;
+    footnotes.unshift(`Partial: ${modelled} of ${request.positions.length} positions modelled`);
+  }
 
   const portfolioRiskIndex: Record<string, unknown> = {
     variance_decomposition: {
@@ -175,15 +185,8 @@ async function buildSnapshotResponse(
       validation.window_days,
     );
 
-    const normalizedPositions = netPositionsByTicker(validation.positions);
-    const totalWeight = normalizedPositions.reduce((s, p) => s + p.weight, 0);
-    const normPositions = normalizedPositions.map((p) => ({
-      ...p,
-      weight: totalWeight > 0 ? p.weight / totalWeight : 0,
-    }));
-
     const diversification = computeDiversificationMetrics({
-      positions: normPositions,
+      positions: Array.from(core.weights, ([ticker, weight]) => ({ ticker, weight })),
       tickerMetrics,
       etfCorrelations,
       windowDays: validation.window_days,
@@ -202,7 +205,7 @@ async function buildSnapshotResponse(
     per_ticker: core.perTicker,
     summary: core.summary,
     data_quality_flags: core.data_quality_flags,
-    ...(core.errorsList.length ? { errors: core.errorsList } : {}),
+    ...(core.errorsList.length ? { partial: true, errors: core.errorsList, missing_positions: core.errorsList } : {}),
     ...(transitions.length ? { transitions } : {}),
     _agent: { cost_usd: context.costUsd, request_id: context.requestId },
     _metadata: buildMetadataBody(metadata),

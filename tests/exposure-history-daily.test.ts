@@ -1,3 +1,4 @@
+import type { TickerRefusal } from "@/lib/identity/ticker-policy";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { EXPOSURE_PANEL_VARS, type DailyExposureHistory } from "@/lib/dal/zarr-reader";
 import { buildDailyNameRows, dailyCoverage, dailyYears } from "@/lib/portfolio/exposure-history";
@@ -58,7 +59,12 @@ vi.mock("@/lib/supabase/admin", () => {
 vi.mock("@/lib/dal/risk-metadata", () => ({ getRiskMetadata: async () => ({}) }));
 vi.mock("@/lib/dal/response-headers", () => ({ addMetadataHeaders: () => undefined, buildMetadataBody: () => ({}) }));
 vi.mock("@/lib/portfolio/signed-exposure-data", () => ({
-  resolveAll: vi.fn(async (ts: string[]) => {
+  resolveAll: vi.fn(async (ts: string[], _unused: undefined, refusals: Map<string, TickerRefusal>) => {
+    if (ts.includes("FB")) refusals.set("FB", {
+      code: "ticker_reassigned", message: "FB has a new holder.",
+      current_holder: { symbol: "BW-BBG01VRMNFB1", name: "ProShares S&P 500 Dynamic Buffer ETF" },
+    });
+
     const reg: Record<string, unknown> = {
       NVDA: { symbol: "S-NVDA", ticker: "NVDA", asset_type: "stock", sector_etf: "XLK", subsector_etf: "SMH" },
       SPY: { symbol: "E-SPY", ticker: "SPY", asset_type: "etf", sector_etf: null, subsector_etf: null },
@@ -155,5 +161,17 @@ describe("POST /api/portfolio/exposure/history/daily", () => {
     const dflt = await call({ tickers: ["NVDA"] });
     expect(vi.mocked(readDailyExposureHistory).mock.calls[1]![0].start).toBe("2010-12-08");
     expect(dflt.body.warnings).toEqual([]);
+  });
+});
+
+it("reports a ticker refusal alongside history from the modelled name", async () => {
+  const { status, body } = await call({ tickers: ["NVDA", "FB"] });
+  expect(status).toBe(200);
+  expect(body).toMatchObject({
+    partial: true,
+    dropped: [{
+      ticker: "FB", reason: "ticker_reassigned",
+      refusal: { current_holder: { symbol: "BW-BBG01VRMNFB1" } },
+    }],
   });
 });
