@@ -12768,8 +12768,9 @@ paths:
         `aum_erm3`, `coverage_pct`, `n_total_holdings`, `report_date`, `availability_date`).
         For State Street (SPDR) funds and QQQ, `aum_reported`, `aum_erm3` and `adj_mv` are currently
         percentages of the fund, not dollars. For CGHY, CNYA, EFNL, EWT, EWY, INDY, JPXN, KSA, QAT, THD and TUR
-        `aum_reported` is currently negative or far too small, which also makes `coverage_pct` wrong. A holding
-        missing under the known issue on `/data/etf/{ticker}/holdings` is not reflected in `coverage_pct`.
+        `aum_reported` is currently negative or far too small, which also makes `coverage_pct` wrong. A
+        `coverage_pct` of 1 does not establish that every holding is present; see the known issue on
+        `/data/etf/{ticker}/holdings`.
         Bitemporal lineage on response headers — never collapsed: `X-Data-As-Of`
         (= `report_date`) and `X-Data-Availability` (= `availability_date`). No
         per-holding rows — call `/api/data/etf/{ticker}/holdings` for those.
@@ -12848,9 +12849,9 @@ paths:
         (= `availability_date`).
 
 
-        **Known issue (2026-12-22):** Exxon (XOM), ONEOK (OKE) and Honeywell Aerospace are missing from many recent
-        books, including SPY and XLE; IVV has Exxon. `weight` is each holding's share of the holdings present, so the
-        other weights in those books are too high: XLE's by more than a third.
+        **Known issue (2026-12-22):** one or more of Exxon (XOM), ONEOK (OKE) and Honeywell Aerospace is missing from many recent
+        books. SPY and XLE lack Exxon; IVV has it. `weight` is each holding's share of the holdings present, so the
+        other weights in an affected book are too high: XLE's by more than a third.
 
 
         v1 returns the latest snapshot only (no `?as_of=` query). See
@@ -13052,6 +13053,11 @@ paths:
     get:
       summary: BenchmarkFit — fit a portfolio surface to a benchmark
       description: >
+        **Known issue (2026-12-22):** a stock missing from the subject's holdings (see `/data/etf/{ticker}/holdings`)
+        counts as a zero weight here, so Exxon, ONEOK or Honeywell Aerospace can appear as an underweight that the
+        portfolio does not have.
+
+
         `BenchmarkFit` (the comparison facet — CANONICAL_INTELLIGENCE_OBJECTS.md
         §9): fit a subject portfolio's weight vector against a benchmark surface
         at a common teo (the subject's latest teo ≤ `as_of`; the benchmark then
@@ -13871,9 +13877,9 @@ paths:
         falls forward to that latest-only table.
 
 
-        **Known issue (2026-12-22):** Exxon (XOM), ONEOK (OKE) and Honeywell Aerospace are missing from many recent
-        books, including the Vanguard 500 book of 2026-09-30. Where `weight_basis` is net assets, the other weights
-        are not affected.
+        **Known issue (2026-12-22):** one or more of Exxon (XOM), ONEOK (OKE) and Honeywell Aerospace is missing from many recent
+        books. The Vanguard 500 book of 2026-09-30 lacks Exxon and ONEOK. With `weight_basis: net_assets` the other
+        weights are not affected; on any other basis, and in fund snapshots, they are slightly too high.
       operationId: getFundHoldings
       tags: [Funds]
       x-pricing:
@@ -14441,9 +14447,10 @@ paths:
         X-Data-Filing-Date headers.
 
 
-        **Known issue (2026-12-22):** Exxon (XOM), ONEOK (OKE) and Honeywell Aerospace are missing from many recent
-        books, including BlackRock's and State Street's for 2026-09-30. Weights are shares of the positions present,
-        so the others in those books are slightly too high.
+        **Known issue (2026-12-22):** one or more of Exxon (XOM), ONEOK (OKE) and Honeywell Aerospace is missing from many recent
+        books as served here (the filings themselves are complete). BlackRock's and State Street's for 2026-09-30 lack
+        Exxon. With `weight_basis: sum_of_positions` the other weights are slightly too high; `unresolved_aum_usd`
+        gives the filed value not matched to a security, 1.3% to 1.5% of those two books.
 
 
         The surviving submission's filing identity is reported alongside
