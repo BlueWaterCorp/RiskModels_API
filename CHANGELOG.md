@@ -1,8 +1,8 @@
 # Changelog
 
-## 2026-12-22 — Known issue: three stocks missing from recent holdings
+## 2026-12-22 — Known issue: some recent holdings are incomplete
 
-- One or more of Exxon (XOM), ONEOK (OKE) and Honeywell Aerospace is missing from many recent ETF, fund and 13F holdings as served here; SPY and XLE lack Exxon. Weights taken as shares of the holdings present are too high for the others in those books; fund weights against net assets are not affected. Benchmark fit can show the missing stock as an underweight. This corrects the 2026-12-20 note that ETF weights are correct.
+- Three groups can be missing from holdings as served here: issuers whose security identifier recently changed, such as Exxon and CRH, in ETF, fund and 13F books (SPY and XLE lack Exxon); foreign-registered issuers, such as Linde, in fund books dated July 2026 or later; and dual-class tickers, such as Berkshire Hathaway B, in iShares ETFs. Weights taken as shares of the holdings present are too high for the others in those books; fund weights against net assets are not affected. Benchmark fit can show the missing stock as an underweight. This corrects the 2026-12-20 note that ETF weights are correct.
 - `aum_reported` is currently wrong for 11 ETFs, listed on `GET /data/etf/{ticker}`.
 
 ## 2026-12-21 — Ticker identity and partial portfolio coverage

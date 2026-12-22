@@ -12849,9 +12849,11 @@ paths:
         (= `availability_date`).
 
 
-        **Known issue (2026-12-22):** one or more of Exxon (XOM), ONEOK (OKE) and Honeywell Aerospace is missing from many recent
-        books. SPY and XLE lack Exxon; IVV has it. `weight` is each holding's share of the holdings present, so the
-        other weights in an affected book are too high: XLE's by more than a third.
+        **Known issue (2026-12-22):** some recent holdings are incomplete. Issuers whose security identifier recently changed,
+        such as Exxon and CRH, can be missing (SPY and XLE lack Exxon). iShares ETFs can lack dual-class tickers such as Berkshire
+        Hathaway B (IVV lacks it). `weight` is each holding's share of the holdings present, so the other weights in an
+        affected book are too high: XLE's by more than a third. Figures computed from an incomplete book leave the
+        missing stocks out.
 
 
         v1 returns the latest snapshot only (no `?as_of=` query). See
@@ -13054,8 +13056,8 @@ paths:
       summary: BenchmarkFit — fit a portfolio surface to a benchmark
       description: >
         **Known issue (2026-12-22):** a stock missing from the subject's holdings (see `/data/etf/{ticker}/holdings`)
-        counts as a zero weight here, so Exxon, ONEOK or Honeywell Aerospace can appear as an underweight that the
-        portfolio does not have.
+        counts as a zero weight here, so it can appear as an underweight that the portfolio does not have. Exxon, CRH,
+        Linde and Berkshire Hathaway B are among the stocks affected, depending on the portfolio.
 
 
         `BenchmarkFit` (the comparison facet — CANONICAL_INTELLIGENCE_OBJECTS.md
@@ -13877,9 +13879,12 @@ paths:
         falls forward to that latest-only table.
 
 
-        **Known issue (2026-12-22):** one or more of Exxon (XOM), ONEOK (OKE) and Honeywell Aerospace is missing from many recent
-        books. The Vanguard 500 book of 2026-09-30 lacks Exxon and ONEOK. With `weight_basis: net_assets` the other
-        weights are not affected; on any other basis, and in fund snapshots, they are larger in absolute value than they should be.
+        **Known issue (2026-12-22):** some recent holdings are incomplete. Issuers whose security identifier recently changed can
+        be missing (the Vanguard 500 book of 2026-09-30 lacks Exxon, CRH and ONEOK). Books dated July 2026 or later can
+        also lack foreign-registered issuers that the filing reports only by an international identifier (the Fidelity 500 book of 2026-08-31 lacks Linde, Eaton and Accenture). With
+        `weight_basis: net_assets` the weights shown are not affected; on any other basis, and in fund snapshots, they
+        are larger in absolute value than they should be. Figures computed from an incomplete book leave the missing
+        stocks out.
       operationId: getFundHoldings
       tags: [Funds]
       x-pricing:
@@ -14447,9 +14452,9 @@ paths:
         X-Data-Filing-Date headers.
 
 
-        **Known issue (2026-12-22):** one or more of Exxon (XOM), ONEOK (OKE) and Honeywell Aerospace is missing from many recent
-        books as served here. Exxon is not among the 1,000 largest positions returned for BlackRock or State Street at
-        2026-09-30. With `weight_basis: sum_of_positions` the other weights are then too high. `unresolved_aum_usd` is
+        **Known issue (2026-12-22):** some recent holdings are incomplete as served here. Issuers whose security identifier
+        recently changed can be missing: Exxon and CRH are not among the 1,000 largest positions returned for BlackRock or State Street
+        at 2026-09-30. With `weight_basis: sum_of_positions`, a position missing from the stored book makes the other weights too high. `unresolved_aum_usd` is
         the filed value not matched to any security: 1.3% and 1.5% of those two books.
 
 
