@@ -12767,7 +12767,9 @@ paths:
         aggregate metrics from the canonical PortfolioSurface zarr (`aum_reported`,
         `aum_erm3`, `coverage_pct`, `n_total_holdings`, `report_date`, `availability_date`).
         For State Street (SPDR) funds and QQQ, `aum_reported`, `aum_erm3` and `adj_mv` are currently
-        percentages of the fund, not dollars; `weight` and `coverage_pct` are correct for every fund.
+        percentages of the fund, not dollars. For CGHY, CNYA, EFNL, EWT, EWY, INDY, JPXN, KSA, QAT, THD and TUR
+        `aum_reported` is currently negative or far too small, which also makes `coverage_pct` wrong. A holding
+        missing under the known issue on `/data/etf/{ticker}/holdings` is not reflected in `coverage_pct`.
         Bitemporal lineage on response headers — never collapsed: `X-Data-As-Of`
         (= `report_date`) and `X-Data-Availability` (= `availability_date`). No
         per-holding rows — call `/api/data/etf/{ticker}/holdings` for those.
@@ -12846,6 +12848,11 @@ paths:
         (= `availability_date`).
 
 
+        **Known issue (2026-12-22):** Exxon (XOM), ONEOK (OKE) and Honeywell Aerospace are missing from many recent
+        books, including SPY and XLE; IVV has Exxon. `weight` is each holding's share of the holdings present, so the
+        other weights in those books are too high: XLE's by more than a third.
+
+
         v1 returns the latest snapshot only (no `?as_of=` query). See
         docs/architecture/CANONICAL_INTELLIGENCE_OBJECTS.md §9.
       operationId: getEtfHoldingsDataPlane
@@ -12906,7 +12913,7 @@ paths:
                         bw_sym_id: { type: string }
                         ticker: { type: string, nullable: true, description: "Current ticker for bw_sym_id; null when unresolved." }
                         name: { type: string, nullable: true }
-                        adj_mv: { type: number, description: "Market value in dollars. For State Street (SPDR) funds and QQQ this is currently a percentage of the fund, as are aum_reported and aum_erm3; weight is correct." }
+                        adj_mv: { type: number, description: "Market value in dollars. For State Street (SPDR) funds and QQQ this is currently a percentage of the fund, as are aum_reported and aum_erm3; weight is a share of the holdings present." }
                         weight: { type: number, nullable: true }
             text/csv:
               schema:
@@ -13862,6 +13869,11 @@ paths:
         holdings panel falls back to its 25 largest longs (`source:
         top_25_longs`) only when `as_of` is omitted. A dated request never
         falls forward to that latest-only table.
+
+
+        **Known issue (2026-12-22):** Exxon (XOM), ONEOK (OKE) and Honeywell Aerospace are missing from many recent
+        books, including the Vanguard 500 book of 2026-09-30. Where `weight_basis` is net assets, the other weights
+        are not affected.
       operationId: getFundHoldings
       tags: [Funds]
       x-pricing:
@@ -14427,6 +14439,11 @@ paths:
         time, EDGAR date_filed of the surviving submission; null until the
         per-quarter data fill lands) — mirrored on the X-Data-As-Of /
         X-Data-Filing-Date headers.
+
+
+        **Known issue (2026-12-22):** Exxon (XOM), ONEOK (OKE) and Honeywell Aerospace are missing from many recent
+        books, including BlackRock's and State Street's for 2026-09-30. Weights are shares of the positions present,
+        so the others in those books are slightly too high.
 
 
         The surviving submission's filing identity is reported alongside

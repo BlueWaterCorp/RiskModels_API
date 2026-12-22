@@ -277,7 +277,10 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
 1. `riskmodels_get_filer` gives Parkwood two totals in one response: snapshot `total_aum_usd` $1,182,801,000 (mapped
    positions) and holdings `total_aum_usd` $1,450,155,000 (as filed). RMAPI-46 covers the names.
 2. When FDAG-154 fixes the amounts for State Street funds and QQQ, remove the percentage note from the OpenAPI spec and
-   `riskmodels_get_etf`. Published ETF holdings end 2026-11-18 until FDAG-153 republishes them.
+   `riskmodels_get_etf`. FDAG-153 republished ETF holdings on 2026-12-22 (dates to 2026-12-10/11).
+3. When Funds republishes with the current CUSIPs of Exxon, ONEOK and Honeywell Aerospace, check XLE, SPY, `BW-FUND-S000002839` and
+   the BlackRock 13F book live, then remove the known-issue text (OpenAPI spec, the ETF, fund and filer MCP tools). Same for the 11 AUM tickers with FDAG-155.
+4. ETF `coverage_pct` reads 1 for State Street funds whatever is missing, because `aum_reported` is the sum of positions there.
 
 ## RMAPI-56 · Tickers the fundamentals store lists directly: stale, empty or unnamed rows (2026-12-20)
 

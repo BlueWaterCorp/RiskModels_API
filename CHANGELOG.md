@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-22 — Known issue: three stocks missing from recent holdings
+
+- Exxon (XOM), ONEOK (OKE) and Honeywell Aerospace are missing from many recent ETF, fund and 13F holdings, SPY and XLE among them. ETF and 13F weights are shares of the holdings present, so the others in those books are too high; fund weights against net assets are not affected. This corrects the 2026-12-20 note that ETF weights are correct.
+- `aum_reported` is currently wrong for 11 ETFs, listed on `GET /data/etf/{ticker}`.
+
 ## 2026-12-21 — Ticker identity and partial portfolio coverage
 
 - RMAPI-59 rejects unmodelled reassignments across companies, unreviewed share-class substitutions, and known incorrect registry labels. API errors and batch exports report the reason. Weights are shares of the whole submitted book, missing positions included. Partial portfolios list missing positions and leave total volatility unavailable. Dated books drop holdings with conflicting identity evidence across CIKs, including unreviewed ticker reassignments.
