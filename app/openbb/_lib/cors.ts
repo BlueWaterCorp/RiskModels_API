@@ -28,6 +28,8 @@
  * business being allowed on the rest of the API.
  */
 
+import { PRIVATE_REVALIDATE } from "@/lib/api/cache-control";
+
 const DEFAULT_ORIGIN = "https://pro.openbb.co";
 
 /** Origins named in OpenBB's backend contract. Trailing slashes stripped. */
@@ -86,6 +88,8 @@ export function openbbCors(
     "Access-Control-Allow-Credentials": "true",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin, Access-Control-Request-Headers",
+    // Widgets answer for one caller's key; a route may still set its own policy.
+    "Cache-Control": PRIVATE_REVALIDATE,
   };
 
   if (allowed) {

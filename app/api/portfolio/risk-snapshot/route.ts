@@ -2,6 +2,7 @@ import { createHash } from "crypto";
 import { rawFieldsServedTo } from "@/lib/data-license";
 import { NextRequest, NextResponse } from "next/server";
 import { withBilling, BillingContext } from "@/lib/agent/billing-middleware";
+import { PRIVATE_REVALIDATE } from "@/lib/api/cache-control";
 import { getBillingUserId } from "@/lib/agent/billing-user";
 import {
   getCache,
@@ -347,6 +348,7 @@ export async function POST(request: NextRequest) {
           "Content-Type": hit.contentType,
           "X-API-Cost-USD": "0",
           "X-Cache": "HIT",
+          "Cache-Control": PRIVATE_REVALIDATE,
         },
       });
     }
@@ -359,6 +361,7 @@ export async function POST(request: NextRequest) {
           "Content-Disposition": 'inline; filename="risk-snapshot-cached.png"',
           "X-API-Cost-USD": "0",
           "X-Cache": "HIT",
+          "Cache-Control": PRIVATE_REVALIDATE,
         },
       });
     }
@@ -370,6 +373,7 @@ export async function POST(request: NextRequest) {
         "Content-Disposition": 'attachment; filename="risk-snapshot-cached.pdf"',
         "X-API-Cost-USD": "0",
         "X-Cache": "HIT",
+        "Cache-Control": PRIVATE_REVALIDATE,
       },
     });
   }

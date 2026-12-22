@@ -162,6 +162,7 @@ describe("Idempotency-Key replay", () => {
     expect(second.headers.get("x-api-cost-usd")).toBe("0");
     expect(second.headers.get("x-balance-remaining")).toBeNull();
     expect(second.headers.get("access-control-allow-origin")).toBeTruthy();
+    expect(second.headers.get("cache-control")).toContain("private");
   });
 
   it("replays a binary body byte for byte", async () => {

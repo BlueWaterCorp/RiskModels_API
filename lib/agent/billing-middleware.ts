@@ -791,6 +791,7 @@ export function withBilling(
               "X-Idempotent-Replayed": "true",
             });
             if (!headers.has("X-Request-ID")) headers.set("X-Request-ID", requestId);
+            keepOutOfSharedCaches(headers);
             return new NextResponse(Buffer.from(cached.body, cached.encoding), {
               status: cached.status,
               headers,

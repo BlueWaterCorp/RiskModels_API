@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from "fs";
 import { join } from "path";
 import { describe, expect, it } from "vitest";
-import { keepOutOfSharedCaches } from "@/lib/api/cache-control";
+import { PRIVATE_REVALIDATE, keepOutOfSharedCaches } from "@/lib/api/cache-control";
 
 describe("keepOutOfSharedCaches", () => {
   it.each([
@@ -9,12 +9,20 @@ describe("keepOutOfSharedCaches", () => {
     ["public, s-maxage=300, stale-while-revalidate=600", "private"],
     ["max-age=60", "private, max-age=60"],
     ["private, no-store", "private, no-store"],
-    ["no-store", "no-store"],
-    [null, null],
+    ["no-store", "private, no-store"],
+    ["no-cache, no-transform", "private, no-cache, no-transform"],
+    ['private="X-Request-ID, X-Other", max-age=5', "private, max-age=5"],
+    [null, PRIVATE_REVALIDATE],
   ])("%s becomes %s", (before, after) => {
     const headers = new Headers(before ? { "Cache-Control": before } : {});
     keepOutOfSharedCaches(headers);
     expect(headers.get("cache-control")).toBe(after);
+  });
+
+  it("removes CDN-specific headers", () => {
+    const headers = new Headers({ "CDN-Cache-Control": "max-age=60", "Vercel-CDN-Cache-Control": "max-age=60" });
+    keepOutOfSharedCaches(headers);
+    expect([...headers.keys()]).toEqual(["cache-control"]);
   });
 });
 
@@ -26,7 +34,15 @@ describe("authenticated routes", () => {
     .filter(({ src }) => /getBillingUserId\(|withBilling\(/.test(src) && !/skipBilling: true/.test(src));
 
   it("finds them", () => expect(routes.length).toBeGreaterThan(20));
-  it("none sets s-maxage", () => {
-    expect(routes.filter(({ src }) => src.includes("s-maxage")).map(({ f }) => f)).toEqual([]);
+  it("none names a shared lifetime", () => {
+    expect(routes.filter(({ src }) => /s-maxage|["'`]public,/i.test(src)).map(({ f }) => f)).toEqual([]);
+  });
+  it("every cached report answered before billing is private", () => {
+    const hits = routes.filter(({ src }) => src.includes('"X-Cache": "HIT"'));
+    expect(hits.length).toBeGreaterThanOrEqual(7);
+    for (const { f, src } of hits) {
+      const n = (re: RegExp) => (src.match(re) ?? []).length;
+      expect(n(/"Cache-Control": ("private|PRIVATE_REVALIDATE)/g), f).toBeGreaterThanOrEqual(n(/"X-Cache": "HIT"/g));
+    }
   });
 });

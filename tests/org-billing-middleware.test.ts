@@ -240,6 +240,12 @@ describe("withBilling onSettled", () => {
 });
 
 describe("withBilling cache headers", () => {
+  it("also covers an error with no cache header", async () => {
+    h.validation = PERSONAL;
+    handler.mockResolvedValueOnce(NextResponse.json({ error: "x" } as never, { status: 404 }));
+    expect((await call()).headers.get("cache-control")).toBe("private, max-age=0, must-revalidate");
+  });
+
   it("keeps an authenticated response out of shared caches", async () => {
     h.validation = PERSONAL;
     handler.mockResolvedValueOnce(

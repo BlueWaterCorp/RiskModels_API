@@ -3,6 +3,7 @@ import { rawFieldsServedTo } from "@/lib/data-license";
 import { createHash } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { withBilling, BillingContext } from "@/lib/agent/billing-middleware";
+import { PRIVATE_REVALIDATE } from "@/lib/api/cache-control";
 import { getBillingUserId } from "@/lib/agent/billing-user";
 import {
   getCache,
@@ -131,6 +132,7 @@ export async function GET(
         "Content-Disposition": `attachment; filename="${ticker}-risk-snapshot.pdf"`,
         "X-API-Cost-USD": "0",
         "X-Cache": "HIT",
+        "Cache-Control": PRIVATE_REVALIDATE,
       },
     });
   }
