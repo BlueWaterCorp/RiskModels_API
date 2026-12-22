@@ -59,8 +59,11 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import {
   getIdempotentResponse,
   idempotencyFingerprint,
+  idempotencyTarget,
   setIdempotentResponse,
+  toStoredResponse,
 } from "./idempotency-cache";
+import { getCorsHeaders } from "@/lib/cors";
 import { METHODOLOGY_URL } from "@/lib/constants";
 
 /**
@@ -567,6 +570,8 @@ export function withBilling(
       let apiKey: string | undefined;
       /** Fingerprint for Idempotency-Key replay (POST only, when Redis configured). */
       let idempotencyFingerprintVal: string | null = null;
+      /** A response whose charge failed is served once but never stored for replay. */
+      let chargeFailed = false;
 
       // Try API key authentication first
       const extractedKey = extractApiKey(req);
@@ -750,7 +755,11 @@ export function withBilling(
 
       // 1c. Idempotent replay (POST + Idempotency-Key); avoids double billing on identical body.
       const idemHeader = req.headers.get("idempotency-key")?.trim();
+      // A key accepted only by the session fallback has no payer or scopes
+      // here, so its request neither reads nor writes the replay store.
+      const callerFullyResolved = !extractedKey || Boolean(apiKey) || isTrustedServiceGateway;
       if (
+        callerFullyResolved &&
         idemHeader &&
         idemHeader.length <= 256 &&
         req.method === "POST" &&
@@ -758,23 +767,23 @@ export function withBilling(
       ) {
         try {
           const bodyText = await req.clone().text();
-          idempotencyFingerprintVal = idempotencyFingerprint(
-            idemHeader,
-            options.capabilityId,
+          idempotencyFingerprintVal = idempotencyFingerprint({
+            idempotencyKey: idemHeader,
+            capabilityId: options.capabilityId,
+            payer: JSON.stringify([apiKeyOrgId, license.billingMode, skipCharge]),
+            target: idempotencyTarget(req),
             bodyText,
-            rawFieldsServedTo(!isPublicSampleKey(extractedKey)),
-          );
+            rawFieldsServed: rawFieldsServedTo(!isPublicSampleKey(extractedKey)),
+          });
           const cached = await getIdempotentResponse(userId, idempotencyFingerprintVal);
           if (cached) {
             const headers = new Headers({
-              "Content-Type": "application/json",
+              ...getCorsHeaders(req.headers.get("origin")),
+              ...cached.headers,
               "X-Idempotent-Replayed": "true",
             });
-            for (const [k, v] of Object.entries(cached.headers)) {
-              if (v) headers.set(k, v);
-            }
             if (!headers.has("X-Request-ID")) headers.set("X-Request-ID", requestId);
-            return new NextResponse(cached.body, {
+            return new NextResponse(Buffer.from(cached.body, cached.encoding), {
               status: cached.status,
               headers,
             });
@@ -1024,6 +1033,7 @@ export function withBilling(
             } catch (deductError) {
               // Mid-stream there is no way to return 402 — pre-flight balance
               // check above is the gate; log and continue.
+              chargeFailed = true;
               console.error("[Billing] Deferred deduction failed:", deductError);
             }
           }
@@ -1108,6 +1118,7 @@ export function withBilling(
             payRes.headers.set("X-Billed-To", "org");
             return payRes;
           }
+          chargeFailed = true;
           console.error("[Billing] Failed to deduct org balance:", deductError);
         }
       } else if (costUsd > 0 && success && !skipCharge && !options.deferBillingToHandler) {
@@ -1134,6 +1145,7 @@ export function withBilling(
             payRes.headers.set("X-Pricing-Tier", capability.pricing.tier);
             return payRes;
           }
+          chargeFailed = true;
           console.error("[Billing] Failed to deduct balance:", deductError);
         }
       }
@@ -1282,33 +1294,10 @@ export function withBilling(
       // the idempotency store so replays return the identical enriched body.
       const finalResponse = await injectAgentMeta(response, { latencyMs, requestId });
 
-      // Never buffer a streaming (SSE) body for the idempotency cache —
-      // clone().text() would drain the whole stream inside the middleware.
-      if (
-        idempotencyFingerprintVal &&
-        userId &&
-        req.method === "POST" &&
-        finalResponse.status < 500 &&
-        !finalResponse.headers.get("content-type")?.includes("text/event-stream")
-      ) {
+      if (idempotencyFingerprintVal && userId && !chargeFailed) {
         try {
-          const bodyText = await finalResponse.clone().text();
-          const headers: Record<string, string> = {};
-          finalResponse.headers.forEach((v, k) => {
-            const kl = k.toLowerCase();
-            if (
-              kl.startsWith("x-") ||
-              kl === "content-type" ||
-              kl === "retry-after"
-            ) {
-              headers[k] = v;
-            }
-          });
-          await setIdempotentResponse(userId, idempotencyFingerprintVal, {
-            status: finalResponse.status,
-            body: bodyText,
-            headers,
-          });
+          const stored = await toStoredResponse(finalResponse);
+          if (stored) await setIdempotentResponse(userId, idempotencyFingerprintVal, stored);
         } catch (e) {
           console.error("[Billing] Idempotency store failed:", e);
         }

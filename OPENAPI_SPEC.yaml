@@ -10423,6 +10423,9 @@ paths:
 
         **Idempotency:** Optional `Idempotency-Key` header (POST). Repeating the same key with the same JSON body
         within 24h returns the cached response without a second charge when Redis is configured (`X-Idempotent-Replayed: true`).
+        Replay is best-effort: send the retry after the first call has finished. The key's payer (personal or organization),
+        path, query, `Accept` and `Prefer` headers must match too. Only successful responses are replayed; the replay's
+        `X-API-Cost-USD` header is `0`, while the body still shows the original call's cost.
       operationId: postCanonicalSnapshot
       tags: [Risk Metrics]
       x-pricing:
