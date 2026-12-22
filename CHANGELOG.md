@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-22 — Known issue: three stocks missing from recent holdings
+
+- One or more of Exxon (XOM), ONEOK (OKE) and Honeywell Aerospace is missing from many recent ETF, fund and 13F holdings as served here; SPY and XLE lack Exxon. Weights taken as shares of the holdings present are too high for the others in those books; fund weights against net assets are not affected. Benchmark fit can show the missing stock as an underweight. This corrects the 2026-12-20 note that ETF weights are correct.
+- `aum_reported` is currently wrong for 11 ETFs, listed on `GET /data/etf/{ticker}`.
+
 ## 2026-12-21 — Ticker identity and partial portfolio coverage
 
 - RMAPI-59 rejects unmodelled reassignments across companies, unreviewed share-class substitutions, and known incorrect registry labels. API errors and batch exports report the reason. Weights are shares of the whole submitted book, missing positions included. Partial portfolios list missing positions and leave total volatility unavailable. Dated books drop holdings with conflicting identity evidence across CIKs, including unreviewed ticker reassignments.
@@ -12,7 +17,7 @@
 
 - MCP `riskmodels_get_return_attribution` returns period totals by default: the compounded gross return and the sum of daily returns for each factor layer and residual. `include_daily: true` returns the daily arrays. `GET /returns-decomposition` is unchanged.
 - The macro factor routes and tools return 18 factors by default, 10 macro and 8 style. The descriptions now say so.
-- ETF holdings: the documentation states that dollar amounts for State Street funds and QQQ are currently percentages of the fund. Weights are correct.
+- ETF holdings: the documentation states that dollar amounts for State Street funds and QQQ are currently percentages of the fund. (Weights: see 2026-12-22.)
 
 ## 2026-12-20 — Full ticker list with names and sectors needs a key
 
