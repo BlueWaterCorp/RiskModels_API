@@ -339,14 +339,6 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
 
 1. Claim the key in Redis (`SET NX`) before the handler and answer 409 with `Retry-After` while the first call runs; release the claim on failure.
 
-## RMAPI-65 · Snapshot cache hits are served before the key's capability scope is checked (2026-12-21)
-
-**Impact:** HYGIENE · a key scoped away from a snapshot capability can receive a report cached by another key of the same user; a miss returns 403 as intended.
-**Needs:** nothing; found by review of RMAPI-63
-
-1. `/portfolio/risk-snapshot` and `/metrics/{ticker}/snapshot.pdf|png` read their cache after `getBillingUserId` and before `withBilling` checks `keyAllowsCapability`. Check the scope before the cache read (or key the cache on the key id).
-2. The same routes write that cache inside the handler, before the charge settles. Write it only after the charge succeeds.
-
 ## RMAPI-64 · Browser-rendered snapshot report: modelled-through label and empty ER cells (2026-12-21)
 
 **Impact:** HYGIENE · only on the Playwright path (`PLAYWRIGHT_PDF_ENABLED` PDFs, and all snapshot PNGs); the default PDF renderer is right.

@@ -28,6 +28,8 @@ import { transitionFootnotes, transitionPositions, type PositionTransition } fro
 
 export const dynamic = "force-dynamic";
 
+const CAPABILITY_ID = "portfolio-risk-snapshot";
+
 const CACHE_NS = "risk_snapshot_rmapi63";
 
 type CachePayload = PortfolioRiskSnapshotCache;
@@ -313,7 +315,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const auth = await getBillingUserId(request);
+  const auth = await getBillingUserId(request, CAPABILITY_ID);
   if (!auth) {
     return NextResponse.json(
       {
@@ -335,7 +337,7 @@ export async function POST(request: NextRequest) {
   };
   const key = snapshotCacheKey(auth.userId, rawFieldsServedTo(auth.rawFieldsPermitted), keyFields);
 
-  const hit = pre.data.no_cache ? null : await getCache<CachePayload>(key);
+  const hit = pre.data.no_cache || !auth.capabilityAllowed ? null : await getCache<CachePayload>(key);
   if (isPortfolioRiskSnapshotCacheHit(hit)) {
     if (hit.kind === "json") {
       return new NextResponse(hit.body, {
@@ -379,17 +381,18 @@ export async function POST(request: NextRequest) {
   });
 
   return withBilling(
-    async (req, context) => {
-      const res = await buildSnapshotResponse(
+    (req, context) =>
+      buildSnapshotResponse(
         pre.data,
         context,
         req.headers.get("origin"),
-      );
-      // Store under the permission this response was built with, which can differ
-      // from the lookup's if billing authenticated the request another way.
-      const storeKey = snapshotCacheKey(context.userId, rawFieldsServedTo(context.rawFieldsPermitted), keyFields);
-
-      if (res.status === 200) {
+      ),
+    {
+      capabilityId: CAPABILITY_ID,
+      onSettled: async (res, context) => {
+        // Store under the permission this response was built with, which can differ
+        // from the lookup's if billing authenticated the request another way.
+        const storeKey = snapshotCacheKey(context.userId, rawFieldsServedTo(context.rawFieldsPermitted), keyFields);
         if (pre.data.format === "json") {
           const body = await res.clone().text();
           await setCache(
@@ -423,11 +426,8 @@ export async function POST(request: NextRequest) {
             CACHE_TTL.HISTORICAL,
           );
         }
-      }
-
-      return res;
+      },
     },
-    { capabilityId: "portfolio-risk-snapshot" },
   )(req2);
 }
 

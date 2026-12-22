@@ -18,7 +18,7 @@
 
 import { createHash } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { withBilling, BillingContext } from "@/lib/agent/billing-middleware";
+import { withBilling } from "@/lib/agent/billing-middleware";
 import { getBillingUserId } from "@/lib/agent/billing-user";
 import {
   getCache,
@@ -31,6 +31,8 @@ import { TickerSchema } from "@/lib/api/schemas";
 import { getCorsHeaders } from "@/lib/cors";
 
 export const dynamic = "force-dynamic";
+
+const CAPABILITY_ID = "portfolio-risk-snapshot";
 
 const GCS_BASE = "https://storage.googleapis.com/rm_api_public/snapshot";
 
@@ -183,7 +185,7 @@ export async function GET(
   }
   const format = formatParam as SnapshotFormat;
 
-  const auth = await getBillingUserId(request);
+  const auth = await getBillingUserId(request, CAPABILITY_ID);
   if (!auth) {
     return NextResponse.json(
       {
@@ -195,7 +197,7 @@ export async function GET(
   }
 
   const key = snapshotCacheKey(ticker, format);
-  const hit = await getCache<SnapshotCache>(key);
+  const hit = !auth.capabilityAllowed ? null : await getCache<SnapshotCache>(key);
   if (isDdSnapshotCacheHit(hit)) {
     const headers: Record<string, string> = {
       ...getCorsHeaders(origin),
@@ -218,9 +220,11 @@ export async function GET(
   });
 
   return withBilling(
-    async (req, _ctx: BillingContext) => {
-      const res = await fetchFromGcs(ticker, format, req.headers.get("origin"));
-      if (res.status === 200) {
+    (req) =>
+      fetchFromGcs(ticker, format, req.headers.get("origin")),
+    {
+      capabilityId: CAPABILITY_ID,
+      onSettled: async (res) => {
         const payload = (
           res as NextResponse & {
             __cachePayload?: SnapshotCache;
@@ -229,10 +233,8 @@ export async function GET(
         if (payload) {
           await setCache(key, payload, CACHE_TTL.DAILY);
         }
-      }
-      return res;
+      },
     },
-    { capabilityId: "portfolio-risk-snapshot" },
   )(req2);
 }
 

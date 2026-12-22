@@ -25,6 +25,8 @@ import { loadCohortSnapshot } from "@/lib/funds/cohort-snapshot-loader";
 
 export const dynamic = "force-dynamic";
 
+const CAPABILITY_ID = "style-cohort-snapshot-pdf";
+
 type PdfCache = { base64: string };
 
 function cohortPdfCacheKey(userId: string, slug: string, reportDate: string) {
@@ -92,7 +94,7 @@ export async function GET(
     );
   }
 
-  const auth = await getBillingUserId(request);
+  const auth = await getBillingUserId(request, CAPABILITY_ID);
   if (!auth) {
     return NextResponse.json(
       {
@@ -112,7 +114,7 @@ export async function GET(
   }
 
   const key = cohortPdfCacheKey(auth.userId, slug, peek.reportDate);
-  const hit = await getCache<PdfCache>(key);
+  const hit = !auth.capabilityAllowed ? null : await getCache<PdfCache>(key);
   if (isRasterSnapshotCacheHit(hit)) {
     return new NextResponse(Buffer.from(hit.base64, "base64"), {
       status: 200,
@@ -135,19 +137,19 @@ export async function GET(
   });
 
   return withBilling(
-    async (req, context) => {
-      const res = await buildCohortPdf(slug, context, req.headers.get("origin"));
-      if (res.status === 200) {
+    (req, context) =>
+      buildCohortPdf(slug, context, req.headers.get("origin")),
+    {
+      capabilityId: CAPABILITY_ID,
+      onSettled: async (res) => {
         const buf = new Uint8Array(await res.clone().arrayBuffer());
         await setCache(
           key,
           { base64: Buffer.from(buf).toString("base64") },
           CACHE_TTL.HISTORICAL,
         );
-      }
-      return res;
+      },
     },
-    { capabilityId: "style-cohort-snapshot-pdf" },
   )(req2);
 }
 

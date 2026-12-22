@@ -93,25 +93,36 @@ vi.mock("@/lib/dal/risk-engine-v3", async (importOriginal) => ({
 }));
 vi.mock("@/lib/risk/hedge-recommendation-service", () => ({ computeHedgeRecommendationSnapshot: vi.fn(async () => null) }));
 // Price permission seen by the cache lookup (getBillingUserId) and by the billed handler.
-const access = { lookup: true, handler: true };
+const access = { lookup: true, handler: true, capability: true, chargeOk: true };
+const cacheHit: { value: unknown } = { value: null };
 const cacheReads: string[] = [];
 const cacheWrites: string[] = [];
 vi.mock("@/lib/agent/billing-user", () => ({
-  getBillingUserId: async () => ({ userId: "u1", rawFieldsPermitted: access.lookup }),
+  getBillingUserId: async () => ({
+    userId: "u1", rawFieldsPermitted: access.lookup, capabilityAllowed: access.capability,
+  }),
 }));
 vi.mock("@/lib/agent/billing-middleware", () => ({
   withBilling:
-    (handler: (req: unknown, ctx: unknown) => Promise<Response>) =>
-    async (req: Request) =>
-      handler(req, {
+    (
+      handler: (req: unknown, ctx: unknown) => Promise<Response>,
+      options: { onSettled?: (res: Response, ctx: unknown) => Promise<void> },
+    ) =>
+    async (req: Request) => {
+      if (!access.capability) return new Response("{}", { status: 403 });
+      const ctx = {
         requestId: "test-req", userId: "u1", costUsd: 0, setBillableItemCount: () => {},
         rawFieldsPermitted: access.handler,
-      }),
+      };
+      const res = await handler(req, ctx);
+      if (res.status === 200 && access.chargeOk) await options.onSettled?.(res, ctx);
+      return res;
+    },
 }));
 vi.mock("@/lib/cache/redis", () => ({
   getCache: async (key: string) => {
     cacheReads.push(key);
-    return null;
+    return cacheHit.value;
   },
   setCache: async (key: string) => {
     cacheWrites.push(key);
@@ -211,6 +222,24 @@ describe("POST /api/portfolio/risk-snapshot: price_close follows the caller's pe
     cacheWrites.length = 0;
     access.lookup = true;
     access.handler = true;
+    access.capability = true;
+    access.chargeOk = true;
+    cacheHit.value = null;
+  });
+
+  it("does not read the cache for a key not scoped for the report, so billing answers 403", async () => {
+    cacheHit.value = { kind: "json", body: "{}", contentType: "application/json" };
+    expect((await cached({ positions: [{ ticker: "AAPL", weight: 1 }] })).status).toBe(200);
+    expect(cacheReads).toHaveLength(1);
+    access.capability = false;
+    expect((await cached({ positions: [{ ticker: "AAPL", weight: 1 }] })).status).toBe(403);
+    expect(cacheReads).toHaveLength(1);
+  });
+
+  it("caches only through the post-charge hook", async () => {
+    access.chargeOk = false;
+    expect((await cached({ positions: [{ ticker: "AAPL", weight: 1 }] })).status).toBe(200);
+    expect(cacheWrites).toHaveLength(0);
   });
 
   async function cached(body: Record<string, unknown>) {

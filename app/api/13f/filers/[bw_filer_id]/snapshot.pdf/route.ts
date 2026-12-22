@@ -26,6 +26,8 @@ import { loadFilerSnapshot } from "@/lib/13f/filer-snapshot-loader";
 
 export const dynamic = "force-dynamic";
 
+const CAPABILITY_ID = "filer-snapshot-pdf";
+
 type PdfCache = { base64: string };
 
 function filerPdfCacheKey(userId: string, bwFilerId: string, reportDate: string) {
@@ -92,7 +94,7 @@ export async function GET(
     );
   }
 
-  const auth = await getBillingUserId(request);
+  const auth = await getBillingUserId(request, CAPABILITY_ID);
   if (!auth) {
     return NextResponse.json(
       {
@@ -114,7 +116,7 @@ export async function GET(
 
   const reportDateForKey = peek.reportDate ?? "no-filing";
   const key = filerPdfCacheKey(auth.userId, bwFilerId, reportDateForKey);
-  const hit = await getCache<PdfCache>(key);
+  const hit = !auth.capabilityAllowed ? null : await getCache<PdfCache>(key);
   if (isRasterSnapshotCacheHit(hit)) {
     const cachedHeaders: Record<string, string> = {
       ...getCorsHeaders(origin),
@@ -138,19 +140,19 @@ export async function GET(
   });
 
   return withBilling(
-    async (req, context) => {
-      const res = await buildFilerPdf(bwFilerId, context, req.headers.get("origin"));
-      if (res.status === 200) {
+    (req, context) =>
+      buildFilerPdf(bwFilerId, context, req.headers.get("origin")),
+    {
+      capabilityId: CAPABILITY_ID,
+      onSettled: async (res) => {
         const buf = new Uint8Array(await res.clone().arrayBuffer());
         await setCache(
           key,
           { base64: Buffer.from(buf).toString("base64") },
           CACHE_TTL.HISTORICAL,
         );
-      }
-      return res;
+      },
     },
-    { capabilityId: "filer-snapshot-pdf" },
   )(req2);
 }
 
