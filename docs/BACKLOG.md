@@ -278,8 +278,8 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
    positions) and holdings `total_aum_usd` $1,450,155,000 (as filed). RMAPI-46 covers the names.
 2. When FDAG-154 fixes the amounts for State Street funds and QQQ, remove the percentage note from the OpenAPI spec and
    `riskmodels_get_etf`. FDAG-153 republished ETF holdings on 2026-12-22 (dates to 2026-12-10/11).
-3. Holdings gaps, each fixed by a Funds republish: changed CUSIPs (28 companies; check Exxon and CRH in XLE, SPY, `BW-FUND-S000002839`
-   and the BlackRock 13F book), foreign-registered issuers in fund books from July 2026 (Linde in `BW-FUND-S000006027`), dual-class
+3. Holdings gaps, each pending a Funds republish and a live check: changed security identifiers (28 companies; check Exxon in XLE, and
+   Exxon and CRH in SPY, `BW-FUND-S000002839` and the BlackRock 13F book), foreign-registered issuers in fund books from July 2026 (Linde in `BW-FUND-S000006027`), dual-class
    tickers in iShares ETFs (Berkshire B in IVV). As each lands and passes live, remove its part of the known-issue text (OpenAPI spec, the ETF, fund, filer and benchmark-fit MCP tools). Same for the 11 AUM tickers with FDAG-155.
 4. ETF `coverage_pct` reads 1 for State Street funds even when a holding is missing, because `aum_reported` is the sum of positions there.
 
