@@ -14657,7 +14657,8 @@
                     },
                     "per_ticker": {
                       "type": "object",
-                      "additionalProperties": true
+                      "additionalProperties": true,
+                      "description": "One row per resolved holding. `price_close` follows the same rules as `GET /metrics/{ticker}`: when it is not served the row has `price_close: null` and `price_withheld: true`; derived fields are unaffected.\n"
                     },
                     "summary": {
                       "type": "object",

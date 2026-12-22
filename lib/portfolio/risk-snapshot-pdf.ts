@@ -114,7 +114,8 @@ export async function buildRiskSnapshotPdfBytes(params: {
     right(usd(headRow.price_close), width - M, y + 6, 15, monoBold, COL.ink);
     // A class answered by a sibling's series (BRK-A by BRK-B) says so where the close would be.
     const modelledThrough = typeof headRow.modelled_ticker === "string" ? headRow.modelled_ticker : null;
-    right(modelledThrough ? `modelled through ${modelledThrough}` : "last close", width - M, y - 6, 8, sans, COL.inkFaint);
+    const priceNote = modelledThrough ? `modelled through ${modelledThrough}` : headRow.price_close != null ? "last close" : null;
+    if (priceNote) right(priceNote, width - M, y - 6, 8, sans, COL.inkFaint);
   }
   y -= 16;
   text(

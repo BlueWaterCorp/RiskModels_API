@@ -1,4 +1,5 @@
 import { refusalFields } from "@/lib/identity/ticker-policy";
+import { rawFieldsServedTo } from "@/lib/data-license";
 import { createHash } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { withBilling, BillingContext } from "@/lib/agent/billing-middleware";
@@ -21,11 +22,11 @@ export const dynamic = "force-dynamic";
 
 type PngCache = { base64: string };
 
-function singleTickerPngKey(userId: string, ticker: string) {
+function singleTickerPngKey(userId: string, ticker: string, rawPriceServed: boolean) {
   const h = createHash("sha256")
-    .update(JSON.stringify({ userId, ticker: ticker.toUpperCase(), format: "png" }))
+    .update(JSON.stringify({ userId, rawPriceServed, ticker: ticker.toUpperCase(), format: "png" }))
     .digest("hex");
-  return generateCacheKey("risk_snapshot_png_ticker_v3", h);
+  return generateCacheKey("risk_snapshot_png_ticker_v4", h);
 }
 
 async function buildSingleTickerPng(
@@ -39,6 +40,7 @@ async function buildSingleTickerPng(
       timeSeries: false,
       years: 1,
       includeHedgeRatios: true,
+      rawPriceServed: rawFieldsServedTo(context.rawFieldsPermitted),
     },
   );
 
@@ -130,7 +132,7 @@ export async function GET(
     );
   }
 
-  const key = singleTickerPngKey(auth.userId, ticker);
+  const key = singleTickerPngKey(auth.userId, ticker, rawFieldsServedTo(auth.rawFieldsPermitted));
   const hit = await getCache<PngCache>(key);
   if (isRasterSnapshotCacheHit(hit)) {
     return new NextResponse(Buffer.from(hit.base64, "base64"), {
