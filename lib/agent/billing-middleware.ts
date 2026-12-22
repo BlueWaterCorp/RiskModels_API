@@ -59,8 +59,11 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import {
   getIdempotentResponse,
   idempotencyFingerprint,
+  idempotencyTarget,
   setIdempotentResponse,
+  toStoredResponse,
 } from "./idempotency-cache";
+import { getCorsHeaders } from "@/lib/cors";
 import { METHODOLOGY_URL } from "@/lib/constants";
 
 /**
@@ -758,23 +761,22 @@ export function withBilling(
       ) {
         try {
           const bodyText = await req.clone().text();
-          idempotencyFingerprintVal = idempotencyFingerprint(
-            idemHeader,
-            options.capabilityId,
+          idempotencyFingerprintVal = idempotencyFingerprint({
+            idempotencyKey: idemHeader,
+            capabilityId: options.capabilityId,
+            target: idempotencyTarget(req),
             bodyText,
-            rawFieldsServedTo(!isPublicSampleKey(extractedKey)),
-          );
+            rawFieldsServed: rawFieldsServedTo(!isPublicSampleKey(extractedKey)),
+          });
           const cached = await getIdempotentResponse(userId, idempotencyFingerprintVal);
           if (cached) {
             const headers = new Headers({
-              "Content-Type": "application/json",
+              ...getCorsHeaders(req.headers.get("origin")),
+              ...cached.headers,
               "X-Idempotent-Replayed": "true",
             });
-            for (const [k, v] of Object.entries(cached.headers)) {
-              if (v) headers.set(k, v);
-            }
             if (!headers.has("X-Request-ID")) headers.set("X-Request-ID", requestId);
-            return new NextResponse(cached.body, {
+            return new NextResponse(Buffer.from(cached.bodyBase64, "base64"), {
               status: cached.status,
               headers,
             });
@@ -1282,33 +1284,10 @@ export function withBilling(
       // the idempotency store so replays return the identical enriched body.
       const finalResponse = await injectAgentMeta(response, { latencyMs, requestId });
 
-      // Never buffer a streaming (SSE) body for the idempotency cache —
-      // clone().text() would drain the whole stream inside the middleware.
-      if (
-        idempotencyFingerprintVal &&
-        userId &&
-        req.method === "POST" &&
-        finalResponse.status < 500 &&
-        !finalResponse.headers.get("content-type")?.includes("text/event-stream")
-      ) {
+      if (idempotencyFingerprintVal && userId) {
         try {
-          const bodyText = await finalResponse.clone().text();
-          const headers: Record<string, string> = {};
-          finalResponse.headers.forEach((v, k) => {
-            const kl = k.toLowerCase();
-            if (
-              kl.startsWith("x-") ||
-              kl === "content-type" ||
-              kl === "retry-after"
-            ) {
-              headers[k] = v;
-            }
-          });
-          await setIdempotentResponse(userId, idempotencyFingerprintVal, {
-            status: finalResponse.status,
-            body: bodyText,
-            headers,
-          });
+          const stored = await toStoredResponse(finalResponse);
+          if (stored) await setIdempotentResponse(userId, idempotencyFingerprintVal, stored);
         } catch (e) {
           console.error("[Billing] Idempotency store failed:", e);
         }
