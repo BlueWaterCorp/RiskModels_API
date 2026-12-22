@@ -12768,7 +12768,7 @@ paths:
         `aum_erm3`, `coverage_pct`, `n_total_holdings`, `report_date`, `availability_date`).
         For State Street (SPDR) funds and QQQ, `aum_reported`, `aum_erm3` and `adj_mv` are currently
         percentages of the fund, not dollars. For CGHY, CNYA, EFNL, EWT, EWY, INDY, JPXN, KSA, QAT, THD and TUR
-        `aum_reported` is currently negative or far too small, which also makes `coverage_pct` wrong. A
+        `aum_reported` is currently negative or far too small, which makes `coverage_pct` null or unreliable. A
         `coverage_pct` of 1 does not establish that every holding is present; see the known issue on
         `/data/etf/{ticker}/holdings`.
         Bitemporal lineage on response headers — never collapsed: `X-Data-As-Of`
@@ -13879,7 +13879,7 @@ paths:
 
         **Known issue (2026-12-22):** one or more of Exxon (XOM), ONEOK (OKE) and Honeywell Aerospace is missing from many recent
         books. The Vanguard 500 book of 2026-09-30 lacks Exxon and ONEOK. With `weight_basis: net_assets` the other
-        weights are not affected; on any other basis, and in fund snapshots, they are slightly too high.
+        weights are not affected; on any other basis, and in fund snapshots, they are larger in absolute value than they should be.
       operationId: getFundHoldings
       tags: [Funds]
       x-pricing:
@@ -14448,9 +14448,9 @@ paths:
 
 
         **Known issue (2026-12-22):** one or more of Exxon (XOM), ONEOK (OKE) and Honeywell Aerospace is missing from many recent
-        books as served here (the filings themselves are complete). BlackRock's and State Street's for 2026-09-30 lack
-        Exxon. With `weight_basis: sum_of_positions` the other weights are slightly too high; `unresolved_aum_usd`
-        gives the filed value not matched to a security, 1.3% to 1.5% of those two books.
+        books as served here. Exxon is not among the 1,000 largest positions returned for BlackRock or State Street at
+        2026-09-30. With `weight_basis: sum_of_positions` the other weights are then too high. `unresolved_aum_usd` is
+        the filed value not matched to any security: 1.3% and 1.5% of those two books.
 
 
         The surviving submission's filing identity is reported alongside
