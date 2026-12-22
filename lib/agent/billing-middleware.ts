@@ -64,6 +64,7 @@ import {
   toStoredResponse,
 } from "./idempotency-cache";
 import { getCorsHeaders } from "@/lib/cors";
+import { keepOutOfSharedCaches } from "@/lib/api/cache-control";
 import { METHODOLOGY_URL } from "@/lib/constants";
 
 /**
@@ -790,6 +791,7 @@ export function withBilling(
               "X-Idempotent-Replayed": "true",
             });
             if (!headers.has("X-Request-ID")) headers.set("X-Request-ID", requestId);
+            keepOutOfSharedCaches(headers);
             return new NextResponse(Buffer.from(cached.body, cached.encoding), {
               status: cached.status,
               headers,
@@ -1200,6 +1202,9 @@ export function withBilling(
           }),
         }).catch(console.error);
       }
+
+      // An authenticated response is for this caller only, whatever the handler set.
+      keepOutOfSharedCaches(response.headers);
 
       // 8. Add billing headers to response
       response.headers.set("X-Request-ID", requestId);

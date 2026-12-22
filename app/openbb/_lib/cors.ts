@@ -28,6 +28,8 @@
  * business being allowed on the rest of the API.
  */
 
+import { PRIVATE_REVALIDATE } from "@/lib/api/cache-control";
+
 const DEFAULT_ORIGIN = "https://pro.openbb.co";
 
 /** Origins named in OpenBB's backend contract. Trailing slashes stripped. */
@@ -69,11 +71,13 @@ export function openbbCors(
   // Back-compat: callers may pass an origin string or the request itself.
   let requestOrigin: string | null = null;
   let requestedHeaders: string | null = null;
+  let keyed = false;
   if (typeof req === "string") {
     requestOrigin = req;
   } else if (req && req.headers) {
     requestOrigin = req.headers.get("origin");
     requestedHeaders = req.headers.get("access-control-request-headers");
+    keyed = Boolean(req.headers.get("x-api-key") || req.headers.get("authorization"));
   }
 
   const normalized = requestOrigin ? normalizeOpenBBOrigin(requestOrigin) : null;
@@ -87,6 +91,10 @@ export function openbbCors(
     "Access-Control-Max-Age": "86400",
     Vary: "Origin, Access-Control-Request-Headers",
   };
+
+  // A request with a key gets an answer for that caller only; a route may still
+  // set its own policy. Keyless manifests and preflights are unchanged.
+  if (keyed) headers["Cache-Control"] = PRIVATE_REVALIDATE;
 
   if (allowed) {
     headers["Access-Control-Allow-Origin"] = allowed;

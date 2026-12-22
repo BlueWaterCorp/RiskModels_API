@@ -12,6 +12,7 @@
 import { createHash } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { withBilling, type BillingContext } from "@/lib/agent/billing-middleware";
+import { PRIVATE_REVALIDATE } from "@/lib/api/cache-control";
 import { getBillingUserId } from "@/lib/agent/billing-user";
 import {
   getCache,
@@ -126,6 +127,7 @@ export async function GET(
         ...(peek.filingDate ? { "X-Data-Filing-Date": peek.filingDate } : {}),
         "X-API-Cost-USD": "0",
         "X-Cache": "HIT",
+        "Cache-Control": PRIVATE_REVALIDATE,
       },
     });
   }

@@ -192,7 +192,7 @@ export const POST = withBilling(
         headers: {
           ...corsHeaders,
           "Content-Type": "application/json",
-          "Cache-Control": "public, s-maxage=300, stale-while-revalidate=600",
+          "Cache-Control": "private, max-age=300",
         },
       });
       addMetadataHeaders(response, metadata);

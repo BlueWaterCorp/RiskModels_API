@@ -126,7 +126,7 @@ async function fetchFromGcs(
     ...getCorsHeaders(origin),
     "Content-Type": contentType,
     "Content-Disposition": `inline; filename="${ticker.toUpperCase()}_DD_latest.${format}"`,
-    "Cache-Control": "public, max-age=300, s-maxage=300",
+    "Cache-Control": "private, max-age=300",
     "X-Deprecated-Prefer": `/api/snapshot/stock/${ticker.toUpperCase()}/panels/_full?format=${format}`,
   };
   if (lastModified) headers["Last-Modified"] = lastModified;
@@ -203,7 +203,7 @@ export async function GET(
       ...getCorsHeaders(origin),
       "Content-Type": hit.contentType,
       "Content-Disposition": `inline; filename="${ticker}_DD_latest.${format}"`,
-      "Cache-Control": "public, max-age=300, s-maxage=300",
+      "Cache-Control": "private, max-age=300",
       "X-Cache": "HIT",
     };
     if (hit.lastModified) headers["Last-Modified"] = hit.lastModified;

@@ -94,7 +94,7 @@ export async function GET(request: NextRequest) {
     ...getCorsHeaders(origin),
     // Listings change only when a pre-render job runs; short enough that a
     // new vintage is visible within minutes.
-    "Cache-Control": "public, max-age=300, s-maxage=300",
+    "Cache-Control": "private, max-age=300",
   };
 
   if (result.count === 0) {

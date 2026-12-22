@@ -90,7 +90,7 @@ async function fetchFullDd(
       ...getCorsHeaders(origin),
       "Content-Type": contentType,
       "Content-Disposition": `inline; filename="${upper}_DD_latest.${format}"`,
-      "Cache-Control": "public, max-age=300, s-maxage=300",
+      "Cache-Control": "private, max-age=300",
       "X-Snapshot-Panel": "_full",
       "X-Deprecated-Alias-Of": `/api/snapshot/${upper}`,
     },
@@ -213,8 +213,8 @@ async function buildPanelResponse(
     "X-Artifact-Gcs-Path": result.gcs_path,
     "Cache-Control":
       asOf === "latest"
-        ? "public, max-age=3600"
-        : "public, max-age=31536000, immutable",
+        ? "private, max-age=3600"
+        : "private, max-age=31536000, immutable",
   };
   if (result.receipt_id) {
     headers["X-Artifact-Receipt-Id"] = result.receipt_id;
