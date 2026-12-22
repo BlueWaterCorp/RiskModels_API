@@ -90,7 +90,7 @@ async function fetchFullDd(
       ...getCorsHeaders(origin),
       "Content-Type": contentType,
       "Content-Disposition": `inline; filename="${upper}_DD_latest.${format}"`,
-      "Cache-Control": "public, max-age=300, s-maxage=300",
+      "Cache-Control": "private, max-age=300",
       "X-Snapshot-Panel": "_full",
       "X-Deprecated-Alias-Of": `/api/snapshot/${upper}`,
     },

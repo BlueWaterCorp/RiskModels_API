@@ -11,6 +11,7 @@ appending a line here and cutting the row, rather than marking it ✅ in place.
 Process: `BWMACRO/docs/architecture/BACKLOG_LEDGER_CHECKLIST_PROCESS.md`.
 
 ## 2026-12
+- 2026-12-22 · RMAPI-69 · CLOSED: responses to authenticated callers carry `Cache-Control: private`; billing applies it to every billed route. · fix/keyed-response-cache-headers [merged]
 - 2026-12-21 · RMAPI-65 · CLOSED: the seven cached snapshot routes read their cache only when the key is scoped for the report (otherwise `withBilling` answers 403), and write it from the new `onSettled` hook, after the charge succeeds. · fix/rmapi-65-snapshot-cache [merged]
 - 2026-12-21 · RMAPI-66 · CLOSED: a billed POST repeated with the same `Idempotency-Key` replays the stored response without a second charge; the match covers the payer, path, query, `Accept` and `Prefer` as well as the body; a response whose charge failed is not stored; binary bodies replay intact; errors are not stored, so a retry after one runs. · fix/rmapi-66-idempotent-replay [merged]
 - 2026-12-21 · RMAPI-63 · CLOSED: portfolio rows (`/portfolio/risk-index`, `/portfolio/risk-snapshot`, and the single-ticker snapshot PDF/PNG) serve `price_close` under the same rules as `GET /metrics/{ticker}`; when it is not served the row has `price_withheld: true`. The snapshot caches and the Idempotency-Key replay key on the same rule, and the billed chat passes the caller's own permission to its tools. · fix/rmapi-63-price-fields [merged]
