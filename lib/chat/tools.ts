@@ -1005,6 +1005,9 @@ async function execPortfolioRisk(args: z.infer<typeof portfolioRiskArgs>) {
     timeSeries: args.timeSeries,
     years: args.years,
     includeHedgeRatios: false,
+    // The chat executor strips raw fields from tool results for callers who may
+    // not see them (tool-executor.ts, stripRawRestrictedDeep).
+    rawPriceServed: true,
   });
   if (core.status === "syncing") {
     return {

@@ -1,4 +1,5 @@
 import { refusalFields } from "@/lib/identity/ticker-policy";
+import { rawFieldsServedTo } from "@/lib/data-license";
 import { createHash } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { withBilling, BillingContext } from "@/lib/agent/billing-middleware";
@@ -22,12 +23,12 @@ export const dynamic = "force-dynamic";
 
 type PdfCache = { base64: string };
 
-function singleTickerPdfKey(userId: string, ticker: string) {
+function singleTickerPdfKey(userId: string, ticker: string, rawPriceServed: boolean) {
   const h = createHash("sha256")
-    .update(JSON.stringify({ userId, ticker: ticker.toUpperCase() }))
+    .update(JSON.stringify({ userId, rawPriceServed, ticker: ticker.toUpperCase() }))
     .digest("hex");
   // _v6: ten largest peer tickers under the equal-weighted cohort bar.
-  return generateCacheKey("risk_snapshot_pdf_ticker_v8", h);
+  return generateCacheKey("risk_snapshot_pdf_ticker_v9", h);
 }
 
 async function buildSingleTickerPdf(
@@ -41,6 +42,7 @@ async function buildSingleTickerPdf(
       timeSeries: false,
       years: 1,
       includeHedgeRatios: true,
+      rawPriceServed: rawFieldsServedTo(context.rawFieldsPermitted),
     },
   );
 
@@ -116,7 +118,7 @@ export async function GET(
     );
   }
 
-  const key = singleTickerPdfKey(auth.userId, ticker);
+  const key = singleTickerPdfKey(auth.userId, ticker, rawFieldsServedTo(auth.rawFieldsPermitted));
   const hit = await getCache<PdfCache>(key);
   if (isRasterSnapshotCacheHit(hit)) {
     return new NextResponse(Buffer.from(hit.base64, "base64"), {
@@ -140,10 +142,12 @@ export async function GET(
   return withBilling(
     async (req, context) => {
       const res = await buildSingleTickerPdf(ticker, context, req.headers.get("origin"));
+      // Store under the permission this response was built with.
+      const storeKey = singleTickerPdfKey(context.userId, ticker, rawFieldsServedTo(context.rawFieldsPermitted));
       if (res.status === 200) {
         const buf = new Uint8Array(await res.clone().arrayBuffer());
         await setCache(
-          key,
+          storeKey,
           { base64: Buffer.from(buf).toString("base64") },
           CACHE_TTL.HISTORICAL,
         );

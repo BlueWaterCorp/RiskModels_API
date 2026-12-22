@@ -108,6 +108,16 @@ export function rawEodhdPermitted(request: NextRequest): boolean {
 }
 
 /**
+ * GATE 1 for a billed caller: may raw fields be served to this caller at all?
+ * `rawFieldsPermitted` comes from BillingContext (or getBillingUserId); the
+ * license_free mode withholds them from everyone. Per-symbol rules (restricted
+ * source, share-class sibling) still apply on top.
+ */
+export function rawFieldsServedTo(rawFieldsPermitted: boolean): boolean {
+  return rawFieldsPermitted && getDataLicenseMode() !== "license_free";
+}
+
+/**
  * Drop raw, license-restricted columns from a wide `security_history_latest`
  * row. Used when serving the wide row to an unauthenticated caller, or in any
  * bulk (multi-symbol) context where raw fields are not permitted at all.

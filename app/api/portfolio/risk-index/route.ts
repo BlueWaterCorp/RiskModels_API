@@ -7,6 +7,7 @@ import { dispatchWebhookEvent } from "@/lib/api/webhooks";
 import { getCorsHeaders } from "@/lib/cors";
 import { runPortfolioRiskComputation } from "@/lib/portfolio/portfolio-risk-core";
 import { parseFormat, formatResponse } from "@/lib/api/format-response";
+import { rawFieldsServedTo } from "@/lib/data-license";
 
 export const dynamic = "force-dynamic";
 
@@ -73,6 +74,7 @@ export const POST = withBilling(
       timeSeries,
       years,
       includeHedgeRatios: false,
+      rawPriceServed: rawFieldsServedTo(context.rawFieldsPermitted),
     });
 
     if (core.status === "invalid") {

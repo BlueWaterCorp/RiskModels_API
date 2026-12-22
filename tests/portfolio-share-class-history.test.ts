@@ -8,6 +8,7 @@ import {
   type V3MetricKey,
 } from "@/lib/dal/risk-engine-v3";
 import { groupTickersBySymbol, mergePositionsBySymbol, runPortfolioRiskComputation } from "@/lib/portfolio/portfolio-risk-core";
+import restrictedSourceConfig from "@/lib/restricted-source-symbols.json";
 
 vi.mock("@/lib/dal/risk-engine-v3", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/dal/risk-engine-v3")>();
@@ -59,7 +60,7 @@ describe("runPortfolioRiskComputation with two share classes on one model symbol
   it("gives each day's history to both holdings", async () => {
     const r = await runPortfolioRiskComputation(
       [{ ticker: "GOOG", weight: 0.4 }, { ticker: "GOOGL", weight: 0.6 }],
-      { timeSeries: true, years: 1, includeHedgeRatios: false },
+      { timeSeries: true, years: 1, includeHedgeRatios: false, rawPriceServed: true },
     );
     expect(r.status).toBe("ok");
     if (r.status !== "ok") return;
@@ -75,7 +76,7 @@ describe("runPortfolioRiskComputation with two share classes on one model symbol
   it("withholds the sibling's close on the projected class's row", async () => {
     const r = await runPortfolioRiskComputation(
       [{ ticker: "GOOG", weight: 0.5 }, { ticker: "GOOGL", weight: 0.5 }],
-      { timeSeries: false, years: 1, includeHedgeRatios: false },
+      { timeSeries: false, years: 1, includeHedgeRatios: false, rawPriceServed: true },
     );
     expect(r.status).toBe("ok");
     if (r.status !== "ok") return;
@@ -84,11 +85,39 @@ describe("runPortfolioRiskComputation with two share classes on one model symbol
     expect(r.perTicker.GOOGL).toMatchObject({ price_close: null, price_withheld: true, modelled_ticker: "GOOG" });
   });
 
+  it("withholds every close when the caller is not served raw prices", async () => {
+    const r = await runPortfolioRiskComputation(
+      [{ ticker: "GOOG", weight: 0.5 }, { ticker: "GOOGL", weight: 0.5 }],
+      { timeSeries: false, years: 1, includeHedgeRatios: false, rawPriceServed: false },
+    );
+    expect(r.status).toBe("ok");
+    if (r.status !== "ok") return;
+    expect(r.perTicker.GOOG).toMatchObject({ price_close: null, price_withheld: true });
+    expect(r.perTicker.GOOG.modelled_ticker).toBeUndefined();
+    expect(r.perTicker.GOOGL).toMatchObject({ price_close: null, price_withheld: true, modelled_ticker: "GOOG" });
+    // Derived fields are unaffected.
+    expect(r.perTicker.GOOG.l3_mkt_er).toBe(0.5);
+  });
+
+  it("withholds the close of a derived-only source symbol from every caller", async () => {
+    const restricted = restrictedSourceConfig.symbols[0];
+    vi.mocked(resolveSymbolsByTickers).mockResolvedValue(
+      new Map([["OLDCO", { ...registryRow("OLDCO", false), symbol: restricted, share_class: null, modelled_share_class: null }]]),
+    );
+    const r = await runPortfolioRiskComputation(
+      [{ ticker: "OLDCO", weight: 1 }],
+      { timeSeries: false, years: 1, includeHedgeRatios: false, rawPriceServed: true },
+    );
+    expect(r.status).toBe("ok");
+    if (r.status !== "ok") return;
+    expect(r.perTicker.OLDCO).toMatchObject({ price_close: null, price_withheld: true });
+  });
+
   it("reads the shared symbol's latest metrics once for both classes", async () => {
     vi.mocked(fetchLatestMetricsWithFallback).mockClear();
     await runPortfolioRiskComputation(
       [{ ticker: "GOOG", weight: 0.5 }, { ticker: "GOOGL", weight: 0.5 }],
-      { timeSeries: false, years: 1, includeHedgeRatios: false },
+      { timeSeries: false, years: 1, includeHedgeRatios: false, rawPriceServed: true },
     );
     expect(fetchLatestMetricsWithFallback).toHaveBeenCalledTimes(1);
   });

@@ -25,8 +25,11 @@ export function idempotencyFingerprint(
   idempotencyKey: string,
   capabilityId: string,
   bodyText: string,
+  /** rawFieldsServedTo(...) for this caller: a replay never crosses price permissions. */
+  rawFieldsServed: boolean,
 ): string {
   const h = createHash("sha256");
+  h.update(`v2\0${rawFieldsServed ? "raw" : "derived"}\0`);
   h.update(idempotencyKey);
   h.update("\0");
   h.update(capabilityId);

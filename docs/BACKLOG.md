@@ -1,6 +1,6 @@
 # RiskModels_API Backlog — OPEN items only
 
-**Id prefix:** `RMAPI` · **Next id:** `RMAPI-62`
+**Id prefix:** `RMAPI` · **Next id:** `RMAPI-67`
 
 **If it is in this file, it is open.** Closed work moves to `LEDGER.md` in the PR that closes it — the PR body says
 `Backlog: closes RMAPI-n` (or `Backlog: none`), and the same diff cuts the item and appends
@@ -325,13 +325,27 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
 1. `resolveDailySeriesWithCoverageFallback` in `canonical-snapshot.ts` takes the strictest coverage tier that has any day. One old fully covered day wins over twenty recent days at the next tier, so a 20-day lookback returns one stale day. Pick the tier by days inside the lookback.
 2. `signed-exposure-data.ts` maps ETF history with `etfBySymbol` (one label per symbol). Holding both names of a renamed ETF (SPLG and SPYM) drops one as having no returns. Merge the two into one position before the covariance, since identical columns make it singular.
 
-## RMAPI-63 · Raw closes in portfolio responses ignore the price-access rules (2026-12-21)
+## RMAPI-66 · Idempotency-Key retries do not find the stored response (2026-12-21)
 
-**Impact:** MATERIAL · portfolio rows (`/portfolio/risk-index`, `/portfolio/risk-snapshot` JSON, PDF and PNG, and the single-ticker snapshot PDF/PNG) carry `price_close` whatever the caller's key or the security's source allows; `/metrics/{ticker}` already checks both.
-**Needs:** nothing; found by review of RMAPI-60, present on main before it
+**Impact:** IMPROVEMENT · a billed POST retried with the same `Idempotency-Key` runs (and bills) again instead of replaying.
+**Needs:** nothing; found by review of RMAPI-63
 
-1. Pass the caller's `rawFieldsPermitted` and the data-license mode into `runPortfolioRiskComputation` (or strip `price_close` in each route) and apply the same source restriction `/metrics` uses.
-2. Add the permission and mode to the cache keys of the routes that cache these responses, so a cached close is not served to a caller who may not see it.
+1. `getIdempotentResponse` in `lib/agent/idempotency-cache.ts` accepts only a string, but the Upstash client returns stored JSON as an object, so every read is a miss. Accept both shapes and add a test with the client's real deserialization.
+
+## RMAPI-65 · Snapshot cache hits are served before the key's capability scope is checked (2026-12-21)
+
+**Impact:** HYGIENE · a key scoped away from a snapshot capability can receive a report cached by another key of the same user; a miss returns 403 as intended.
+**Needs:** nothing; found by review of RMAPI-63
+
+1. `/portfolio/risk-snapshot` and `/metrics/{ticker}/snapshot.pdf|png` read their cache after `getBillingUserId` and before `withBilling` checks `keyAllowsCapability`. Check the scope before the cache read (or key the cache on the key id).
+
+## RMAPI-64 · Browser-rendered snapshot report: modelled-through label and empty ER cells (2026-12-21)
+
+**Impact:** HYGIENE · only on the Playwright path (`PLAYWRIGHT_PDF_ENABLED` PDFs, and all snapshot PNGs); the default PDF renderer is right.
+**Needs:** nothing
+
+1. `toReportData` in `lib/portfolio/risk-snapshot-pdf.ts` drops `modelled_ticker`, so the Playwright page cannot say "modelled through BRK-B" for a projected class (the price is already blank).
+2. `app/(print)/render-snapshot/page.tsx` prints a null residual ER as `0.0%` (`pct(r.l3_res_er ?? 0)`); show a dash.
 
 ## RMAPI-61 · Partial books in the Python SDK, and two contract errors (2026-12-21)
 

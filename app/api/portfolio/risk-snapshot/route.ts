@@ -1,4 +1,5 @@
 import { createHash } from "crypto";
+import { rawFieldsServedTo } from "@/lib/data-license";
 import { NextRequest, NextResponse } from "next/server";
 import { withBilling, BillingContext } from "@/lib/agent/billing-middleware";
 import { getBillingUserId } from "@/lib/agent/billing-user";
@@ -27,12 +28,13 @@ import { transitionFootnotes, transitionPositions, type PositionTransition } fro
 
 export const dynamic = "force-dynamic";
 
-const CACHE_NS = "risk_snapshot_rmapi60";
+const CACHE_NS = "risk_snapshot_rmapi63";
 
 type CachePayload = PortfolioRiskSnapshotCache;
 
 function snapshotCacheKey(
   userId: string,
+  rawPriceServed: boolean,
   raw: {
     positions: PortfolioRiskSnapshotRequest["positions"];
     title?: string;
@@ -44,7 +46,7 @@ function snapshotCacheKey(
   },
 ) {
   const h = createHash("sha256")
-    .update(JSON.stringify({ userId, ...raw }))
+    .update(JSON.stringify({ userId, rawPriceServed, ...raw }))
     .digest("hex");
   return generateCacheKey(CACHE_NS, h);
 }
@@ -79,6 +81,7 @@ async function buildSnapshotResponse(
     years: 1,
     includeHedgeRatios: true,
     droppedPositions,
+    rawPriceServed: rawFieldsServedTo(context.rawFieldsPermitted),
   });
 
   if (core.status === "invalid") {
@@ -321,7 +324,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const key = snapshotCacheKey(auth.userId, {
+  const keyFields = {
     positions: pre.data.positions,
     title: pre.data.title,
     as_of_date: pre.data.as_of_date,
@@ -329,7 +332,8 @@ export async function POST(request: NextRequest) {
     format: pre.data.format,
     include_diversification: pre.data.include_diversification,
     window_days: pre.data.window_days,
-  });
+  };
+  const key = snapshotCacheKey(auth.userId, rawFieldsServedTo(auth.rawFieldsPermitted), keyFields);
 
   const hit = pre.data.no_cache ? null : await getCache<CachePayload>(key);
   if (isPortfolioRiskSnapshotCacheHit(hit)) {
@@ -381,12 +385,15 @@ export async function POST(request: NextRequest) {
         context,
         req.headers.get("origin"),
       );
+      // Store under the permission this response was built with, which can differ
+      // from the lookup's if billing authenticated the request another way.
+      const storeKey = snapshotCacheKey(context.userId, rawFieldsServedTo(context.rawFieldsPermitted), keyFields);
 
       if (res.status === 200) {
         if (pre.data.format === "json") {
           const body = await res.clone().text();
           await setCache(
-            key,
+            storeKey,
             {
               kind: "json",
               body,
@@ -398,7 +405,7 @@ export async function POST(request: NextRequest) {
         } else if (pre.data.format === "pdf") {
           const buf = new Uint8Array(await res.clone().arrayBuffer());
           await setCache(
-            key,
+            storeKey,
             {
               kind: "pdf",
               base64: Buffer.from(buf).toString("base64"),
@@ -408,7 +415,7 @@ export async function POST(request: NextRequest) {
         } else if (pre.data.format === "png") {
           const buf = new Uint8Array(await res.clone().arrayBuffer());
           await setCache(
-            key,
+            storeKey,
             {
               kind: "png",
               base64: Buffer.from(buf).toString("base64"),

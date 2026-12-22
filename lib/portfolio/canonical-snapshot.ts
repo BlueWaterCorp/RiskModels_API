@@ -484,6 +484,8 @@ export async function buildCanonicalPortfolioSnapshot(input: {
     timeSeries: false,
     years,
     includeHedgeRatios: true,
+    // Positions here carry no price.
+    rawPriceServed: false,
   });
 
   if (core.status === "invalid") {

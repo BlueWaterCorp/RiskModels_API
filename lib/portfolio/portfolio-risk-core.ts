@@ -4,6 +4,7 @@
  */
 
 import { type TickerRefusal } from "@/lib/identity/ticker-policy";
+import { isRestrictedSourceSymbol } from "@/lib/data-license";
 import {
   fetchLatestMetricsWithFallback,
   fetchBatchHistory,
@@ -394,6 +395,13 @@ export async function runPortfolioRiskComputation(
     years: number;
     includeHedgeRatios: boolean;
     droppedPositions?: MissingWeightedPosition[];
+    /**
+     * Whether this caller may receive each holding's `price_close`
+     * (`rawFieldsServedTo(context.rawFieldsPermitted)`). Required, so every
+     * caller decides. Per-holding rules still apply: a class modelled through a
+     * sibling and a derived-only source symbol never carry a close.
+     */
+    rawPriceServed: boolean;
   },
 ): Promise<PortfolioRiskComputationResult> {
   const fetchStart = performance.now();
@@ -476,6 +484,8 @@ export async function runPortfolioRiskComputation(
   for (const ticker of resolvedTickers) {
     const m = tickerMetrics.get(ticker);
     const sym = symbolMap.get(ticker)!;
+    const priceServed =
+      options.rawPriceServed && sym.is_modelled_class !== false && !isRestrictedSourceSymbol(sym.symbol);
     const row: PortfolioRiskComputationOk["perTicker"][string] = {
       weight: weightMap.get(ticker)!,
       symbol: sym.symbol,
@@ -487,12 +497,12 @@ export async function runPortfolioRiskComputation(
       l3_sub_er: m?.l3_sub_er ?? null,
       l3_res_er: m?.l3_res_er ?? null,
       vol_23d: m?.vol_23d ?? null,
-      // A class modelled through a sibling (BRK-A through BRK-B) has no
-      // close of its own here; the sibling's would be the wrong price.
-      price_close: sym.is_modelled_class === false ? null : m?.price_close ?? null,
-      ...(sym.is_modelled_class === false
-        ? { price_withheld: true, modelled_ticker: sym.modelled_ticker ?? null }
-        : {}),
+      // Same price rules as /metrics/{ticker}. A class modelled through a
+      // sibling (BRK-A through BRK-B) has no close of its own here; the
+      // sibling's would be the wrong price.
+      price_close: priceServed ? m?.price_close ?? null : null,
+      ...(priceServed ? {} : { price_withheld: true }),
+      ...(sym.is_modelled_class === false ? { modelled_ticker: sym.modelled_ticker ?? null } : {}),
       // Lstar-dispatched residual return + level pick. Surfaced on every
       // per-row payload (cheap — already in MetricsV3); the portfolio-level
       // Lstar-aware attribution further down uses these to dispatch ERs.
