@@ -762,7 +762,7 @@ export function withBilling(
             idemHeader,
             options.capabilityId,
             bodyText,
-            rawFieldsServedTo(!isPublicSampleKey(apiKey)),
+            rawFieldsServedTo(!isPublicSampleKey(extractedKey)),
           );
           const cached = await getIdempotentResponse(userId, idempotencyFingerprintVal);
           if (cached) {
@@ -960,7 +960,9 @@ export function withBilling(
         apiKey,
         // The published /llms.txt demo key authenticates in form only — anyone
         // can lift it from a public file — so it serves derived data only.
-        rawFieldsPermitted: !isPublicSampleKey(apiKey),
+        // Read from the presented key, not `apiKey`: a session fallback can
+        // accept the same bearer after key validation fails.
+        rawFieldsPermitted: !isPublicSampleKey(extractedKey),
         tier: freeTierCheck?.tier,
         freeTierStatus: freeTierCheck,
         internalUnlimited,
