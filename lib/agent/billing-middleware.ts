@@ -755,7 +755,11 @@ export function withBilling(
 
       // 1c. Idempotent replay (POST + Idempotency-Key); avoids double billing on identical body.
       const idemHeader = req.headers.get("idempotency-key")?.trim();
+      // A key accepted only by the session fallback has no payer or scopes
+      // here, so its request neither reads nor writes the replay store.
+      const callerFullyResolved = !extractedKey || Boolean(apiKey) || isTrustedServiceGateway;
       if (
+        callerFullyResolved &&
         idemHeader &&
         idemHeader.length <= 256 &&
         req.method === "POST" &&

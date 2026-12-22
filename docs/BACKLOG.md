@@ -1,6 +1,6 @@
 # RiskModels_API Backlog — OPEN items only
 
-**Id prefix:** `RMAPI` · **Next id:** `RMAPI-68`
+**Id prefix:** `RMAPI` · **Next id:** `RMAPI-69`
 
 **If it is in this file, it is open.** Closed work moves to `LEDGER.md` in the PR that closes it — the PR body says
 `Backlog: closes RMAPI-n` (or `Backlog: none`), and the same diff cuts the item and appends
@@ -324,6 +324,13 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
 
 1. `resolveDailySeriesWithCoverageFallback` in `canonical-snapshot.ts` takes the strictest coverage tier that has any day. One old fully covered day wins over twenty recent days at the next tier, so a 20-day lookback returns one stale day. Pick the tier by days inside the lookback.
 2. `signed-exposure-data.ts` maps ETF history with `etfBySymbol` (one label per symbol). Holding both names of a renamed ETF (SPLG and SPYM) drops one as having no returns. Merge the two into one position before the covariance, since identical columns make it singular.
+
+## RMAPI-68 · One validation path for API-key callers in billing (2026-12-21)
+
+**Impact:** IMPROVEMENT · when the first key lookup fails on a transient error, the second lookup returns the user without the key's own settings.
+**Needs:** nothing; found by review of RMAPI-66
+
+1. `withBilling` keeps only `user.id` from `authenticateRequest`. Carry the key's org, scopes and limits through, or retry `validateApiKey` once and answer 503 if it still errors. Cover with a test.
 
 ## RMAPI-67 · Overlapping retries with one Idempotency-Key each run and bill (2026-12-21)
 

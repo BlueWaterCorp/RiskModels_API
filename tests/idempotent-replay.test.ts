@@ -211,6 +211,18 @@ describe("Idempotency-Key replay", () => {
     expect(runs).toBe(2);
   });
 
+  it("neither reads nor writes the store for a key accepted only by the session fallback", async () => {
+    await post();
+    expect(store.size).toBe(1);
+    h.validation = { valid: false };
+    h.sessionUser = { id: "user-1" };
+    const same = await post();
+    expect(same.headers.get("x-idempotent-replayed")).toBeNull();
+    await post({ idem: "retry-2" });
+    expect(runs).toBe(3);
+    expect(store.size).toBe(1);
+  });
+
   it.each(["personal", "org"])("does not store a response whose %s charge failed", async (payer) => {
     if (payer === "org") {
       h.validation = { ...h.validation, orgId: "org-1" };
