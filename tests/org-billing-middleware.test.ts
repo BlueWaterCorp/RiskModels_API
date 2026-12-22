@@ -194,3 +194,47 @@ describe("withBilling — org key", () => {
     expect(res.status).toBe(402);
   });
 });
+
+describe("withBilling onSettled", () => {
+  const onSettled = vi.fn(async () => undefined);
+  let status = 200;
+  const settledRoute = withBilling(async () => NextResponse.json({ ok: true }, { status }), {
+    capabilityId: "ticker-returns",
+    onSettled,
+  });
+  const run = () =>
+    settledRoute(new NextRequest("http://x/api/ticker-returns", { headers: { authorization: "Bearer rm_agent_live_k" } }));
+  beforeEach(() => {
+    status = 200;
+    h.validation = PERSONAL;
+  });
+
+  it("runs once after the charge", async () => {
+    await run();
+    expect(onSettled).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(billing.deductBalance).mock.invocationCallOrder[0]).toBeLessThan(
+      onSettled.mock.invocationCallOrder[0],
+    );
+  });
+
+  it.each(["Insufficient balance", "db down"])("does not run when the charge fails: %s", async (message) => {
+    vi.mocked(billing.deductBalance).mockRejectedValueOnce(new Error(message));
+    await run();
+    expect(onSettled).not.toHaveBeenCalled();
+  });
+
+  it("does not run for an org charge failure or an error response", async () => {
+    h.validation = { ...PERSONAL, orgId: "org-1" };
+    h.deductOrgImpl = async () => Promise.reject(new Error("db down"));
+    await run();
+    h.validation = PERSONAL;
+    status = 404;
+    await run();
+    expect(onSettled).not.toHaveBeenCalled();
+  });
+
+  it("never fails the response", async () => {
+    onSettled.mockRejectedValueOnce(new Error("cache down"));
+    expect((await run()).status).toBe(200);
+  });
+});

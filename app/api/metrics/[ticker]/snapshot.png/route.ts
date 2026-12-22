@@ -20,6 +20,8 @@ import { getCorsHeaders } from "@/lib/cors";
 
 export const dynamic = "force-dynamic";
 
+const CAPABILITY_ID = "portfolio-risk-snapshot";
+
 type PngCache = { base64: string };
 
 function singleTickerPngKey(userId: string, ticker: string, rawPriceServed: boolean) {
@@ -121,7 +123,7 @@ export async function GET(
   }
   const ticker = parsed.data;
 
-  const auth = await getBillingUserId(request);
+  const auth = await getBillingUserId(request, CAPABILITY_ID);
   if (!auth) {
     return NextResponse.json(
       {
@@ -133,7 +135,7 @@ export async function GET(
   }
 
   const key = singleTickerPngKey(auth.userId, ticker, rawFieldsServedTo(auth.rawFieldsPermitted));
-  const hit = await getCache<PngCache>(key);
+  const hit = !auth.capabilityAllowed ? null : await getCache<PngCache>(key);
   if (isRasterSnapshotCacheHit(hit)) {
     return new NextResponse(Buffer.from(hit.base64, "base64"), {
       status: 200,
@@ -154,21 +156,21 @@ export async function GET(
   });
 
   return withBilling(
-    async (req, context) => {
-      const res = await buildSingleTickerPng(ticker, context, req.headers.get("origin"));
-      // Store under the permission this response was built with.
-      const storeKey = singleTickerPngKey(context.userId, ticker, rawFieldsServedTo(context.rawFieldsPermitted));
-      if (res.status === 200) {
+    (req, context) =>
+      buildSingleTickerPng(ticker, context, req.headers.get("origin")),
+    {
+      capabilityId: CAPABILITY_ID,
+      onSettled: async (res, context) => {
+        // Store under the permission this response was built with.
+        const storeKey = singleTickerPngKey(context.userId, ticker, rawFieldsServedTo(context.rawFieldsPermitted));
         const buf = new Uint8Array(await res.clone().arrayBuffer());
         await setCache(
           storeKey,
           { base64: Buffer.from(buf).toString("base64") },
           CACHE_TTL.HISTORICAL,
         );
-      }
-      return res;
+      },
     },
-    { capabilityId: "portfolio-risk-snapshot" },
   )(req2);
 }
 

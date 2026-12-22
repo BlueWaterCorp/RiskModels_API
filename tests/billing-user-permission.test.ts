@@ -5,10 +5,10 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = { keyValid: true, sessionUser: null as { id: string } | null };
+const auth = { scopes: null as string[] | null, keyValid: true, sessionUser: null as { id: string } | null };
 vi.mock("@/lib/agent/api-keys", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/agent/api-keys")>()),
-  validateApiKey: vi.fn(async () => (auth.keyValid ? { valid: true, userId: "u1" } : { valid: false })),
+  validateApiKey: vi.fn(async () => (auth.keyValid ? { valid: true, userId: "u1", scopes: auth.scopes } : { valid: false })),
 }));
 vi.mock("@/lib/supabase/auth-helper", () => ({
   authenticateRequest: vi.fn(async () => ({ user: auth.sessionUser })),
@@ -29,6 +29,7 @@ describe("getBillingUserId rawFieldsPermitted", () => {
   beforeEach(() => {
     process.env.LLMS_TXT_PUBLIC_AGENT_KEY = SAMPLE;
     auth.keyValid = true;
+    auth.scopes = null;
     auth.sessionUser = null;
   });
   afterEach(() => {
@@ -37,19 +38,35 @@ describe("getBillingUserId rawFieldsPermitted", () => {
   });
 
   it("is true for a caller's own key and false for the published sample key", async () => {
-    expect(await getBillingUserId(req(OWN))).toEqual({ userId: "u1", rawFieldsPermitted: true });
-    expect(await getBillingUserId(req(SAMPLE))).toEqual({ userId: "u1", rawFieldsPermitted: false });
+    expect(await getBillingUserId(req(OWN))).toMatchObject({ userId: "u1", rawFieldsPermitted: true });
+    expect(await getBillingUserId(req(SAMPLE))).toMatchObject({ userId: "u1", rawFieldsPermitted: false });
   });
 
   it("stays false for the sample key when the session fallback authenticates it", async () => {
     auth.keyValid = false;
     auth.sessionUser = { id: "u1" };
-    expect(await getBillingUserId(req(SAMPLE))).toEqual({ userId: "u1", rawFieldsPermitted: false });
+    expect(await getBillingUserId(req(SAMPLE))).toMatchObject({ userId: "u1", rawFieldsPermitted: false });
+  });
+
+  it("reports whether the key may use the capability", async () => {
+    const allowed = async (key?: string) =>
+      (await getBillingUserId(req(key), "portfolio-risk-snapshot"))?.capabilityAllowed;
+    expect(await allowed(OWN)).toBe(true);
+    auth.scopes = ["portfolio-risk-snapshot"];
+    expect(await allowed(OWN)).toBe(true);
+    auth.scopes = ["ticker-returns"];
+    expect(await allowed(OWN)).toBe(false);
+    // Fallback: an API key's scopes are unknown; a session or its token has none.
+    auth.keyValid = false;
+    auth.sessionUser = { id: "u1" };
+    expect(await allowed(OWN)).toBe(false);
+    expect(await allowed("eyJ.session.jwt")).toBe(true);
+    expect(await allowed()).toBe(true);
   });
 
   it("is true for a browser session with no key", async () => {
     auth.sessionUser = { id: "u2" };
-    expect(await getBillingUserId(req())).toEqual({ userId: "u2", rawFieldsPermitted: true });
+    expect(await getBillingUserId(req())).toMatchObject({ userId: "u2", rawFieldsPermitted: true });
   });
 });
 

@@ -305,6 +305,13 @@ async function tryRatelimit(
 
 export interface BillingOptions {
   capabilityId: string;
+  /**
+   * Runs after a 200 response's charge succeeded (or none was due). Write
+   * route caches here, not in the handler, so an unpaid response is not
+   * cached. Receives the handler's response; clone it before reading the body.
+   * Not called with skipBilling or deferBillingToHandler.
+   */
+  onSettled?: (response: NextResponse, context: BillingContext) => Promise<void>;
   itemCount?: number;
   /** Resolve item count from request (e.g. for batch endpoints). Uses cloned request to avoid consuming body. */
   getItemCount?: (req: NextRequest) => Promise<number | undefined> | number | undefined;
@@ -1153,6 +1160,14 @@ export function withBilling(
       // 6.5. Increment free tier usage (for free tier accounts)
       if (costUsd > 0 && success && context.tier === "free" && !options.deferBillingToHandler) {
         await incrementFreeTierUsage(userId);
+      }
+
+      if (options.onSettled && response.status === 200 && !chargeFailed && !options.deferBillingToHandler) {
+        try {
+          await options.onSettled(response, context);
+        } catch (e) {
+          console.error("[Billing] onSettled failed (non-fatal):", e);
+        }
       }
 
       // 7. Log telemetry (deferred mode logs at settle time instead)
