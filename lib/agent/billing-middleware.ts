@@ -46,7 +46,7 @@ import {
   orgDailySpendToday,
   orgLicense,
 } from "./orgs";
-import { isPublicSampleKey } from "@/lib/data-license";
+import { isPublicSampleKey, rawFieldsServedTo } from "@/lib/data-license";
 import { authenticateRequest } from "@/lib/supabase/auth-helper";
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
@@ -762,6 +762,7 @@ export function withBilling(
             idemHeader,
             options.capabilityId,
             bodyText,
+            rawFieldsServedTo(!isPublicSampleKey(apiKey)),
           );
           const cached = await getIdempotentResponse(userId, idempotencyFingerprintVal);
           if (cached) {

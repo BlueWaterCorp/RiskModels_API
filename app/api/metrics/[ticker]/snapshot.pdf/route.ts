@@ -142,10 +142,12 @@ export async function GET(
   return withBilling(
     async (req, context) => {
       const res = await buildSingleTickerPdf(ticker, context, req.headers.get("origin"));
+      // Store under the permission this response was built with.
+      const storeKey = singleTickerPdfKey(context.userId, ticker, rawFieldsServedTo(context.rawFieldsPermitted));
       if (res.status === 200) {
         const buf = new Uint8Array(await res.clone().arrayBuffer());
         await setCache(
-          key,
+          storeKey,
           { base64: Buffer.from(buf).toString("base64") },
           CACHE_TTL.HISTORICAL,
         );

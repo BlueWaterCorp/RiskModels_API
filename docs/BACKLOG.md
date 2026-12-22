@@ -327,7 +327,7 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
 
 ## RMAPI-64 · Browser-rendered snapshot report: modelled-through label and empty ER cells (2026-12-21)
 
-**Impact:** HYGIENE · only when PDFs render through the Playwright path (`PLAYWRIGHT_PDF_ENABLED`); the default renderer is right.
+**Impact:** HYGIENE · only on the Playwright path (`PLAYWRIGHT_PDF_ENABLED` PDFs, and all snapshot PNGs); the default PDF renderer is right.
 **Needs:** nothing
 
 1. `toReportData` in `lib/portfolio/risk-snapshot-pdf.ts` drops `modelled_ticker`, so the Playwright page cannot say "modelled through BRK-B" for a projected class (the price is already blank).

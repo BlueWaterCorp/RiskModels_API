@@ -20,7 +20,9 @@ export async function getBillingUserId(
   }
   const { user } = await authenticateRequest(request);
   if (user) {
-    return { userId: user.id, rawFieldsPermitted: true };
+    // authenticateRequest can also accept the bearer key; the published sample
+    // key stays derived-only whichever path authenticated it.
+    return { userId: user.id, rawFieldsPermitted: !isPublicSampleKey(extractedKey) };
   }
   return null;
 }

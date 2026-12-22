@@ -92,16 +92,30 @@ vi.mock("@/lib/dal/risk-engine-v3", async (importOriginal) => ({
   }),
 }));
 vi.mock("@/lib/risk/hedge-recommendation-service", () => ({ computeHedgeRecommendationSnapshot: vi.fn(async () => null) }));
-vi.mock("@/lib/agent/billing-user", () => ({ getBillingUserId: async () => ({ userId: "u1" }) }));
+// Price permission seen by the cache lookup (getBillingUserId) and by the billed handler.
+const access = { lookup: true, handler: true };
+const cacheReads: string[] = [];
+const cacheWrites: string[] = [];
+vi.mock("@/lib/agent/billing-user", () => ({
+  getBillingUserId: async () => ({ userId: "u1", rawFieldsPermitted: access.lookup }),
+}));
 vi.mock("@/lib/agent/billing-middleware", () => ({
   withBilling:
     (handler: (req: unknown, ctx: unknown) => Promise<Response>) =>
     async (req: Request) =>
-      handler(req, { requestId: "test-req", userId: "u1", costUsd: 0, setBillableItemCount: () => {} }),
+      handler(req, {
+        requestId: "test-req", userId: "u1", costUsd: 0, setBillableItemCount: () => {},
+        rawFieldsPermitted: access.handler,
+      }),
 }));
 vi.mock("@/lib/cache/redis", () => ({
-  getCache: async () => null,
-  setCache: async () => {},
+  getCache: async (key: string) => {
+    cacheReads.push(key);
+    return null;
+  },
+  setCache: async (key: string) => {
+    cacheWrites.push(key);
+  },
   generateCacheKey: (ns: string, h: string) => `${ns}:${h}`,
   CACHE_TTL: { HISTORICAL: 1 },
 }));
@@ -187,6 +201,56 @@ describe("POST /api/portfolio/risk-snapshot: dated book", () => {
     const { status, ct } = await post({ positions: [{ ticker: "SPCX", weight: 1 }], positions_as_of: "2026-03-31", format: "pdf" });
     expect(status).toBe(200);
     expect(ct).toBe("application/pdf");
+  });
+});
+
+describe("POST /api/portfolio/risk-snapshot: price_close follows the caller's permission", () => {
+  beforeEach(() => {
+    _resetIdentityCache();
+    cacheReads.length = 0;
+    cacheWrites.length = 0;
+    access.lookup = true;
+    access.handler = true;
+  });
+
+  async function cached(body: Record<string, unknown>) {
+    const res = await POST(
+      new NextRequest("http://x/api/portfolio/risk-snapshot", { method: "POST", body: JSON.stringify(body) }),
+    );
+    return { status: res.status, body: await res.json() };
+  }
+
+  it("serves the close and stores under the key it looked up", async () => {
+    const { status, body } = await cached({ positions: [{ ticker: "AAPL", weight: 1 }] });
+    expect(status).toBe(200);
+    expect(body.per_ticker.AAPL.price_close).toBe(100);
+    expect(body.per_ticker.AAPL.price_withheld).toBeUndefined();
+    expect(cacheWrites).toEqual(cacheReads);
+  });
+
+  it("a caller not served closes gets none, under a different cache key", async () => {
+    await cached({ positions: [{ ticker: "AAPL", weight: 1 }] });
+    const permittedKey = cacheWrites[0];
+    access.lookup = false;
+    access.handler = false;
+    const { status, body } = await cached({ positions: [{ ticker: "AAPL", weight: 1 }] });
+    expect(status).toBe(200);
+    expect(body.per_ticker.AAPL).toMatchObject({ price_close: null, price_withheld: true });
+    expect(body.per_ticker.AAPL.l3_mkt_er).toBe(0.4);
+    expect(cacheReads.at(-1)).not.toBe(permittedKey);
+  });
+
+  it("stores under the handler's permission when billing decides differently from the lookup", async () => {
+    await cached({ positions: [{ ticker: "AAPL", weight: 1 }] });
+    const [permittedKey] = cacheWrites;
+    cacheReads.length = 0;
+    cacheWrites.length = 0;
+    access.handler = false;
+    const { body } = await cached({ positions: [{ ticker: "AAPL", weight: 1 }] });
+    expect(body.per_ticker.AAPL.price_close).toBeNull();
+    expect(cacheReads).toEqual([permittedKey]);
+    expect(cacheWrites).toHaveLength(1);
+    expect(cacheWrites[0]).not.toBe(permittedKey);
   });
 });
 

@@ -181,8 +181,8 @@ const chatHandler = async (request: NextRequest, context: BillingContext) => {
         allowParallelOpenAI: backend.allowParallel && bodyParallelToolCalls !== false,
         omitParallelToolCalls: backend.omitParallelToolCalls,
         execParallel: !bodyExecSequential,
-        // withBilling-gated: an authenticated environment per Exhibit B(e).
-        rawFieldsPermitted: true,
+        // The caller's own permission (false for the published sample key).
+        rawFieldsPermitted: context.rawFieldsPermitted,
       });
     } catch (e) {
       if (e instanceof AgentUpstreamError) {
@@ -336,8 +336,8 @@ const chatStreamHandler = async (
               backend.allowParallel && bodyParallelToolCalls !== false,
             omitParallelToolCalls: backend.omitParallelToolCalls,
             execParallel: !bodyExecSequential,
-            // withBilling-gated: an authenticated environment per Exhibit B(e).
-            rawFieldsPermitted: true,
+            // The caller's own permission (false for the published sample key).
+            rawFieldsPermitted: context.rawFieldsPermitted,
             // Workspace command bus (G.36): streaming-only — the `action`
             // frame is the delivery channel, so the blocking handler above
             // deliberately never offers these tools even if the flag is sent.
