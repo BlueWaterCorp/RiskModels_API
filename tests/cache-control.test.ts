@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from "fs";
 import { join } from "path";
+import { openbbCors } from "@/app/openbb/_lib/cors";
 import { describe, expect, it } from "vitest";
 import { PRIVATE_REVALIDATE, keepOutOfSharedCaches } from "@/lib/api/cache-control";
 
@@ -44,5 +45,15 @@ describe("authenticated routes", () => {
       const n = (re: RegExp) => (src.match(re) ?? []).length;
       expect(n(/"Cache-Control": ("private|PRIVATE_REVALIDATE)/g), f).toBeGreaterThanOrEqual(n(/"X-Cache": "HIT"/g));
     }
+  });
+});
+
+describe("openbbCors", () => {
+  const cache = (headers: Record<string, string>) =>
+    openbbCors(new Request("http://x/openbb/widgets.json", { headers }))["Cache-Control"];
+  it("is private for a keyed request and unset without a key", () => {
+    expect(cache({ "X-API-KEY": "k" })).toBe(PRIVATE_REVALIDATE);
+    expect(cache({ Authorization: "Bearer k" })).toBe(PRIVATE_REVALIDATE);
+    expect(cache({})).toBeUndefined();
   });
 });

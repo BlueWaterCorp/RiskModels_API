@@ -165,6 +165,17 @@ describe("Idempotency-Key replay", () => {
     expect(second.headers.get("cache-control")).toContain("private");
   });
 
+  it("makes an older stored entry private on replay", async () => {
+    await post();
+    const [[key, value]] = [...store];
+    const entry = JSON.parse(value);
+    entry.headers["cache-control"] = "public, s-maxage=300";
+    store.set(key, JSON.stringify(entry));
+    const res = await post();
+    expect(res.headers.get("x-idempotent-replayed")).toBe("true");
+    expect(res.headers.get("cache-control")).toBe("private");
+  });
+
   it("replays a binary body byte for byte", async () => {
     respond = () =>
       new NextResponse(PDF, {
