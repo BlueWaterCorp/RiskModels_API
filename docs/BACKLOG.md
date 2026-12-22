@@ -1,6 +1,6 @@
 # RiskModels_API Backlog — OPEN items only
 
-**Id prefix:** `RMAPI` · **Next id:** `RMAPI-67`
+**Id prefix:** `RMAPI` · **Next id:** `RMAPI-68`
 
 **If it is in this file, it is open.** Closed work moves to `LEDGER.md` in the PR that closes it — the PR body says
 `Backlog: closes RMAPI-n` (or `Backlog: none`), and the same diff cuts the item and appends
@@ -325,12 +325,20 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
 1. `resolveDailySeriesWithCoverageFallback` in `canonical-snapshot.ts` takes the strictest coverage tier that has any day. One old fully covered day wins over twenty recent days at the next tier, so a 20-day lookback returns one stale day. Pick the tier by days inside the lookback.
 2. `signed-exposure-data.ts` maps ETF history with `etfBySymbol` (one label per symbol). Holding both names of a renamed ETF (SPLG and SPYM) drops one as having no returns. Merge the two into one position before the covariance, since identical columns make it singular.
 
+## RMAPI-67 · Overlapping retries with one Idempotency-Key each run and bill (2026-12-21)
+
+**Impact:** HYGIENE · only when a retry starts before the first call has finished, or the store write fails; a retry after completion replays.
+**Needs:** nothing; found by review of RMAPI-66
+
+1. Claim the key in Redis (`SET NX`) before the handler and answer 409 with `Retry-After` while the first call runs; release the claim on failure.
+
 ## RMAPI-65 · Snapshot cache hits are served before the key's capability scope is checked (2026-12-21)
 
 **Impact:** HYGIENE · a key scoped away from a snapshot capability can receive a report cached by another key of the same user; a miss returns 403 as intended.
 **Needs:** nothing; found by review of RMAPI-63
 
 1. `/portfolio/risk-snapshot` and `/metrics/{ticker}/snapshot.pdf|png` read their cache after `getBillingUserId` and before `withBilling` checks `keyAllowsCapability`. Check the scope before the cache read (or key the cache on the key id).
+2. The same routes write that cache inside the handler, before the charge settles. Write it only after the charge succeeds.
 
 ## RMAPI-64 · Browser-rendered snapshot report: modelled-through label and empty ER cells (2026-12-21)
 

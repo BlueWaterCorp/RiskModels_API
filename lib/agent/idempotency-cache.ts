@@ -40,6 +40,8 @@ export function idempotencyTarget(req: Request): string {
 export function idempotencyFingerprint(input: {
   idempotencyKey: string;
   capabilityId: string;
+  /** Who pays and how: a replay never crosses a user's org and personal keys. */
+  payer: string;
   /** idempotencyTarget(req) */
   target: string;
   bodyText: string;
@@ -51,6 +53,7 @@ export function idempotencyFingerprint(input: {
       JSON.stringify([
         input.idempotencyKey,
         input.capabilityId,
+        input.payer,
         input.target,
         input.rawFieldsServed,
         input.bodyText,
@@ -61,21 +64,24 @@ export function idempotencyFingerprint(input: {
 
 export type CachedIdempotentResponse = {
   status: number;
-  /** Base64, so PDF, PNG and Parquet bodies survive the JSON round trip. */
-  bodyBase64: string;
+  body: string;
+  /** base64 for PDF, PNG and Parquet, so the bytes survive the JSON round trip. */
+  encoding: "utf8" | "base64";
   headers: Record<string, string>;
 };
 
-/** Headers describing one call (limits, balances, spend), wrong on a later replay. */
+/** Headers describing one call or the account at that moment, wrong on a later replay. */
 const PER_CALL_HEADER =
-  /^x-(ratelimit-|balance-|current-|days-until-|.*-reset|.*-remaining|.*latency-ms$)/;
-const STORED_HEADERS = new Set(["content-type", "content-disposition"]);
+  /^x-(ratelimit-|balance-|billed-to|billing-mode|license-tier|current-|days-until-|.*-cap-|.*-reset|.*-remaining|.*latency-ms$)/;
+const STORED_HEADERS = new Set(["content-type", "content-disposition", "cache-control"]);
+const TEXT_BODY = /^(text\/|application\/(json|.*\+json))/i;
 
 /** Snapshot a response for replay; null when it must not be replayed. */
 export async function toStoredResponse(res: Response): Promise<CachedIdempotentResponse | null> {
-  if (res.status >= 400) return null;
+  if (res.status !== 200) return null;
   // clone().arrayBuffer() would drain a stream inside the middleware.
-  if (res.headers.get("content-type")?.includes("text/event-stream")) return null;
+  const contentType = res.headers.get("content-type") ?? "";
+  if (contentType.includes("text/event-stream")) return null;
   const headers: Record<string, string> = {};
   res.headers.forEach((v, name) => {
     const k = name.toLowerCase();
@@ -84,9 +90,11 @@ export async function toStoredResponse(res: Response): Promise<CachedIdempotentR
   // The replay itself is free; the body keeps the original call's cost.
   if (headers["x-api-cost-usd"] !== undefined) headers["x-api-cost-usd"] = "0";
   if (headers["x-tokens-consumed"] !== undefined) headers["x-tokens-consumed"] = "0";
+  const encoding = TEXT_BODY.test(contentType) ? "utf8" : "base64";
   return {
     status: res.status,
-    bodyBase64: Buffer.from(await res.clone().arrayBuffer()).toString("base64"),
+    body: Buffer.from(await res.clone().arrayBuffer()).toString(encoding),
+    encoding,
     headers,
   };
 }
@@ -100,7 +108,7 @@ export async function getIdempotentResponse(
   try {
     // The Upstash client parses stored JSON, so this is already an object.
     const stored = await r.get<CachedIdempotentResponse>(`${PREFIX}:${userId}:${fingerprint}`);
-    return typeof stored?.bodyBase64 === "string" ? stored : null;
+    return typeof stored?.body === "string" && stored.encoding ? stored : null;
   } catch (e) {
     console.error("[Idempotency] cache get failed (non-fatal):", e);
     return null;

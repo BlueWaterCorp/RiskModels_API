@@ -88,6 +88,7 @@ vi.mock("@/lib/supabase/admin", () => {
 import { NextRequest, NextResponse } from "next/server";
 import { withBilling } from "@/lib/agent/billing-middleware";
 import * as billing from "@/lib/agent/billing";
+import * as orgs from "@/lib/agent/orgs";
 
 
 const store = new Map<string, string>();
@@ -196,6 +197,33 @@ describe("Idempotency-Key replay", () => {
     const res = await post();
     expect(res.status).toBe(200);
     expect(runs).toBe(2);
+  });
+
+  it("does not replay an org-paid answer to the same user's personal key, or the reverse", async () => {
+    const personal = h.validation;
+    h.validation = { ...personal, orgId: "org-1" };
+    await post();
+    expect(orgs.deductOrgBalance).toHaveBeenCalledTimes(1);
+    h.validation = personal;
+    const res = await post();
+    expect(res.headers.get("x-idempotent-replayed")).toBeNull();
+    expect(billing.deductBalance).toHaveBeenCalledTimes(1);
+    expect(runs).toBe(2);
+  });
+
+  it.each(["personal", "org"])("does not store a response whose %s charge failed", async (payer) => {
+    if (payer === "org") {
+      h.validation = { ...h.validation, orgId: "org-1" };
+      h.deductOrgImpl = async () => Promise.reject(new Error("db down"));
+    } else {
+      vi.mocked(billing.deductBalance).mockRejectedValueOnce(new Error("db down"));
+    }
+    expect((await post()).status).toBe(200);
+    h.deductOrgImpl = null;
+    const retry = await post();
+    expect(retry.headers.get("x-idempotent-replayed")).toBeNull();
+    expect(runs).toBe(2);
+    expect((await post()).headers.get("x-idempotent-replayed")).toBe("true");
   });
 
   it("does not store a stream", async () => {

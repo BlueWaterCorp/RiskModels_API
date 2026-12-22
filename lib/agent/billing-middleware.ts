@@ -570,6 +570,8 @@ export function withBilling(
       let apiKey: string | undefined;
       /** Fingerprint for Idempotency-Key replay (POST only, when Redis configured). */
       let idempotencyFingerprintVal: string | null = null;
+      /** A response whose charge failed is served once but never stored for replay. */
+      let chargeFailed = false;
 
       // Try API key authentication first
       const extractedKey = extractApiKey(req);
@@ -764,6 +766,7 @@ export function withBilling(
           idempotencyFingerprintVal = idempotencyFingerprint({
             idempotencyKey: idemHeader,
             capabilityId: options.capabilityId,
+            payer: JSON.stringify([apiKeyOrgId, license.billingMode, skipCharge]),
             target: idempotencyTarget(req),
             bodyText,
             rawFieldsServed: rawFieldsServedTo(!isPublicSampleKey(extractedKey)),
@@ -776,7 +779,7 @@ export function withBilling(
               "X-Idempotent-Replayed": "true",
             });
             if (!headers.has("X-Request-ID")) headers.set("X-Request-ID", requestId);
-            return new NextResponse(Buffer.from(cached.bodyBase64, "base64"), {
+            return new NextResponse(Buffer.from(cached.body, cached.encoding), {
               status: cached.status,
               headers,
             });
@@ -1026,6 +1029,7 @@ export function withBilling(
             } catch (deductError) {
               // Mid-stream there is no way to return 402 — pre-flight balance
               // check above is the gate; log and continue.
+              chargeFailed = true;
               console.error("[Billing] Deferred deduction failed:", deductError);
             }
           }
@@ -1110,6 +1114,7 @@ export function withBilling(
             payRes.headers.set("X-Billed-To", "org");
             return payRes;
           }
+          chargeFailed = true;
           console.error("[Billing] Failed to deduct org balance:", deductError);
         }
       } else if (costUsd > 0 && success && !skipCharge && !options.deferBillingToHandler) {
@@ -1136,6 +1141,7 @@ export function withBilling(
             payRes.headers.set("X-Pricing-Tier", capability.pricing.tier);
             return payRes;
           }
+          chargeFailed = true;
           console.error("[Billing] Failed to deduct balance:", deductError);
         }
       }
@@ -1284,7 +1290,7 @@ export function withBilling(
       // the idempotency store so replays return the identical enriched body.
       const finalResponse = await injectAgentMeta(response, { latencyMs, requestId });
 
-      if (idempotencyFingerprintVal && userId) {
+      if (idempotencyFingerprintVal && userId && !chargeFailed) {
         try {
           const stored = await toStoredResponse(finalResponse);
           if (stored) await setIdempotentResponse(userId, idempotencyFingerprintVal, stored);
