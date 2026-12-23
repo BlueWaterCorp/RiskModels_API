@@ -235,6 +235,81 @@ describe("computePortfolioExposure (loader)", () => {
       delete latestRows["S-GOOG"];
     }
   });
+  it("holds both names of a renamed ETF as one position under the current name", async () => {
+    // The resolver labels a row with the requested ticker (SPLG -> SPYM).
+    registry.SPYM = { symbol: "E-SPYM", ticker: "SPYM", asset_type: "etf", sector_etf: null, subsector_etf: null };
+    registry.SPLG = { ...registry.SPYM, modelled_ticker: "SPYM", ticker: "SPLG" };
+    const run = (positions: Array<{ ticker: string; value: number }>): Promise<any> =>
+      computePortfolioExposure([{ ticker: "NVDA", value: 50_000 }, ...positions], { lookbackDays: 252 });
+    try {
+      const one = await run([{ ticker: "SPYM", value: 30_000 }]);
+      for (const pair of [
+        [{ ticker: "SPLG", value: 10_000 }, { ticker: "SPYM", value: 20_000 }],
+        [{ ticker: "SPYM", value: 20_000 }, { ticker: "SPLG", value: 10_000 }],
+      ]) {
+        const both = await run(pair);
+        expect(both.coverage.dropped).toEqual([]);
+        expect(both.partial).toBeUndefined();
+        expect(both.book.direct_etfs).toBe(1);
+        expect(both.hedges.l1.direct_etf_exposure_usd).toEqual({ SPYM: 30_000 });
+        expect(both.risk).toEqual(one.risk);
+        expect(both.warnings.find((x: any) => x.code === "share_class_netted").tickers).toEqual(pair.map((p) => p.ticker));
+      }
+      const old = await run([{ ticker: "SPLG", value: 30_000 }]);
+      expect(old.coverage.dropped).toEqual([]);
+      expect(old.hedges.l1.direct_etf_exposure_usd).toEqual({ SPLG: 30_000 });
+      expect(old.warnings.some((x: any) => x.code === "share_class_netted")).toBe(false);
+    } finally {
+      delete registry.SPYM;
+      delete registry.SPLG;
+    }
+  });
+
+  it("an offsetting pair of one unpriced fund leaves total volatility; a net position does not", async () => {
+    // HYG has gaps in the window; HYGOLD stands for its former name.
+    registry.HYGOLD = { ...registry.HYG, ticker: "HYGOLD", modelled_ticker: "HYG" };
+    const run = (old: number, hyg = 10_000): Promise<any> => computePortfolioExposure(
+      [{ ticker: "NVDA", value: 50_000 }, { ticker: "HYG", value: hyg }, { ticker: "HYGOLD", value: old }],
+      { lookbackDays: 252 },
+    );
+    try {
+      const flat = await run(-10_000);
+      expect(flat.coverage.dropped.map((d: any) => [d.ticker, d.value_usd])).toEqual([["HYG", 10_000], ["HYGOLD", -10_000]]);
+      expect(flat.partial).toBeUndefined();
+      expect(flat.risk.total.daily_vol_usd).toBeGreaterThan(0);
+      const net = await run(-4_000);
+      expect(net.partial).toBe(true);
+      expect(net.risk.total.daily_vol_usd).toBeNull();
+      // One dollar left over is a position, however large the two sides are.
+      for (const size of [1_000_000_000, 600_000_000_000]) {
+        const dollar = await run(1 - size, size);
+        expect(dollar.partial).toBe(true);
+        expect(dollar.risk.total.daily_vol_usd).toBeNull();
+      }
+      // The pair's net decides, even when each side alone nets to about zero.
+      const cent: any = await computePortfolioExposure(
+        [
+          { ticker: "NVDA", value: 50_000 },
+          { ticker: "HYG", value: 12_000_000 }, { ticker: "HYG", value: -11_999_999.98 },
+          { ticker: "HYGOLD", value: 10_000 }, { ticker: "HYGOLD", value: -10_000.01 },
+        ],
+        { lookbackDays: 252 },
+      );
+      expect(cent.partial).toBe(true);
+      // Rounding while summing lots is not a position, in either order.
+      for (const lots of [[1_000_000, 0.1, -1_000_000], [1_000_000, -1_000_000, 0.1], [0.1, 0.2, -0.2]]) {
+        const summed: any = await computePortfolioExposure(
+          [{ ticker: "NVDA", value: 50_000 }, ...lots.map((value) => ({ ticker: "HYG", value })), { ticker: "HYGOLD", value: -0.1 }],
+          { lookbackDays: 252 },
+        );
+        expect(summed.partial).toBeUndefined();
+        expect(summed.risk.total.daily_vol_usd).toBeGreaterThan(0);
+      }
+    } finally {
+      delete registry.HYGOLD;
+    }
+  });
+
   it("as_of reads Zarr at the newest row on or before the date, with L1 beta = -l1_mkt_hr", async () => {
     const out: any = await computePortfolioExposure(
       [

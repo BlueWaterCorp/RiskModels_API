@@ -280,7 +280,7 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
    `riskmodels_get_etf`. Still percentages on 2026-12-22 after the second ETF republish (checked on SPY, XLK, XLE and QQQ).
 3. Holdings gaps, each pending a Funds republish and a live check: 28 changed security identifiers (check
    Exxon and CRH in `BW-FUND-S000002839` and the BlackRock 13F book), foreign-registered issuers in fund books from July 2026 (Linde in `BW-FUND-S000006027`). The missing
-   names are back in SPY, XLE and IVV (live check 2026-12-22, books of 2026-12-21). Open for ETFs: foreign tickers read as US tickers in ETFs of non-US stocks (Funds_DAG estimate: up to 85 ETFs). After its fix and republish, recheck that Roper is gone from EFA and EWL, Autoliv from EWG and HKD from FXI. AIA's holdings request returns the same 404 as an unknown ticker; when an ETF is known but has no covered holding, return an answer that says so. As each lands and passes live, remove its part of the known-issue text (OpenAPI spec, the ETF, fund, filer and benchmark-fit MCP tools). Same for the 11 AUM tickers with FDAG-155.
+   names are back in SPY, XLE and IVV (live check 2026-12-22, books of 2026-12-21). Open for ETFs: foreign tickers read as US tickers in ETFs of non-US stocks (Funds_DAG count 2026-12-22: 60 ETFs; decision 2026-12-22: keep serving them with the known-issue note until the corrected books are live). After its fix and republish, recheck that Roper is gone from EFA and EWL, Autoliv from EWG and HKD from FXI. AIA's holdings request returns the same 404 as an unknown ticker; when an ETF is known but has no covered holding, return an answer that says so. As each lands and passes live, remove its part of the known-issue text (OpenAPI spec, the ETF, fund, filer and benchmark-fit MCP tools). Same for the 11 AUM tickers with FDAG-155.
 4. ETF `coverage_pct` reads 1 for State Street funds even when a holding is missing, because `aum_reported` is the sum of positions there.
 
 ## RMAPI-56 · Tickers the fundamentals store lists directly: stale, empty or unnamed rows (2026-12-20)
@@ -321,13 +321,13 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
 3. Four tickers (`ARTC`, `PAAC`, `ARTCW`, `CCXIW`) are blocked by `WRONG_REGISTRY_LABELS` until ERM3 corrects the labels. The block lifts by itself; then delete the entries.
 4. A dated book keeps a ticker when today's holder is among conflicting candidates, because some old-ticker records are unreliable.
 
-## RMAPI-62 · Two portfolio edge cases left by the RMAPI-60 review (2026-12-21)
+## RMAPI-70 · Renamed-ETF labels in two more places (2026-12-22)
 
-**Impact:** IMPROVEMENT · rare books get a one-day return history or drop an ETF they hold twice under two names.
-**Needs:** nothing
+**Impact:** IMPROVEMENT · no current hedge ETF has been renamed, so only the second case can happen today.
+**Needs:** nothing; found by review of RMAPI-62
 
-1. `resolveDailySeriesWithCoverageFallback` in `canonical-snapshot.ts` takes the strictest coverage tier that has any day. One old fully covered day wins over twenty recent days at the next tier, so a 20-day lookback returns one stale day. Pick the tier by days inside the lookback.
-2. `signed-exposure-data.ts` maps ETF history with `etfBySymbol` (one label per symbol). Holding both names of a renamed ETF (SPLG and SPYM) drops one as having no returns. Merge the two into one position before the covariance, since identical columns make it singular.
+1. `signed-exposure-data.ts`: if a held ETF and a stock's sector or subsector ETF are two names of one fund, `etfBySymbol` keeps one label and the other loses its covariance.
+2. The exposure-history routes (`resolveHistoryNames`): asking for both SPLG and SPYM reports one as undelivered.
 
 ## RMAPI-68 · One validation path for API-key callers in billing (2026-12-21)
 

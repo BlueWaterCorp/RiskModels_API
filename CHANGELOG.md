@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-22 — Two portfolio fixes
+
+- `POST /portfolio/exposure`: a book holding a renamed ETF under both names (SPLG and SPYM) dropped one of them as having no return history. The two are now one position under the current name, with a `share_class_netted` warning naming both when the fund is modelled. Tickers of one security that offset exactly no longer make total volatility unavailable when that security cannot be modelled.
+- `POST /snapshot`: when few days in the lookback had complete data for every holding, the daily series could shrink to one old day. It now uses days covering at least 94%, or else 80%, of the weight of the modelled holdings when full coverage has fewer than half the days available in the lookback. The existing caveat says when this happens. Days from before the lookback are no longer used to fill gaps, so the series can be shorter than `lookback_days`.
+
 ## 2026-12-22 — Stock snapshot and comparison return risk only
 
 - MCP `riskmodels_get_stock_snapshot` and `riskmodels_compare` return each stock's share of risk by layer, volatility over the trailing year and the last 23 trading days, and market beta; the snapshot adds price and market cap. They no longer return hedge ratios, hedge ETFs or hedge levels, or the latest-day residual and factor returns. For a hedge use `riskmodels_hedge`; for daily returns use `riskmodels_get_return_attribution` or `riskmodels_get_residual_returns`.
