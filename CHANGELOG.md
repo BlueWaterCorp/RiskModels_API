@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-22 — ETF holdings updated
+
+- ETF holdings were republished with the stocks that were missing: Exxon, CRH and ONEOK are back in SPY, Exxon in XLE, and Berkshire Hathaway B in IVV. Those three books are dated 2026-12-21. The known issue below still applies to fund and 13F holdings.
+- New known issue: in some international ETFs, such as FXI and EWP, a cash line or foreign listing is matched to an unrelated US stock. Do not rely on holdings of ETFs that hold mainly non-US stocks.
+
 ## 2026-12-22 — Known issue: some recent holdings are incomplete
 
 - Three groups can be missing from holdings as served here: issuers whose security identifier recently changed, such as Exxon and CRH, in ETF, fund and 13F books (SPY and XLE lack Exxon); foreign-registered issuers, such as Linde, in fund books dated July 2026 or later; and dual-class tickers, such as Berkshire Hathaway B, in iShares ETFs. Weights taken as shares of the holdings present are too high for the others in those books; fund weights against net assets are not affected. Benchmark fit can show the missing stock as an underweight. This corrects the 2026-12-20 note that ETF weights are correct.
