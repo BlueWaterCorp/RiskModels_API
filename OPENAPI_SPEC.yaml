@@ -12769,8 +12769,9 @@ paths:
         For State Street (SPDR) funds and QQQ, `aum_reported`, `aum_erm3` and `adj_mv` are currently
         percentages of the fund, not dollars. For CGHY, CNYA, EFNL, EWT, EWY, INDY, JPXN, KSA, QAT, THD and TUR
         `aum_reported` is currently negative or far too small, which makes `coverage_pct` null or unreliable. A
-        `coverage_pct` of 1 does not establish that every holding is present; see the known issue on
-        `/data/etf/{ticker}/holdings`.
+        `coverage_pct` of 1 does not establish that every holding is present. In some ETFs that hold
+        mainly non-US stocks, incorrect security matches make `aum_erm3`, `coverage_pct` and `n_total_holdings`
+        unreliable; see the known issue on `/data/etf/{ticker}/holdings`.
         Bitemporal lineage on response headers — never collapsed: `X-Data-As-Of`
         (= `report_date`) and `X-Data-Availability` (= `availability_date`). No
         per-holding rows — call `/api/data/etf/{ticker}/holdings` for those.
@@ -12849,11 +12850,11 @@ paths:
         (= `availability_date`).
 
 
-        **Known issue (2026-12-22):** some recent holdings are incomplete. Issuers whose security identifier recently changed,
-        such as Exxon and CRH, can be missing (SPY and XLE lack Exxon). iShares ETFs can lack dual-class tickers such as Berkshire
-        Hathaway B (IVV lacks it). `weight` is each holding's share of the holdings present, so the other weights in an
-        affected book are too high: XLE's by more than a third. Figures computed from an incomplete book leave the
-        missing stocks out.
+        **Known issue (2026-12-22):** do not use the holdings of ETFs that hold mainly non-US stocks. In affected
+        ETFs, foreign listings are matched to an unrelated US-listed security with the same ticker: in the books of
+        2026-12-21, Roper Technologies appears as 63% of EWL and 5.7% of EFA, and Autoliv as 27% of EWG. In FXI, a cash
+        line is matched to AMTD Digital (HKD), the only holding returned. IEFA, IEMG, EEM, EFV and EWQ are also
+        affected. A correction is in progress.
 
 
         v1 returns the latest snapshot only (no `?as_of=` query). See
@@ -13055,9 +13056,11 @@ paths:
     get:
       summary: BenchmarkFit — fit a portfolio surface to a benchmark
       description: >
-        **Known issue (2026-12-22):** a stock missing from the subject's holdings (see `/data/etf/{ticker}/holdings`)
-        counts as a zero weight here, so it can appear as an underweight that the portfolio does not have. Exxon, CRH,
-        Linde and Berkshire Hathaway B are among the stocks affected, depending on the portfolio.
+        **Known issue (2026-12-22):** a stock missing from a fund's or 13F filer's holdings (see
+        `/funds/{bw_fund_id}/holdings` and `/13f/filers/{bw_filer_id}/holdings`)
+        counts as a zero weight here, so it can appear as an underweight that the portfolio does not have. Exxon
+        and CRH are examples in both, and Linde in some fund books. Do not use results for ETFs that hold mainly non-US
+        stocks: many of these books contain incorrect security matches (see `/data/etf/{ticker}/holdings`).
 
 
         `BenchmarkFit` (the comparison facet — CANONICAL_INTELLIGENCE_OBJECTS.md
