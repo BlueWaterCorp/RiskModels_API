@@ -102,7 +102,7 @@ point-in-time fundamentals. The public example prompts are in the description.
 
 **Prerequisites (text proposed for the portal; the submitted wording was not recorded):** A RiskModels account, which users can create when they connect. New accounts receive $20 of credit with no card required, and most tools charge per call from that credit. Users connect to the hosted MCP server and approve access through OAuth. No local installation or manually entered API key is required. Linking a brokerage account on riskmodels.net is optional and only needed to read the user's own positions.
 
-**Tool list:** synced from the server 2026-12-19 (26 tools, 5 prompts). Sync again after any change to tool or prompt names.
+**Tool list:** synced from the server 2026-12-19 (26 tools, 5 prompts). Sync again after any change to tool or prompt names. `riskmodels_hedge` was added 2026-12-22 (27 tools): sync pending.
 
 **Reads or writes:** reads only.
 

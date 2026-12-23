@@ -22,8 +22,8 @@ itself.
   pasted tickers. Pass `for_analysis` and `for_hedge` to the long-only portfolio tools
   below; when `has_shorts` is true or the book has more than 100 names, pass
   `for_exposure` to `riskmodels_portfolio_exposure`. This server does not place orders.
-- **`riskmodels_decompose`** with `dollars` — one ticker: scale the L-level ETF hedge
-  ratios to a dollar position.
+- **`riskmodels_hedge`** — one ticker: the ETF positions at each hedge level, the market,
+  sector and subsector weight each carries, and the risk left. Add `dollars` for amounts.
 - **`riskmodels_analyze_portfolio`** — a long-only book: holdings-weighted L1/L2/L3
   hedge-level aggregate; with dollar positions it also scales the hedge ratios at the
   chosen cascade level (`level` L1/L2/L3) into ETF USD hedge legs.

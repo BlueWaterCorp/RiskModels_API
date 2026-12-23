@@ -98,7 +98,7 @@ The hosted connector gives an assistant the same data as tools. Sign-in is in th
 
 1. In Claude, open Settings, then Connectors, then Add custom connector, and paste this address. `https://riskmodels.app/api/mcp/sse`
 2. Choose Connect, sign in once and approve. No API key is pasted; the tools load after approval.
-3. Send a first prompt that calls the data tools. Call riskmodels_compare with tickers ["AAPL","NVDA"]. Then call riskmodels_decompose on AAPL and on NVDA. Quote residual explained-risk and the L3 hedge ratios from the tool results. Do not answer from training data.
+3. Send a first prompt that calls the data tools. Call riskmodels_compare with tickers ["AAPL","NVDA"]. Then call riskmodels_decompose on AAPL and on NVDA. Quote the market share and residual share of risk for each stock from the tool results. Do not answer from training data.
 
 | Client | Address or command |
 | --- | --- |

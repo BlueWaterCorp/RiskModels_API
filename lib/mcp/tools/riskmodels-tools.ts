@@ -165,6 +165,7 @@ export function createRiskModelsSdk(opts: { apiKey?: string | null; apiBase?: st
 export const RISKMODELS_TOOL_NAMES = [
   "riskmodels_get_stock_snapshot",
   "riskmodels_decompose",
+  "riskmodels_hedge",
   "riskmodels_compare",
   "riskmodels_get_returns",
   "riskmodels_get_return_attribution",
@@ -427,7 +428,8 @@ function historyWindow(history_months?: number, start_date?: string, end_date?: 
 
 type SdkSubset = Pick<
   RiskModelsClient,
-  | "decompose"
+  | "riskComposition"
+  | "hedgePlan"
   | "hedgePosition"
   | "compare"
   | "analyzePortfolio"
@@ -464,7 +466,7 @@ export function registerRiskModelsTools(
       title: "RiskModels Stock Risk Snapshot",
       annotations: READ_ONLY_TOOL_ANNOTATIONS,
       description:
-        "Use when you need one US stock's latest risk numbers: hedge ratios to SPY and to its sector and subsector ETFs, explained-risk shares by layer, volatility, closing price and market cap. Not for a layer-by-layer decomposition or the ETF hedge of a dollar position (use riskmodels_decompose), several stocks at once (use riskmodels_compare) or daily history (use riskmodels_get_returns). Returns the latest row of GET /metrics/{ticker}, including the hedge_levels block with hedge ratios, explained risk and hedge ETFs at L1, L2 and L3. " +
+        "Use when you need one US stock's latest risk numbers: hedge ratios to SPY and to its sector and subsector ETFs, explained-risk shares by layer, volatility, closing price and market cap. Not for where a stock's risk comes from, such as how much of it is the market (use riskmodels_decompose), the ETF hedge of a position (use riskmodels_hedge), several stocks at once (use riskmodels_compare) or daily history (use riskmodels_get_returns). Returns the latest row of GET /metrics/{ticker}, including the hedge_levels block with hedge ratios, explained risk and hedge ETFs at L1, L2 and L3. " +
         EOD +
         " Price: $0.005 per call.",
       inputSchema: {
@@ -477,10 +479,10 @@ export function registerRiskModelsTools(
   server.registerTool(
     "riskmodels_decompose",
     {
-      title: "RiskModels Single-Stock Decomposition",
+      title: "RiskModels Single-Stock Risk",
       annotations: READ_ONLY_TOOL_ANNOTATIONS,
       description:
-        "Use when you want one stock's risk split into market, sector, subsector and residual layers, or the ETF hedge legs for a dollar position in it. Not for several stocks (use riskmodels_compare) or a portfolio (use riskmodels_analyze_portfolio). Returns, from POST /decompose, each layer's explained-risk share, hedge ratio and hedge ETF, chart-ready data and a plain-English summary. The residual share is the part these ETFs do not explain, which is not the same as company news alone. With dollars it adds recommended_hedge: the ETF legs at the recommended level for a long position of that size, each with side (short or long) and dollars. The per-layer hedge_notional amounts are the L3 legs, where positive means dollars to short. The figures change only after the next market close, so follow-up questions about the same stock need no second call. " +
+        "Use when the question is where one stock's risk comes from: how much is the overall market, its sector, its subsector, and how much is residual. Not for hedging or offsetting a position (use riskmodels_hedge), several stocks (use riskmodels_compare) or a portfolio (use riskmodels_analyze_portfolio). Returns, from POST /decompose, the share of the stock's trailing-year return variance from each layer, chart-ready data and a plain-English answer. The market share is the stock's total market share. The residual share is the part no layer explains, which is not the same as company news alone. The figures change only after the next market close, so follow-up questions about the same stock need no second call. " +
         EOD +
         " Price: $0.005 per call.",
       inputSchema: {
@@ -489,11 +491,32 @@ export function registerRiskModelsTools(
           .number()
           .positive()
           .optional()
-          .describe("Position size in US dollars, a positive number, e.g. 10000. Omit for the decomposition alone"),
+          .describe("Not needed for a risk split. Older clients send a position size here, e.g. 10000, and get hedge notionals back; riskmodels_hedge is the tool for a hedge"),
       },
     },
     async ({ ticker, dollars }) =>
-      run(() => (dollars === undefined ? sdk.decompose(ticker) : sdk.hedgePosition({ ticker, dollars }))),
+      run(() => (dollars === undefined ? sdk.riskComposition(ticker) : sdk.hedgePosition({ ticker, dollars }))),
+  );
+
+  server.registerTool(
+    "riskmodels_hedge",
+    {
+      title: "RiskModels Single-Stock Hedge",
+      annotations: READ_ONLY_TOOL_ANNOTATIONS,
+      description:
+        "Use when the question is how to hedge, offset or neutralize a position in one stock with ETFs. Not for how risky a stock is or where its risk comes from (use riskmodels_decompose), or for hedging a portfolio (use riskmodels_analyze_portfolio). Returns, from POST /decompose, up to three hedges: SPY alone (L1), adding the sector ETF (L2), and adding the subsector ETF (L3). Each lists its ETF positions as a percent of the stock position, with the market, sector and subsector weight each one carries, and the share of the stock's trailing-year variance left with the hedge on. model_pick is the level the model recommends and model_pick_reduces_risk says whether it lowered risk over the past year. Hedges are a fit to past data, not a forecast. " +
+        EOD +
+        " Price: $0.005 per call.",
+      inputSchema: {
+        ticker: tickerParam("NVDA"),
+        dollars: z
+          .number()
+          .positive()
+          .optional()
+          .describe("Long position size in US dollars, a positive number, e.g. 10000. Adds a dollar amount to each ETF position"),
+      },
+    },
+    async ({ ticker, dollars }) => run(() => sdk.hedgePlan({ ticker, dollars })),
   );
 
   server.registerTool(
@@ -502,7 +525,7 @@ export function registerRiskModelsTools(
       title: "RiskModels Multi-Ticker Comparison",
       annotations: READ_ONLY_TOOL_ANNOTATIONS,
       description:
-        "Use when you want 2-100 stocks side by side on market, sector, subsector and residual risk. Not for one stock (use riskmodels_decompose) or a weighted portfolio (use riskmodels_analyze_portfolio). Returns, from POST /batch/analyze, each ticker's explained-risk shares and hedge ratios by layer, with chart-ready data. Two annualized volatilities: vol_252d_ann covers the trailing year, the same window as the risk shares, and vol_23d covers the last 23 trading days, so one large move can put it far above the yearly figure (volatility repeats vol_23d). A small negative sector or subsector share means that ETF did not reduce the stock's risk. A refused ticker has reason and refusal in its error entry. " +
+        "Use when you want 2-100 stocks side by side on market, sector, subsector and residual risk. Not for one stock (use riskmodels_decompose), a hedge (use riskmodels_hedge) or a weighted portfolio (use riskmodels_analyze_portfolio). Returns, from POST /batch/analyze, each ticker's explained-risk shares and hedge ratios by layer, with chart-ready data. Two annualized volatilities: vol_252d_ann covers the trailing year, the same window as the risk shares, and vol_23d covers the last 23 trading days, so one large move can put it far above the yearly figure (volatility repeats vol_23d). A small negative sector or subsector share means that ETF did not reduce the stock's risk. A refused ticker has reason and refusal in its error entry. " +
         EOD +
         " Price: $0.015 per ticker, minimum $0.03 per call.",
       inputSchema: {
@@ -1619,7 +1642,7 @@ Read these resources in order:
 Then run the four live examples:
 1. riskmodels_compare with tickers ["AAPL","NVDA"]
 2. riskmodels_compare with tickers ["AAPL","NVDA","CRWD"]
-3. riskmodels_decompose with ticker "NVDA" and dollars 10000
+3. riskmodels_hedge with ticker "NVDA" and dollars 10000
 4. riskmodels_get_portfolio_risk_snapshot with positions [{"ticker":"AAPL","weight":0.4},{"ticker":"NVDA","weight":0.35},{"ticker":"CRWD","weight":0.25}]`),
   );
 
@@ -1645,7 +1668,7 @@ Then run the four live examples:
     },
     ({ ticker, dollars }) =>
       promptText(
-        `Use riskmodels_decompose with ticker ${ticker || "NVDA"} and dollars ${dollars || "10000"} to hedge a $${dollars || "10000"} ${ticker || "NVDA"} position. Explain the legs in recommended_hedge.`,
+        `Use riskmodels_hedge with ticker ${ticker || "NVDA"} and dollars ${dollars || "10000"} to hedge a $${dollars || "10000"} ${ticker || "NVDA"} position. Explain the ETF positions at the model pick, their market, sector and subsector weights, and the risk left at each level.`,
       ),
   );
 

@@ -109,7 +109,7 @@ Once the server is wired up, ask the assistant:
 
 You should see:
 
-- 24 `riskmodels_*` tools (25 on the hosted connector, which adds `riskmodels_render_artifact`), for example `riskmodels_get_stock_snapshot`, `riskmodels_decompose`, `riskmodels_compare`, `riskmodels_get_returns`, `riskmodels_analyze_portfolio` and `riskmodels_search`. The full list and the 1.x → 2.0 migration table are in [README.md](./README.md#tool-set-20).
+- 26 `riskmodels_*` tools (27 on the hosted connector, which adds `riskmodels_render_artifact`), for example `riskmodels_get_stock_snapshot`, `riskmodels_decompose`, `riskmodels_compare`, `riskmodels_get_returns`, `riskmodels_analyze_portfolio` and `riskmodels_search`. The full list and the 1.x → 2.0 migration table are in [README.md](./README.md#tool-set-20).
 
 Then:
 

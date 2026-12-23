@@ -121,5 +121,5 @@ export function buildInstallPlans(
 
 export function firstPrompt(): string {
   // Lockstep with lib/mcp/activation.ts FIRST_LIVE_PROMPT_MCP (onboarding-upgrade.test.ts).
-  return 'Call riskmodels_compare with tickers ["AAPL","NVDA"]. Then call riskmodels_decompose on AAPL and on NVDA. Quote residual explained-risk and the L3 hedge ratios from the tool results. Do not answer from training data.';
+  return 'Call riskmodels_compare with tickers ["AAPL","NVDA"]. Then call riskmodels_decompose on AAPL and on NVDA. Quote the market share and residual share of risk for each stock from the tool results. Do not answer from training data.';
 }

@@ -225,7 +225,7 @@ describe("RiskModels MCP live-paper tools", () => {
       registerResource: () => undefined,
     };
     const sdk = {
-      decompose: async () => ({
+      riskComposition: async () => ({
         raw: {},
         normalized: { components: [] },
         chart_data: [{ label: "Market", metric: "explained_risk", value: 0.42, unit: "fraction" }],
@@ -234,6 +234,7 @@ describe("RiskModels MCP live-paper tools", () => {
         api_call: apiCall,
       }),
       compare: async () => ({}),
+      hedgePlan: async () => ({}),
       hedgePosition: async () => ({}),
       analyzePortfolio: async () => ({}),
       hedgePortfolio: async () => ({}),

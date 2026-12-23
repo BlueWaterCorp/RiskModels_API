@@ -30,8 +30,8 @@ Use the RiskModels API with your AI assistant of choice to perform quant researc
       </div>
       <p className="text-xs text-zinc-400 mt-3">After Connect, paste this so the agent pulls live numbers (not the catalog):</p>
       <div className="flex items-start justify-between gap-3 bg-zinc-950 border border-zinc-700 rounded-lg px-4 py-2.5 font-mono text-xs text-zinc-200 mt-2">
-        <span className="leading-snug">Call riskmodels_compare with tickers ["AAPL","NVDA"]. Then call riskmodels_decompose on AAPL and on NVDA. Quote residual explained-risk and the L3 hedge ratios from the tool results. Do not answer from training data.</span>
-        <CopyInline value={'Call riskmodels_compare with tickers ["AAPL","NVDA"]. Then call riskmodels_decompose on AAPL and on NVDA. Quote residual explained-risk and the L3 hedge ratios from the tool results. Do not answer from training data.'} />
+        <span className="leading-snug">Call riskmodels_compare with tickers ["AAPL","NVDA"]. Then call riskmodels_decompose on AAPL and on NVDA. Quote the market share and residual share of risk for each stock from the tool results. Do not answer from training data.</span>
+        <CopyInline value={'Call riskmodels_compare with tickers ["AAPL","NVDA"]. Then call riskmodels_decompose on AAPL and on NVDA. Quote the market share and residual share of risk for each stock from the tool results. Do not answer from training data.'} />
       </div>
       <p className="text-xs text-zinc-600 mt-2">Prefer a terminal, or need Codex / VS Code? <code className="text-zinc-500">npx -y riskmodels@latest install</code> registers the MCP server and installs the five skills (risk-decompose, portfolio-hedge, residual-screen, fundamentals-pit, cost-of-capital). Already connected: <code className="text-zinc-500">npx skills add BlueWaterCorp/riskmodels-plugin</code>. <code className="text-zinc-500">--no-skills</code> registers the server only.</p>
     </div>
@@ -215,14 +215,14 @@ Machine-readable discovery: [`/.well-known/mcp.json`](/.well-known/mcp.json) · 
 
 `https://riskmodels.app/api/mcp`, `https://riskmodels.app/api/mcp/openai`, and `https://riskmodels.app/api/mcp/sse` use the same sign-in, API keys, billing, tools, prompts and server instructions. All three serve 26 tools; the npm package `@riskmodels/mcp` serves the same tools except `riskmodels_render_artifact` (the published 2.0.0 predates `riskmodels_resolve_security_identity` and serves 24). Claude, Cursor, Grok and the other clients on this page use `/api/mcp/sse`; ChatGPT, the Cursor Agent Plugin and Gemini use `/api/mcp/openai`. Clients that require a conventional bare MCP path can use `/api/mcp`; the named endpoints remain stable.
 
-Tools: `riskmodels_get_stock_snapshot`, `riskmodels_decompose`, `riskmodels_compare`, `riskmodels_get_returns`, `riskmodels_get_return_attribution`, `riskmodels_get_residual_returns`, `riskmodels_get_residual_signal`, `riskmodels_get_macro_correlation`, `riskmodels_get_fundamentals`, `riskmodels_analyze_portfolio`, `riskmodels_get_portfolio_risk_snapshot`, `riskmodels_portfolio_exposure`, `riskmodels_decompose_selection_vs_drift`, `riskmodels_get_my_positions`, `riskmodels_get_rankings`, `riskmodels_screen_rankings`, `riskmodels_get_cohorts`, `riskmodels_get_peers`, `riskmodels_search`, `riskmodels_resolve_security_identity`, `riskmodels_get_filer`, `riskmodels_get_fund`, `riskmodels_get_etf`, `riskmodels_get_benchmark_fit`, `riskmodels_get_factor_returns`, and on the hosted endpoints `riskmodels_render_artifact`. Each description states when to use the tool, what to use instead, what it returns, data freshness (end-of-day) and price. Every tool is annotated read-only (`readOnlyHint: true`, `destructiveHint: false`, `openWorldHint: true`).
+Tools: `riskmodels_get_stock_snapshot`, `riskmodels_decompose`, `riskmodels_hedge`, `riskmodels_compare`, `riskmodels_get_returns`, `riskmodels_get_return_attribution`, `riskmodels_get_residual_returns`, `riskmodels_get_residual_signal`, `riskmodels_get_macro_correlation`, `riskmodels_get_fundamentals`, `riskmodels_analyze_portfolio`, `riskmodels_get_portfolio_risk_snapshot`, `riskmodels_portfolio_exposure`, `riskmodels_decompose_selection_vs_drift`, `riskmodels_get_my_positions`, `riskmodels_get_rankings`, `riskmodels_screen_rankings`, `riskmodels_get_cohorts`, `riskmodels_get_peers`, `riskmodels_search`, `riskmodels_resolve_security_identity`, `riskmodels_get_filer`, `riskmodels_get_fund`, `riskmodels_get_etf`, `riskmodels_get_benchmark_fit`, `riskmodels_get_factor_returns`, and on the hosted endpoints `riskmodels_render_artifact`. Each description states when to use the tool, what to use instead, what it returns, data freshness (end-of-day) and price. Every tool is annotated read-only (`readOnlyHint: true`, `destructiveHint: false`, `openWorldHint: true`).
 
 **Migration from 1.x.** Unless noted, merged tools call the same REST routes with the same request bodies.
 
 | 1.x tool | 2.0 tool |
 |---|---|
 | `get_metrics`, `riskmodels_get_hedge_levels` | `riskmodels_get_stock_snapshot` |
-| `riskmodels_hedge_position` | `riskmodels_decompose` with `dollars` |
+| `riskmodels_hedge_position` | `riskmodels_hedge` |
 | `get_l3_decomposition` | removed; `riskmodels_get_returns` with `include_hedge_ratios: true` (daily L3 hedge ratios and explained risk) or `riskmodels_get_return_attribution` (factor and residual returns) |
 | `riskmodels_get_lstar`, `riskmodels_batch_lstar`, `riskmodels_get_residual_returns_batch` | `riskmodels_get_residual_returns` (one ticker: `GET /lstar`; 2-100: `POST /batch/lstar`) |
 | `get_fundamentals` (npm) | `riskmodels_get_fundamentals` |
@@ -360,7 +360,7 @@ RiskModels is one specialized link in an agent's tool chain. Outputs are stable 
 
    The response `hedge` object is `{ ETF: ratio }` — e.g. `{ "SPY": 0.85, "XLK": 0.15 }`. Those ETF tickers and ratios are the join key to the next step.
 
-2. **Scale to a dollar position.** Feed the same ticker + your notional to `riskmodels_decompose` with `dollars` (MCP) or `POST /api/hedge-basket/{ticker}` to turn ratios into share/dollar legs.
+2. **Scale to a dollar position.** Feed the same ticker + your notional to `riskmodels_hedge` (MCP) or `POST /api/hedge-basket/{ticker}` to turn ratios into share/dollar legs.
 
 3. **Roll up to a portfolio.** `riskmodels_get_my_positions` reads a book already synced from Alpaca, Connect Trade, or Plaid. Pass that book to `POST /api/portfolio/risk-snapshot` for variance decomposition across names. RiskModels returns the ETF legs and does not place orders. A client who wants order entry in the same chat can add the broker's own MCP; see [Alpaca + RiskModels](/docs/alpaca).
 

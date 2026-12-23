@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-22 — Separate tools for risk and for hedging
+
+- MCP `riskmodels_decompose` answers where one stock's risk comes from: the share from the overall market, its sector, its subsector, and the residual. It no longer returns ETFs, hedge ratios or hedge levels. An estimate slightly below zero is shown as 0 and noted.
+- New MCP tool `riskmodels_hedge` answers how to hedge one stock. For SPY alone (L1), plus the sector ETF (L2), plus the subsector ETF (L3), it lists each ETF position, the market, sector and subsector weight that position carries, and the share of trailing-year variance left. It says whether the model's pick lowered risk over that year.
+- `riskmodels_decompose` with `dollars` still returns the earlier hedge output for older clients. REST `POST /decompose` is unchanged. The SDK adds `riskComposition` and `hedgePlan`; `decompose` and `hedgePosition` are unchanged.
+
 ## 2026-12-22 — ETF holdings updated
 
 - ETF holdings were republished with the stocks that were missing: Exxon, CRH and ONEOK are back in SPY, Exxon in XLE, and Berkshire Hathaway B in IVV. Those three books are dated 2026-12-21. The known issue below still applies to fund and 13F holdings.

@@ -16,7 +16,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 export const REMOVED_TOOLS: Record<string, string> = {
   get_metrics: "Use `riskmodels_get_stock_snapshot` (same GET /metrics/{ticker}).",
   riskmodels_get_hedge_levels: "Use `riskmodels_get_stock_snapshot`; `hedge_levels` is a block of its response.",
-  riskmodels_hedge_position: "Use `riskmodels_decompose` with `dollars`.",
+  riskmodels_hedge_position: "Use `riskmodels_hedge`.",
   get_l3_decomposition: "Use `riskmodels_get_returns` with `include_hedge_ratios: true` (daily L3 hedge ratios and explained risk) or `riskmodels_get_return_attribution`.",
   riskmodels_get_lstar: "Use `riskmodels_get_residual_returns` with `tickers: [\"<TICKER>\"]`.",
   riskmodels_batch_lstar: "Use `riskmodels_get_residual_returns` with 2-100 tickers.",
