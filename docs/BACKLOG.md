@@ -277,10 +277,10 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
 1. `riskmodels_get_filer` gives Parkwood two totals in one response: snapshot `total_aum_usd` $1,182,801,000 (mapped
    positions) and holdings `total_aum_usd` $1,450,155,000 (as filed). RMAPI-46 covers the names.
 2. When FDAG-154 fixes the amounts for State Street funds and QQQ, remove the percentage note from the OpenAPI spec and
-   `riskmodels_get_etf`. Still percentages on 2026-12-22 after the second ETF republish (books to 2026-12-21).
+   `riskmodels_get_etf`. Still percentages on 2026-12-22 after the second ETF republish (checked on SPY, XLK, XLE and QQQ).
 3. Holdings gaps, each pending a Funds republish and a live check: 28 changed security identifiers (check
-   Exxon and CRH in `BW-FUND-S000002839` and the BlackRock 13F book), foreign-registered issuers in fund books from July 2026 (Linde in `BW-FUND-S000006027`). SPY, XLE
-   and IVV passed live on 2026-12-22 (books of 2026-12-21). Open for ETFs: HKD is FXI's only line and IDR is in EWP; Funds is investigating and plans a code change. As each lands and passes live, remove its part of the known-issue text (OpenAPI spec, the ETF, fund, filer and benchmark-fit MCP tools). Same for the 11 AUM tickers with FDAG-155.
+   Exxon and CRH in `BW-FUND-S000002839` and the BlackRock 13F book), foreign-registered issuers in fund books from July 2026 (Linde in `BW-FUND-S000006027`). The missing
+   names are back in SPY, XLE and IVV (live check 2026-12-22, books of 2026-12-21). Open for ETFs: foreign tickers read as US tickers in ETFs of non-US stocks (Funds_DAG estimate: up to 85 ETFs). After its fix and republish, recheck that Roper is gone from EFA and EWL, Autoliv from EWG and HKD from FXI. An ETF with no matched stock (AIA) returns a 404 that reads like an unknown ticker; return a clear "no covered holdings" answer. As each lands and passes live, remove its part of the known-issue text (OpenAPI spec, the ETF, fund, filer and benchmark-fit MCP tools). Same for the 11 AUM tickers with FDAG-155.
 4. ETF `coverage_pct` reads 1 for State Street funds even when a holding is missing, because `aum_reported` is the sum of positions there.
 
 ## RMAPI-56 · Tickers the fundamentals store lists directly: stale, empty or unnamed rows (2026-12-20)
