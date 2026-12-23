@@ -281,9 +281,20 @@ describe("computePortfolioExposure (loader)", () => {
       expect(net.partial).toBe(true);
       expect(net.risk.total.daily_vol_usd).toBeNull();
       // One dollar left over is a position, however large the two sides are.
-      const dollar = await run(-999_999_999, 1_000_000_000);
-      expect(dollar.partial).toBe(true);
-      expect(dollar.risk.total.daily_vol_usd).toBeNull();
+      for (const size of [1_000_000_000, 600_000_000_000]) {
+        const dollar = await run(1 - size, size);
+        expect(dollar.partial).toBe(true);
+        expect(dollar.risk.total.daily_vol_usd).toBeNull();
+      }
+      // Rounding while summing lots is not a position, in either order.
+      for (const lots of [[1_000_000, 0.1, -1_000_000], [1_000_000, -1_000_000, 0.1], [0.1, 0.2, -0.2]]) {
+        const summed: any = await computePortfolioExposure(
+          [{ ticker: "NVDA", value: 50_000 }, ...lots.map((value) => ({ ticker: "HYG", value })), { ticker: "HYGOLD", value: -0.1 }],
+          { lookbackDays: 252 },
+        );
+        expect(summed.partial).toBeUndefined();
+        expect(summed.risk.total.daily_vol_usd).toBeGreaterThan(0);
+      }
     } finally {
       delete registry.HYGOLD;
     }

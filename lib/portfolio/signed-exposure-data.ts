@@ -561,10 +561,13 @@ export async function computePortfolioExposure(
 
   const hasNetExposure = (d: { value_usd: number }) => isNetPosition(d.value_usd, inputGross);
   // Tickers of one model security that offset exactly leave no exposure unmodelled,
-  // even when that security could not be modelled. Only floating-point error counts
-  // as zero here, measured against the group's own size and not the whole book.
-  const offsetsExactly = (g: { names: string[]; value_usd: number }) =>
-    Math.abs(g.value_usd) <= 1e-12 * g.names.reduce((sum, t) => sum + Math.abs(submittedValue(t)), 0);
+  // even when that security could not be modelled. The allowance is the most that
+  // rounding can add when these lots are summed, in any order.
+  const offsetsExactly = (g: { names: string[]; value_usd: number }) => {
+    const lots = positions.filter((p) => g.names.includes(p.ticker.toUpperCase()));
+    const gross = lots.reduce((sum, p) => sum + Math.abs(p.value), 0);
+    return Math.abs(g.value_usd) <= lots.length * Number.EPSILON * gross;
+  };
   const offsetting = new Set(
     [
       ...[...stocksBySymbol.values()].map((s) => ({ names: s.tickers, value_usd: s.value })),
