@@ -320,6 +320,16 @@ export async function computePortfolioExposure(
   const stocksBySymbol = new Map<string, StockInput>();
   const direct = new Map<string, DirectEtfInput>();
   const directLabels = new Map<string, Set<string>>();
+  // A renamed ETF resolves under both names (SPLG and SPYM). Holding both is one
+  // position under the current name: two identical return columns would make the
+  // covariance singular. Held alone, either name keeps the submitted label.
+  const etfNames = new Map<string, Set<string>>();
+  for (const row of registry.values()) {
+    if ((row.asset_type ?? "").toLowerCase() !== "etf" || row.resolution_degraded) continue;
+    etfNames.set(row.symbol, (etfNames.get(row.symbol) ?? new Set<string>()).add(row.ticker.toUpperCase()));
+  }
+  const etfKey = (row: SymbolRegistryRow): string =>
+    ((etfNames.get(row.symbol)?.size ?? 0) > 1 ? (row.modelled_ticker ?? row.ticker) : row.ticker).toUpperCase();
   for (const p of positions) {
     const t = p.ticker.toUpperCase();
     const row = registry.get(t);
@@ -339,7 +349,7 @@ export async function computePortfolioExposure(
       continue;
     }
     if ((row.asset_type ?? "").toLowerCase() === "etf") {
-      const key = row.ticker.toUpperCase();
+      const key = etfKey(row);
       const cur = direct.get(key) ?? { ticker: key, value: 0 };
       cur.value += p.value;
       direct.set(key, cur);
@@ -555,12 +565,15 @@ export async function computePortfolioExposure(
       }
     : result.risk;
   const warnings: ExposureWarning[] = [...result.warnings];
-  const netted = stocks.filter((s) => s.tickers.length > 1);
+  const netted = [
+    ...stocks.map((s) => s.tickers),
+    ...[...directLabels].filter(([key]) => cov?.etfs.includes(key)).map(([, labels]) => [...labels]),
+  ].filter((names) => names.length > 1);
   if (netted.length) {
     warnings.push({
       code: "share_class_netted",
       message: "These tickers map to one model security and were netted into one position before risk was computed. A long in one and a short in the other shows only the net value, with no spread risk between them.",
-      tickers: netted.flatMap((s) => s.tickers),
+      tickers: netted.flat(),
     });
   }
   const offSnapshot = dropped.filter((d) => d.reason === "not_at_snapshot_teo");

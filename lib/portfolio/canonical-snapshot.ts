@@ -422,44 +422,36 @@ function aggregatePortfolioDailySeries(
   return { teoOut, gross, market, sector, subsector, residual, systematicDaily };
 }
 
+/**
+ * The strictest coverage tier that still fills the lookback. A looser tier's
+ * days include every stricter tier's days, so the loosest tier says how many of
+ * the last `lookbackDays` dates can be served at all. A stricter tier is used
+ * when it has at least half of those; otherwise one old fully covered day would
+ * stand in for twenty recent ones.
+ */
 function resolveDailySeriesWithCoverageFallback(
   sortedTeos: string[],
   byDate: Map<string, Map<string, Record<string, number | null>>>,
   resolvedTickers: string[],
   weightMap: Map<string, number>,
   partial: boolean,
-): {
-  teoOut: string[];
-  gross: number[];
-  market: number[];
-  sector: number[];
-  subsector: number[];
-  residual: number[];
-  systematicDaily: number[];
-  coverageTierUsed: number;
-} {
-  const tiers = [1 - 1e-9, 0.94, 0.8] as const;
-  for (const tier of tiers) {
-    const s = aggregatePortfolioDailySeries(
-      sortedTeos,
-      byDate,
-      resolvedTickers,
-      weightMap,
-      tier,
-      partial,
-    );
-    if (s.teoOut.length > 0) return { ...s, coverageTierUsed: tier };
+  lookbackDays: number,
+): ReturnType<typeof aggregatePortfolioDailySeries> & { coverageTierUsed: number } {
+  const seriesAt = (tier: number) => ({
+    ...aggregatePortfolioDailySeries(sortedTeos, byDate, resolvedTickers, weightMap, tier, partial),
+    coverageTierUsed: tier,
+  });
+  const windowStart = sortedTeos[Math.max(0, sortedTeos.length - lookbackDays)];
+  const daysInLookback = (s: { teoOut: string[] }) =>
+    windowStart === undefined ? 0 : s.teoOut.filter((teo) => teo >= windowStart).length;
+
+  const loosest = seriesAt(0.8);
+  const available = daysInLookback(loosest);
+  for (const tier of [1 - 1e-9, 0.94]) {
+    const s = seriesAt(tier);
+    if (s.teoOut.length > 0 && daysInLookback(s) * 2 >= available) return s;
   }
-  return {
-    teoOut: [],
-    gross: [],
-    market: [],
-    sector: [],
-    subsector: [],
-    residual: [],
-    systematicDaily: [],
-    coverageTierUsed: tiers[tiers.length - 1]!,
-  };
+  return loosest;
 }
 
 export async function buildCanonicalPortfolioSnapshot(input: {
@@ -545,6 +537,7 @@ export async function buildCanonicalPortfolioSnapshot(input: {
     resolvedTickers,
     weightMap,
     partial,
+    lookbackDays,
   );
   const { teoOut, gross, market, sector, subsector, residual, systematicDaily, coverageTierUsed } =
     daily;

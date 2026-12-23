@@ -235,6 +235,36 @@ describe("computePortfolioExposure (loader)", () => {
       delete latestRows["S-GOOG"];
     }
   });
+  it("holds both names of a renamed ETF as one position under the current name", async () => {
+    // The resolver labels a row with the requested ticker (SPLG -> SPYM).
+    registry.SPYM = { symbol: "E-SPYM", ticker: "SPYM", asset_type: "etf", sector_etf: null, subsector_etf: null };
+    registry.SPLG = { ...registry.SPYM, modelled_ticker: "SPYM", ticker: "SPLG" };
+    const run = (positions: Array<{ ticker: string; value: number }>): Promise<any> =>
+      computePortfolioExposure([{ ticker: "NVDA", value: 50_000 }, ...positions], { lookbackDays: 252 });
+    try {
+      const one = await run([{ ticker: "SPYM", value: 30_000 }]);
+      for (const pair of [
+        [{ ticker: "SPLG", value: 10_000 }, { ticker: "SPYM", value: 20_000 }],
+        [{ ticker: "SPYM", value: 20_000 }, { ticker: "SPLG", value: 10_000 }],
+      ]) {
+        const both = await run(pair);
+        expect(both.coverage.dropped).toEqual([]);
+        expect(both.partial).toBeUndefined();
+        expect(both.book.direct_etfs).toBe(1);
+        expect(both.hedges.l1.direct_etf_exposure_usd).toEqual({ SPYM: 30_000 });
+        expect(both.risk).toEqual(one.risk);
+        expect(both.warnings.find((x: any) => x.code === "share_class_netted").tickers).toEqual(pair.map((p) => p.ticker));
+      }
+      const old = await run([{ ticker: "SPLG", value: 30_000 }]);
+      expect(old.coverage.dropped).toEqual([]);
+      expect(old.hedges.l1.direct_etf_exposure_usd).toEqual({ SPLG: 30_000 });
+      expect(old.warnings.some((x: any) => x.code === "share_class_netted")).toBe(false);
+    } finally {
+      delete registry.SPYM;
+      delete registry.SPLG;
+    }
+  });
+
   it("as_of reads Zarr at the newest row on or before the date, with L1 beta = -l1_mkt_hr", async () => {
     const out: any = await computePortfolioExposure(
       [

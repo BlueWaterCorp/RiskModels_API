@@ -394,6 +394,48 @@ describe("buildCanonicalPortfolioSnapshot", () => {
     expect(r.body.attribution.gross.length).toBe(3);
   });
 
+  describe("coverage tier is picked on days inside the lookback", () => {
+    // MSFT (95%) has every day; NEW (5%) only the days in `newDays`.
+    const teos = Array.from({ length: 30 }, (_, i) => `2026-01-${String(i + 1).padStart(2, "0")}`);
+    const run = async (newDays: string[]) => {
+      const holding = (weight: number, symbol: string) => ({ ...mockCoreOk.perTicker.MSFT, weight, symbol });
+      vi.mocked(runPortfolioRiskComputation).mockResolvedValue({
+        ...mockCoreOk,
+        weights: new Map([["MSFT", 0.95], ["NEW", 0.05]]),
+        perTicker: { MSFT: holding(0.95, "FSYM_MSFT"), NEW: holding(0.05, "FSYM_NEW") },
+        summary: { total_positions: 2, resolved: 2, errors: 0 },
+      } as never);
+      const daily = (n: number) => Array.from({ length: n }, () => ({ g: 0.01, l1: 0.006, l2: 0.0015, l3: 0.0005, rr: 0.002, vol: 0.2 }));
+      vi.mocked(fetchBatchHistory).mockResolvedValue([
+        ...historyRowsForOneTicker("FSYM_MSFT", teos, daily(teos.length)),
+        ...historyRowsForOneTicker("FSYM_NEW", newDays, daily(newDays.length)),
+      ]);
+      const r = await buildCanonicalPortfolioSnapshot({
+        positions: [{ ticker: "MSFT", weight: 0.95 }, { ticker: "NEW", weight: 0.05 }],
+        lookbackDays: 20, mode: "frozen", benchmark: null,
+      });
+      if (!r.ok) throw new Error(r.error);
+      return r.body;
+    };
+
+    it("one old fully covered day does not replace twenty recent days", async () => {
+      const body = await run([teos[0]!]);
+      expect(body.time_behavior.teo).toEqual(teos.slice(-20));
+      expect(JSON.stringify(body)).toContain("at least 94%");
+    });
+
+    it("keeps full coverage when it has at least half the lookback", async () => {
+      const body = await run(teos.slice(-10));
+      expect(body.time_behavior.teo).toEqual(teos.slice(-10));
+      expect(JSON.stringify(body)).not.toContain("at least 94%");
+    });
+
+    it("loosens when full coverage has fewer than half the lookback", async () => {
+      const body = await run(teos.slice(-9));
+      expect(body.time_behavior.teo).toEqual(teos.slice(-20));
+    });
+  });
+
   // L.8-v2 #2 — benchmark resolution via the catalog mirror.
   describe("benchmark_context_id (L.8-v2 #2)", () => {
     it("null benchmark → benchmark_context_id is null on snapshot + metadata", async () => {
