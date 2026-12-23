@@ -1,5 +1,5 @@
 ---
-description: Decompose a US stock into market / sector / subsector / residual risk with ETF hedge ratios (ERM3 L1/L2/L3)
+description: Decompose a US stock into market / sector / subsector / residual risk (ERM3)
 argument-hint: "<ticker e.g. NVDA>"
 ---
 
@@ -8,7 +8,7 @@ argument-hint: "<ticker e.g. NVDA>"
 Decompose `$ARGUMENTS` using the **risk-decompose** skill and the hosted RiskModels MCP.
 
 1. Resolve the symbol if needed (`riskmodels_search`).
-2. Call `riskmodels_get_stock_snapshot` (latest numbers and the L1/L2/L3 `hedge_levels` block) and/or `riskmodels_decompose`.
-3. Lead with where variance lives (`*_er`); report hedge ratios as mechanical neutralization math, not trade advice.
+2. Call `riskmodels_decompose`.
+3. Answer with each layer's share of risk. Leave out ETFs and hedge ratios unless the user asks how to hedge; then use `riskmodels_hedge`.
 
 Realized/historical only — not investment advice.

@@ -48,7 +48,7 @@ Discovery documents (this file, \`/openapi.json\`, \`/.well-known/mcp.json\`) ne
 
 ## Hosted MCP
 
-Three Streamable HTTP routes serve the same 26 tools, prompts and billing. \`/api/mcp\` is the conventional client-neutral route; the named \`/api/mcp/openai\` and \`/api/mcp/sse\` routes remain supported. Sign-in is OAuth 2.0 + PKCE at riskmodels.app, or a Bearer key.
+Three Streamable HTTP routes serve the same 27 tools, prompts and billing. \`/api/mcp\` is the conventional client-neutral route; the named \`/api/mcp/openai\` and \`/api/mcp/sse\` routes remain supported. Sign-in is OAuth 2.0 + PKCE at riskmodels.app, or a Bearer key.
 
 | Client | Endpoint | Setup |
 |---|---|---|
@@ -63,7 +63,7 @@ Three Streamable HTTP routes serve the same 26 tools, prompts and billing. \`/ap
 
 Gemini consumer web outside Spark custom apps has no generic custom MCP setting; it can use this file and the REST API directly. The ChatGPT MCP app is separate from ChatGPT's built-in Finances (Schwab) connector; holdings from Finances can be sent to \`POST /api/portfolio/risk-snapshot\` as weights.
 
-A typical first check after connecting is \`riskmodels_compare\` on AAPL and NVDA followed by \`riskmodels_decompose\` on each; over REST, \`GET /api/metrics/AAPL\`. The answers carry residual explained risk and the L3 hedge ratios with their data date. Setup guide for every client: https://riskmodels.app/docs/agent-integration
+A typical first check after connecting is \`riskmodels_compare\` on AAPL and NVDA followed by \`riskmodels_decompose\` on each; over REST, \`GET /api/metrics/AAPL\`. The answers carry each stock's market and residual share of risk with their data date. \`riskmodels_hedge\` answers hedging questions separately. Setup guide for every client: https://riskmodels.app/docs/agent-integration
 
 ## Security identity (free)
 
@@ -188,7 +188,7 @@ Discovery documents (this file, \`/openapi.json\`, \`/.well-known/mcp.json\`) ne
 
 ## Hosted MCP
 
-Three Streamable HTTP routes serve the same 26 tools, prompts and billing. \`/api/mcp\` is the conventional client-neutral route; the named \`/api/mcp/openai\` and \`/api/mcp/sse\` routes remain supported. Sign-in is OAuth 2.0 + PKCE at riskmodels.app, or a Bearer key.
+Three Streamable HTTP routes serve the same 27 tools, prompts and billing. \`/api/mcp\` is the conventional client-neutral route; the named \`/api/mcp/openai\` and \`/api/mcp/sse\` routes remain supported. Sign-in is OAuth 2.0 + PKCE at riskmodels.app, or a Bearer key.
 
 | Client | Endpoint | Setup |
 |---|---|---|
@@ -203,7 +203,7 @@ Three Streamable HTTP routes serve the same 26 tools, prompts and billing. \`/ap
 
 Gemini consumer web outside Spark custom apps has no generic custom MCP setting; it can use this file and the REST API directly. The ChatGPT MCP app is separate from ChatGPT's built-in Finances (Schwab) connector; holdings from Finances can be sent to \`POST /api/portfolio/risk-snapshot\` as weights.
 
-A typical first check after connecting is \`riskmodels_compare\` on AAPL and NVDA followed by \`riskmodels_decompose\` on each; over REST, \`GET /api/metrics/AAPL\`. The answers carry residual explained risk and the L3 hedge ratios with their data date. Setup guide for every client: https://riskmodels.app/docs/agent-integration
+A typical first check after connecting is \`riskmodels_compare\` on AAPL and NVDA followed by \`riskmodels_decompose\` on each; over REST, \`GET /api/metrics/AAPL\`. The answers carry each stock's market and residual share of risk with their data date. \`riskmodels_hedge\` answers hedging questions separately. Setup guide for every client: https://riskmodels.app/docs/agent-integration
 
 ## Guides
 

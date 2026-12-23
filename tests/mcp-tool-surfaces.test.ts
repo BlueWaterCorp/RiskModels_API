@@ -121,6 +121,7 @@ const NPM_TOOLS = [
   "riskmodels_get_return_attribution",
   "riskmodels_get_returns",
   "riskmodels_get_stock_snapshot",
+  "riskmodels_hedge",
   "riskmodels_portfolio_exposure",
   "riskmodels_resolve_security_identity",
   "riskmodels_screen_rankings",
@@ -145,9 +146,9 @@ describe("MCP tool set 2.0 surfaces", () => {
     expect(toolNames(make())).toEqual([...expected]);
   });
 
-  it("pinned counts: 25 npm, 26 hosted", () => {
-    expect(NPM_TOOLS).toHaveLength(25);
-    expect(HOSTED_TOOLS).toHaveLength(26);
+  it("pinned counts: 26 npm, 27 hosted", () => {
+    expect(NPM_TOOLS).toHaveLength(26);
+    expect(HOSTED_TOOLS).toHaveLength(27);
   });
 
   it("the exported name lists match the registrations", () => {
@@ -268,6 +269,9 @@ describe("MCP tool routing (method + REST path)", () => {
     const hedge = await r("riskmodels_decompose", { ticker: "nvda", dollars: 10000 });
     expect(routes(hedge)).toEqual(["POST /decompose"]);
     expect(hedge[0]!.body).toEqual({ ticker: "NVDA" });
+    const plan = await r("riskmodels_hedge", { ticker: "nvda", dollars: 10000 });
+    expect(routes(plan)).toEqual(["POST /decompose"]);
+    expect(plan[0]!.body).toEqual({ ticker: "NVDA" });
 
     const cmp = await r("riskmodels_compare", { tickers: ["AAPL", "NVDA"] });
     expect(routes(cmp)).toEqual(["POST /batch/analyze"]);

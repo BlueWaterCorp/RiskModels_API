@@ -23,7 +23,8 @@ Every tool is read-only (`readOnlyHint: true`, `destructiveHint: false`, `openWo
 | Tool | REST route(s) | Price |
 |---|---|---|
 | `riskmodels_get_stock_snapshot` | `GET /metrics/{ticker}` | $0.005 |
-| `riskmodels_decompose` | `POST /decompose` (optional `dollars` adds ETF hedge notionals) | $0.005 |
+| `riskmodels_decompose` | `POST /decompose` (share of risk by layer; no hedge data) | $0.005 |
+| `riskmodels_hedge` | `POST /decompose` (ETF positions, weights and risk left at each level; optional `dollars`) | $0.005 |
 | `riskmodels_compare` | `POST /batch/analyze` (2-100 tickers) | $0.015/ticker, min $0.03 |
 | `riskmodels_get_returns` | `GET /ticker-returns` (daily returns and closing prices; `include_hedge_ratios: true` adds daily hedge ratios and explained risk) | $0.02 + $0.01/extra year |
 | `riskmodels_get_return_attribution` | `GET /returns-decomposition` | $0.04 + $0.01/extra year |
@@ -100,7 +101,7 @@ Tool names removed in 2.0.0 and their replacements. Unless noted, merged tools c
 |---|---|---|
 | `get_metrics` | `riskmodels_get_stock_snapshot` | Same `GET /metrics/{ticker}`; returns the raw payload with `api_call` metadata instead of the `_cost_usd`-style meter fields |
 | `riskmodels_get_hedge_levels` | `riskmodels_get_stock_snapshot` | `hedge_levels` is a block of the same response |
-| `riskmodels_hedge_position` | `riskmodels_decompose` with `dollars` | Same `POST /decompose` |
+| `riskmodels_hedge_position` | `riskmodels_hedge` | Same `POST /decompose` |
 | `get_l3_decomposition` | `riskmodels_get_returns` or `riskmodels_get_return_attribution` | Removed. `GET /ticker-returns` carries the daily L3 hedge ratios and explained risk; `GET /returns-decomposition` splits each day's return into factor and residual parts. The REST route `GET /l3-decomposition` is unchanged |
 | `riskmodels_get_lstar` | `riskmodels_get_residual_returns` with one ticker | Same `GET /lstar`; input is `tickers: ["NVDA"]`; `axis` dropped (industry is the only value) |
 | `riskmodels_batch_lstar`, `riskmodels_get_residual_returns_batch` (OpenAI) | `riskmodels_get_residual_returns` with 2-100 tickers | Same `POST /batch/lstar`; `format` dropped (JSON only through MCP; CSV/Parquet stay on the REST route) |
@@ -148,9 +149,9 @@ The server sends MCP `instructions` on initialize (one text for every surface). 
 | Prompt | Description |
 |--------|-------------|
 | `first_live_call` | Compares AAPL and NVDA with `riskmodels_compare`, then `riskmodels_decompose` on each. |
-| `follow_whitepaper` | Reads the white-paper resources, then runs the four live examples with `riskmodels_compare`, `riskmodels_decompose` and `riskmodels_get_portfolio_risk_snapshot`. |
+| `follow_whitepaper` | Reads the white-paper resources, then runs the four live examples with `riskmodels_compare`, `riskmodels_hedge` and `riskmodels_get_portfolio_risk_snapshot`. |
 | `reproduce_aapl_nvda` | Same as `first_live_call`. |
-| `hedge_single_position` | `riskmodels_decompose` with a ticker and dollar position. |
+| `hedge_single_position` | `riskmodels_hedge` with a ticker and dollar position. |
 | `explain_my_portfolio` | Reads the linked book with `riskmodels_get_my_positions`, then `riskmodels_analyze_portfolio` or `riskmodels_portfolio_exposure`. |
 
 The hosted `riskmodels_render_artifact` returns an MCP `image` content block for `format: "png"` (`data` holds the base64 PNG; `mimeType` is `image/png`) with provenance text (`resolved_as_of`, `receipt_id`). JSON, SVG and Plotly figure formats are unchanged. It is not part of the stdio package.

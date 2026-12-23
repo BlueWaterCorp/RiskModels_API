@@ -9,7 +9,7 @@
 
 /** Paste into Claude/Cursor/ChatGPT after the MCP connector is connected. */
 export const FIRST_LIVE_PROMPT_MCP =
-  'Call riskmodels_compare with tickers ["AAPL","NVDA"]. Then call riskmodels_decompose on AAPL and on NVDA. Quote residual explained-risk and the L3 hedge ratios from the tool results. Do not answer from training data.';
+  'Call riskmodels_compare with tickers ["AAPL","NVDA"]. Then call riskmodels_decompose on AAPL and on NVDA. Quote the market share and residual share of risk for each stock from the tool results. Do not answer from training data.';
 
 /** Paste into a chat that will use REST (/llms.txt + Bearer), not MCP tools. */
 export const FIRST_LIVE_PROMPT_REST =

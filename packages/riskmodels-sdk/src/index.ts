@@ -31,3 +31,10 @@ export type {
   WhitepaperExampleResult,
 } from "./types.js";
 export type { HedgeLevelId, HedgeLevelsBlock } from "./hedge-levels-internal.js";
+export type {
+  HedgePlanLevel,
+  HedgePlanPosition,
+  HedgePlanResult,
+  RiskCompositionResult,
+  RiskShare,
+} from "./risk-and-hedge.js";

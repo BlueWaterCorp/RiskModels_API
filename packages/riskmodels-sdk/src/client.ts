@@ -1,6 +1,7 @@
 import {
   normalizeAnalyzePortfolioResult,
   normalizeCompareResult,
+  apiCallWithLineage,
   normalizeDecomposeResult,
   normalizeHedgeLevelsResult,
   normalizeHedgePositionResult,
@@ -20,6 +21,12 @@ import type {
   RiskModelsResult,
 } from "./types.js";
 import { runWhitepaperExample } from "./whitepaper.js";
+import {
+  hedgePlanFromDecompose,
+  riskCompositionFromDecompose,
+  type HedgePlanResult,
+  type RiskCompositionResult,
+} from "./risk-and-hedge.js";
 
 const DEFAULT_BASE_URL = "https://riskmodels.app/api";
 
@@ -112,6 +119,23 @@ export class RiskModelsClient {
     const body = { ticker: ticker.trim().toUpperCase() };
     const { raw, apiCall } = await this.request("POST", "/decompose", { body });
     return normalizeDecomposeResult(raw, apiCall);
+  }
+
+  /** Where the stock's risk comes from: market, sector, subsector and residual shares, with no hedge data. */
+  async riskComposition(ticker: string): Promise<RiskCompositionResult> {
+    const body = { ticker: ticker.trim().toUpperCase() };
+    const { raw, apiCall } = await this.request("POST", "/decompose", { body });
+    return riskCompositionFromDecompose(raw, apiCallWithLineage(raw, apiCall));
+  }
+
+  /** ETF positions that offset the stock at each hedge level, with market, sector and subsector weights. */
+  async hedgePlan(input: { ticker: string; dollars?: number }): Promise<HedgePlanResult> {
+    if (input.dollars !== undefined && (!Number.isFinite(input.dollars) || input.dollars <= 0)) {
+      throw new Error("hedgePlan requires a positive dollars value");
+    }
+    const body = { ticker: input.ticker.trim().toUpperCase() };
+    const { raw, apiCall } = await this.request("POST", "/decompose", { body });
+    return hedgePlanFromDecompose(raw, apiCallWithLineage(raw, apiCall), input.dollars);
   }
 
   /** GET /metrics/{ticker} narrowed to `hedge_levels` (canonical L1/L2/L3 block). */
