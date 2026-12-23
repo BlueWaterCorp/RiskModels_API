@@ -12769,8 +12769,7 @@ paths:
         For State Street (SPDR) funds and QQQ, `aum_reported`, `aum_erm3` and `adj_mv` are currently
         percentages of the fund, not dollars. For CGHY, CNYA, EFNL, EWT, EWY, INDY, JPXN, KSA, QAT, THD and TUR
         `aum_reported` is currently negative or far too small, which makes `coverage_pct` null or unreliable. A
-        `coverage_pct` of 1 does not establish that every holding is present; see the known issue on
-        `/data/etf/{ticker}/holdings`.
+        `coverage_pct` of 1 does not establish that every holding is present.
         Bitemporal lineage on response headers — never collapsed: `X-Data-As-Of`
         (= `report_date`) and `X-Data-Availability` (= `availability_date`). No
         per-holding rows — call `/api/data/etf/{ticker}/holdings` for those.
@@ -12849,10 +12848,9 @@ paths:
         (= `availability_date`).
 
 
-        **Known issue (2026-12-22):** in some international ETFs a cash line or a foreign listing is matched to an
-        unrelated US stock. For example, the FXI book of 2026-12-21 shows only AMTD Digital (HKD), and EWP includes Idaho
-        Strategic (IDR). Do not rely on holdings or weights for ETFs that hold mainly non-US stocks. Books of US-stock ETFs
-        such as SPY, IVV and XLE now include the stocks that were missing before 2026-12-22.
+        **Known issue (2026-12-22):** two international ETF books contain a US stock that the fund does not appear to
+        hold. The FXI book of 2026-12-21 shows only AMTD Digital (HKD), at 100%, and the EWP book of the same date includes
+        Idaho Strategic (IDR), at 4.6%. Other ETFs that hold mainly non-US stocks have not all been checked.
 
 
         v1 returns the latest snapshot only (no `?as_of=` query). See
@@ -13054,9 +13052,10 @@ paths:
     get:
       summary: BenchmarkFit — fit a portfolio surface to a benchmark
       description: >
-        **Known issue (2026-12-22):** a stock missing from a fund's or 13F filer's holdings (see `/funds/{bw_fund_id}/holdings`)
-        counts as a zero weight here, so it can appear as an underweight that the portfolio does not have. Exxon, CRH
-        and Linde are among the stocks affected in fund and 13F books.
+        **Known issue (2026-12-22):** a stock missing from a fund's or 13F filer's holdings (see
+        `/funds/{bw_fund_id}/holdings` and `/13f/filers/{bw_filer_id}/holdings`)
+        counts as a zero weight here, so it can appear as an underweight that the portfolio does not have. Exxon
+        and CRH are examples in both, and Linde in some fund books.
 
 
         `BenchmarkFit` (the comparison facet — CANONICAL_INTELLIGENCE_OBJECTS.md

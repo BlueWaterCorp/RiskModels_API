@@ -3,7 +3,7 @@
 ## 2026-12-22 — ETF holdings updated
 
 - ETF holdings were republished with the stocks that were missing: Exxon, CRH and ONEOK are back in SPY, Exxon in XLE, and Berkshire Hathaway B in IVV. Those three books are dated 2026-12-21. The known issue below still applies to fund and 13F holdings.
-- New known issue: in some international ETFs, such as FXI and EWP, a cash line or foreign listing is matched to an unrelated US stock. Do not rely on holdings of ETFs that hold mainly non-US stocks.
+- New known issue: two international ETF books dated 2026-12-21 contain a US stock the fund does not appear to hold: AMTD Digital in FXI (its only line) and Idaho Strategic in EWP (4.6%). Other ETFs that hold mainly non-US stocks have not all been checked.
 
 ## 2026-12-22 — Known issue: some recent holdings are incomplete
 
