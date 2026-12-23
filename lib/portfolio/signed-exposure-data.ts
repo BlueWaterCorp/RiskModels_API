@@ -568,15 +568,20 @@ export async function computePortfolioExposure(
     const gross = lots.reduce((sum, p) => sum + Math.abs(p.value), 0);
     return Math.abs(g.value_usd) <= lots.length * Number.EPSILON * gross;
   };
-  const offsetting = new Set(
+  // For those tickers the group's net decides; each one's own size does not.
+  const groupOffsets = new Map(
     [
       ...[...stocksBySymbol.values()].map((s) => ({ names: s.tickers, value_usd: s.value })),
       ...[...directLabels].map(([key, labels]) => ({ names: [...labels], value_usd: direct.get(key)!.value })),
     ]
-      .filter((g) => g.names.length > 1 && offsetsExactly(g))
-      .flatMap((g) => g.names),
+      .filter((g) => g.names.length > 1)
+      .flatMap((g) => g.names.map((name) => [name, offsetsExactly(g)] as const)),
   );
-  const partial = dropped.some((d) => !offsetting.has(d.ticker) && hasNetExposure(d)) || opts.droppedOnTransition?.some(hasNetExposure) || result.partial;
+  const leavesExposure = (d: DroppedPosition) => {
+    const offsets = groupOffsets.get(d.ticker);
+    return offsets === undefined ? hasNetExposure(d) : !offsets;
+  };
+  const partial = dropped.some(leavesExposure) || opts.droppedOnTransition?.some(hasNetExposure) || result.partial;
   const risk = partial && result.risk
     ? {
         ...result.risk,

@@ -286,6 +286,16 @@ describe("computePortfolioExposure (loader)", () => {
         expect(dollar.partial).toBe(true);
         expect(dollar.risk.total.daily_vol_usd).toBeNull();
       }
+      // The pair's net decides, even when each side alone nets to about zero.
+      const cent: any = await computePortfolioExposure(
+        [
+          { ticker: "NVDA", value: 50_000 },
+          { ticker: "HYG", value: 12_000_000 }, { ticker: "HYG", value: -11_999_999.98 },
+          { ticker: "HYGOLD", value: 10_000 }, { ticker: "HYGOLD", value: -10_000.01 },
+        ],
+        { lookbackDays: 252 },
+      );
+      expect(cent.partial).toBe(true);
       // Rounding while summing lots is not a position, in either order.
       for (const lots of [[1_000_000, 0.1, -1_000_000], [1_000_000, -1_000_000, 0.1], [0.1, 0.2, -0.2]]) {
         const summed: any = await computePortfolioExposure(
