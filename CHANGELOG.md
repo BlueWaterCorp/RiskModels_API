@@ -3,7 +3,7 @@
 ## 2026-12-22 — ETF holdings updated
 
 - ETF holdings were republished with the stocks that were missing: Exxon, CRH and ONEOK are back in SPY, Exxon in XLE, and Berkshire Hathaway B in IVV. Those three books are dated 2026-12-21. The known issue below still applies to fund and 13F holdings.
-- New known issue: do not use the holdings of ETFs that hold mainly non-US stocks, or benchmark-fit results for them. Many foreign listings are matched to an unrelated US-listed security with the same ticker: in the books of 2026-12-21, Roper Technologies appears as 63% of EWL and 5.7% of EFA, and AMTD Digital as all of FXI. IEFA, IEMG, EEM, EFV, EWG and EWQ are also affected. This was present before the republish, and a correction is in progress.
+- New known issue: do not use the holdings of ETFs that hold mainly non-US stocks, or benchmark-fit results for them. In affected ETFs, foreign listings are matched to an unrelated US-listed security with the same ticker: in the books of 2026-12-21, Roper Technologies appears as 63% of EWL and 5.7% of EFA. In FXI, a cash line is matched to AMTD Digital, the only holding returned. IEFA, IEMG, EEM, EFV, EWG and EWQ are also affected. This was present before the republish, and a correction is in progress.
 
 ## 2026-12-22 — Known issue: some recent holdings are incomplete
 
