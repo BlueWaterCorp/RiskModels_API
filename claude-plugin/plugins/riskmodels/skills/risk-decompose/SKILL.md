@@ -20,28 +20,24 @@ MCP — it calls live tools and reports their outputs. It computes nothing itsel
 Resolve the symbol first if the user gave a company name (`riskmodels_search`),
 then:
 
-- **`riskmodels_get_stock_snapshot`** — the latest snapshot (hedge ratios, ER fractions,
-  vol, close) with the L1/L2/L3 `hedge_levels` block side by side (hedge ratios +
-  explained-risk fractions + the ETF legs at each depth). Best for "how does the
-  decomposition deepen from market-only to subsector?" and for the current numbers.
-- **`riskmodels_decompose`** — the L3 four-bet decomposition (market / sector /
-  subsector / residual) for one name. Best for "what is driving this stock's risk?"
-
-Fan out independent calls in one turn.
+- **`riskmodels_decompose`** — the share of risk from the market, sector, subsector and
+  residual for one name. Best for "what is driving this stock's risk?"
+- **`riskmodels_get_stock_snapshot`** — volatility, market beta, close and market cap, with
+  the same shares. Best for "how volatile is it?" and "how much does it move with the market?"
+- **`riskmodels_hedge`** — the ETF positions at L1, L2 and L3 and the risk left at each.
+  Only when the user asks about hedging or ETF legs; the first two return no hedge data.
 
 ## How to read the outputs
 
-- **Explained risk (`*_er`)** are variance fractions that sum to ~1.0 at L3
-  (`l3_mkt_er + l3_sec_er + l3_sub_er + l3_res_er`). Use these — not hedge-ratio
-  signs — to say where variance lives. A high residual ER (>0.5) means much of the
-  risk is stock-specific and not hedgeable with sector/market ETFs.
-- **Hedge ratios (`*_hr`)** are model outputs: dollars of an ETF leg that mechanically
-  neutralize $1 of a given layer of risk. Report them as math, e.g. "$0.62 of SPY per
-  $1 of position neutralizes the market leg."
-- **A negative L3 market hedge ratio is not "negative market exposure."** At L2/L3 the
-  sector and subsector ETF legs already carry market beta; the SPY leg often offsets
-  beta embedded in those legs (orthogonalization), not a separate short-macro story.
-  Never infer market stance from the sign of `l3_market_hr` — read `l3_mkt_er`.
+- **Shares of risk (`risk_shares`)** are percentages of trailing-year variance that sum to
+  about 100. Use these, not ETF positions, to say where variance lives. The market share is
+  the stock's total market share. Residual is what no layer explains.
+- **Market beta** is how much the stock tends to move per 1% market move. It is not the
+  market's share of risk.
+- **ETF positions (`hedge_levels` in `riskmodels_hedge`)** are model outputs, as a percent of
+  the stock position. Report them as math, e.g. "a SPY short worth 62% of the position".
+- **The SPY position at L2/L3 is not the stock's market risk.** The sector and subsector ETFs
+  already carry market exposure; the SPY position is what is left after them.
 
 ## Boundary
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-22 — Stock snapshot and comparison return risk only
+
+- MCP `riskmodels_get_stock_snapshot` and `riskmodels_compare` return each stock's share of risk by layer, volatility over the trailing year and the last 23 trading days, and market beta; the snapshot adds price and market cap. They no longer return hedge ratios, hedge ETFs or hedge levels, or the latest-day residual and factor returns. For a hedge use `riskmodels_hedge`; for daily returns use `riskmodels_get_return_attribution` or `riskmodels_get_residual_returns`.
+- Risk answers include `follow_up_question`, a related question to ask next.
+- REST `GET /metrics/{ticker}` and `POST /batch/analyze` are unchanged. The SDK adds `stockRisk` and `compareRisk`; `compare` is unchanged.
+
 ## 2026-12-22 — Separate tools for risk and for hedging
 
 - MCP `riskmodels_decompose` answers where one stock's risk comes from: the share from the overall market, its sector, its subsector, and the residual. It no longer returns ETFs, hedge ratios or hedge levels. An estimate slightly below zero is shown as 0 and noted.

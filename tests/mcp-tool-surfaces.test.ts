@@ -275,7 +275,7 @@ describe("MCP tool routing (method + REST path)", () => {
 
     const cmp = await r("riskmodels_compare", { tickers: ["AAPL", "NVDA"] });
     expect(routes(cmp)).toEqual(["POST /batch/analyze"]);
-    expect(cmp[0]!.body).toMatchObject({ tickers: ["AAPL", "NVDA"], metrics: ["full_metrics", "hedge_ratios"] });
+    expect(cmp[0]!.body).toMatchObject({ tickers: ["AAPL", "NVDA"], metrics: ["full_metrics"] });
 
     expect(routes(await r("riskmodels_get_returns", { ticker: "AAPL", years: 2 }))).toEqual(["GET /ticker-returns"]);
 

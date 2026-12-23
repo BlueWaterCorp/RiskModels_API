@@ -49,7 +49,7 @@ full table, including parallel `wacc_imputed` cells.
 
 > `/risk-decompose NVDA`
 
-Calls `riskmodels_get_stock_snapshot` (its `hedge_levels` block). The cascade deepens
+Calls `riskmodels_decompose` for the shares of risk and `riskmodels_hedge` for the ETF legs. The cascade deepens
 market-only → +sector → +subsector. Live snapshot:
 
 | Level | market ER | sector ER | subsector ER | residual ER | ETF legs |

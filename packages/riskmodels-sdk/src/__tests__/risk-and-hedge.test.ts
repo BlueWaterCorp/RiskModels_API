@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { hedgePlanFromDecompose, riskCompositionFromDecompose } from "../risk-and-hedge.js";
+import { hedgePlanFromDecompose, riskComparisonFromBatch, riskCompositionFromDecompose, stockRiskFromMetrics } from "../risk-and-hedge.js";
 
 const apiCall = { method: "POST" as const, path: "/decompose", base_url: "https://rm.test/api", curl: "curl" };
 
@@ -44,11 +44,16 @@ const COST = body(
   "L1",
 );
 
+/** The whole answer except the question it suggests, which is where hedging may be named. */
+const withoutQuestion = ({ follow_up_question: _q, ...rest }: { follow_up_question?: string }) => JSON.stringify(rest);
+const HEDGE_DATA = /hedge|SPY|XL[A-Z]+|IYK|PBJ|L[123]\b|lstar|_hr\b|cfr|_rr\b/i;
+
 describe("riskCompositionFromDecompose", () => {
   const risk = riskCompositionFromDecompose(COST, apiCall);
 
   it("answers a risk question without ETFs, hedge ratios or hedge levels", () => {
-    expect(JSON.stringify(risk)).not.toMatch(/hedge|SPY|XLP|IYK|L[123]\b|lstar|_hr\b/i);
+    expect(withoutQuestion(risk)).not.toMatch(HEDGE_DATA);
+    expect(risk.follow_up_question).toBe("How would I hedge a position in COST?");
     expect(risk.risk_shares.map((s) => [s.label, s.share_of_risk_pct])).toEqual([
       ["Overall market", 0],
       ["Consumer staples sector", 44.8],
@@ -77,6 +82,66 @@ describe("riskCompositionFromDecompose", () => {
     for (const r of [riskCompositionFromDecompose(raw, apiCall), hedgePlanFromDecompose(raw, apiCall)]) {
       expect(r).toMatchObject({ modelled_ticker: "GOOGL", ticker_reassigned: true, data_quality_flags: ["x"] });
     }
+  });
+});
+
+// Coca-Cola, live response of 2026-12-21.
+const KO_METRICS = {
+  vol_23d: 0.152188986539841, vol_252d_ann: 0.19086778195150045, stock_var: 0.000143538869451731,
+  l1_mkt_hr: 0.123615227639675, l1_cfr: -0.0007, l1_rr: -0.0057, lstar_rr: -0.0057, lstar_level: 1,
+  l3_mkt_hr: 0.123376734554768, l3_sec_hr: -0.781860172748566, l3_sub_hr: -0.056560792028904,
+  l3_mkt_er: 0.0108107179403305, l3_sec_er: 0.556611120700836, l3_sub_er: -0.00585120357573032, l3_res_er: 0.438429325819016,
+  l1_mkt_beta: -0.123615227639675, l2_sec_beta: 0.8223,
+};
+const KO_LEVELS = { L2: { sector_hr: -0.82, hedge_etfs: { market: "SPY", sector: "XLP", subsector: null } }, recommended_level: "L1" };
+const KO_SHARES = [1.1, 55.7, 0, 43.8];
+
+describe("stockRiskFromMetrics", () => {
+  const raw = {
+    symbol: "BW-X", ticker: "KO", teo: "2026-12-21", periodicity: "daily",
+    metrics: { ...KO_METRICS, price_close: 92.78, market_cap: 399130492928, recommended_hedge_level: "L1", l1_hedge_gross: 0.12 },
+    meta: { sector_etf: "XLP", subsector_etf: "PBJ", asset_type: "stock" },
+    hedge_levels: KO_LEVELS, _metadata: { factors: ["SPY", "XLP", "PBJ"] }, _data_health: { l1_populated: true },
+  };
+
+  it("returns risk numbers with no hedge data", () => {
+    const r = stockRiskFromMetrics(raw, apiCall);
+    expect(withoutQuestion(r)).not.toMatch(HEDGE_DATA);
+    expect(r).toMatchObject({ ticker: "KO", data_as_of: "2026-12-21", price_close: 92.78, market_cap: 399130492928, market_beta: KO_METRICS.l1_mkt_beta, vol_252d_ann: KO_METRICS.vol_252d_ann });
+    expect(r.risk_shares.map((s) => s.share_of_risk_pct)).toEqual(KO_SHARES);
+    expect(r.risk_shares[1]!.label).toBe("Consumer staples sector");
+  });
+
+  it("keeps identity and withheld-price disclosures", () => {
+    const r = stockRiskFromMetrics({ ...raw, resolved_via: "share_class_sibling", price_withheld: true, price_withheld_reason: "share_class_sibling", metrics: { ...raw.metrics, price_close: null } }, apiCall);
+    expect(r).toMatchObject({ resolved_via: "share_class_sibling", price_withheld: true, price_withheld_reason: "share_class_sibling", price_close: null });
+  });
+});
+
+describe("riskComparisonFromBatch", () => {
+  const ko = { ticker: "KO", status: "success", is_modelled_class: true, hedge_levels: KO_LEVELS, full_metrics: { date: "2026-12-21", volatility: 0.15, ...KO_METRICS }, meta: { market_etf: "SPY", sector_etf: "XLP" } };
+  const noSector = { ...ko, ticker: "ZZZ", hedge_levels: { L2: { hedge_etfs: { sector: null } } }, meta: { sector_etf: "XLK" }, modelled_ticker: "ZZY" };
+  const refused = { ticker: "OLD", status: "error", error: "Ticker refused", reason: "reassigned", refusal: { code: "reassigned" } };
+  const r = riskComparisonFromBatch({ results: { KO: ko, ZZZ: noSector, OLD: refused }, _metadata: { data_as_of: "2026-12-21", factors: ["SPY"] } }, apiCall);
+
+  it("puts the stocks side by side with no hedge data", () => {
+    expect(withoutQuestion(r)).not.toMatch(HEDGE_DATA);
+    expect(r.stocks[0]!.risk_shares.map((s) => s.share_of_risk_pct)).toEqual(KO_SHARES);
+    expect(r.stocks[0]).toMatchObject({ vol_23d: KO_METRICS.vol_23d, market_beta: KO_METRICS.l1_mkt_beta });
+    expect(r.chart_data).toHaveLength(8);
+    expect(r.follow_up_question).toBe("How would I hedge a position in one of these stocks?");
+  });
+
+  it("does not name a sector the stock was never assigned", () => {
+    expect(r.stocks[1]!.risk_shares[1]!.label).toBe("Sector");
+    expect(r.stocks[1]).toMatchObject({ modelled_ticker: "ZZY" });
+  });
+
+  it("reports refused tickers with their reason, and suggests nothing when none succeeded", () => {
+    expect(r.errors).toEqual([{ ticker: "OLD", error: "Ticker refused", reason: "reassigned", refusal: { code: "reassigned" } }]);
+    const none = riskComparisonFromBatch({ results: { OLD: refused } }, apiCall);
+    expect(none.follow_up_question).toBeUndefined();
+    expect(none.plain_english).toContain("No risk split");
   });
 });
 
