@@ -328,8 +328,11 @@ export async function computePortfolioExposure(
     if ((row.asset_type ?? "").toLowerCase() !== "etf" || row.resolution_degraded) continue;
     etfNames.set(row.symbol, (etfNames.get(row.symbol) ?? new Set<string>()).add(row.ticker.toUpperCase()));
   }
-  const etfKey = (row: SymbolRegistryRow): string =>
-    ((etfNames.get(row.symbol)?.size ?? 0) > 1 ? (row.modelled_ticker ?? row.ticker) : row.ticker).toUpperCase();
+  const etfKey = (row: SymbolRegistryRow): string => {
+    const names = etfNames.get(row.symbol);
+    const renamedPair = names !== undefined && names.size > 1;
+    return (renamedPair ? (row.modelled_ticker ?? row.ticker) : row.ticker).toUpperCase();
+  };
   for (const p of positions) {
     const t = p.ticker.toUpperCase();
     const row = registry.get(t);
@@ -557,7 +560,17 @@ export async function computePortfolioExposure(
   });
 
   const hasNetExposure = (d: { value_usd: number }) => isNetPosition(d.value_usd, inputGross);
-  const partial = dropped.some(hasNetExposure) || opts.droppedOnTransition?.some(hasNetExposure) || result.partial;
+  // Tickers of one model security that offset exactly leave no exposure unmodelled,
+  // even when that security could not be modelled.
+  const offsetting = new Set(
+    [
+      ...[...stocksBySymbol.values()].map((s) => ({ names: s.tickers, value_usd: s.value })),
+      ...[...directLabels].map(([key, labels]) => ({ names: [...labels], value_usd: direct.get(key)!.value })),
+    ]
+      .filter((g) => g.names.length > 1 && !hasNetExposure(g))
+      .flatMap((g) => g.names),
+  );
+  const partial = dropped.some((d) => !offsetting.has(d.ticker) && hasNetExposure(d)) || opts.droppedOnTransition?.some(hasNetExposure) || result.partial;
   const risk = partial && result.risk
     ? {
         ...result.risk,

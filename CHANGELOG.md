@@ -2,8 +2,8 @@
 
 ## 2026-12-22 — Two portfolio fixes
 
-- `POST /portfolio/exposure`: a book holding a renamed ETF under both names (SPLG and SPYM) dropped one of them as having no return history. The two are now one position under the current name, with a `share_class_netted` warning naming both.
-- `POST /snapshot`: when few days in the lookback had complete data for every holding, the daily series could shrink to one old day. It now uses days covering at least 94%, or else 80%, of portfolio weight when full coverage has fewer than half the days available in the lookback. The existing caveat says when this happens.
+- `POST /portfolio/exposure`: a book holding a renamed ETF under both names (SPLG and SPYM) dropped one of them as having no return history. The two are now one position under the current name, with a `share_class_netted` warning naming both when the fund is modelled. Tickers of one security that offset exactly no longer make total volatility unavailable when that security cannot be modelled.
+- `POST /snapshot`: when few days in the lookback had complete data for every holding, the daily series could shrink to one old day. It now uses days covering at least 94%, or else 80%, of the weight of the modelled holdings when full coverage has fewer than half the days available in the lookback. The existing caveat says when this happens. Days from before the lookback are no longer used to fill gaps, so the series can be shorter than `lookback_days`.
 
 ## 2026-12-22 — Stock snapshot and comparison return risk only
 

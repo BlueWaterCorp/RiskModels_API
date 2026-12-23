@@ -321,6 +321,14 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
 3. Four tickers (`ARTC`, `PAAC`, `ARTCW`, `CCXIW`) are blocked by `WRONG_REGISTRY_LABELS` until ERM3 corrects the labels. The block lifts by itself; then delete the entries.
 4. A dated book keeps a ticker when today's holder is among conflicting candidates, because some old-ticker records are unreliable.
 
+## RMAPI-70 · Renamed-ETF labels in two more places (2026-12-22)
+
+**Impact:** IMPROVEMENT · no current hedge ETF has been renamed, so only the second case can happen today.
+**Needs:** nothing; found by review of RMAPI-62
+
+1. `signed-exposure-data.ts`: if a held ETF and a stock's sector or subsector ETF are two names of one fund, `etfBySymbol` keeps one label and the other loses its covariance.
+2. The exposure-history routes (`resolveHistoryNames`): asking for both SPLG and SPYM reports one as undelivered.
+
 ## RMAPI-68 · One validation path for API-key callers in billing (2026-12-21)
 
 **Impact:** IMPROVEMENT · when the first key lookup fails on a transient error, the second lookup returns the user without the key's own settings.

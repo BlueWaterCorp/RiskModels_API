@@ -265,6 +265,26 @@ describe("computePortfolioExposure (loader)", () => {
     }
   });
 
+  it("an offsetting pair of one unpriced fund leaves total volatility; a net position does not", async () => {
+    // HYG has gaps in the window; HYGOLD stands for its former name.
+    registry.HYGOLD = { ...registry.HYG, ticker: "HYGOLD", modelled_ticker: "HYG" };
+    const run = (old: number): Promise<any> => computePortfolioExposure(
+      [{ ticker: "NVDA", value: 50_000 }, { ticker: "HYG", value: 10_000 }, { ticker: "HYGOLD", value: old }],
+      { lookbackDays: 252 },
+    );
+    try {
+      const flat = await run(-10_000);
+      expect(flat.coverage.dropped.map((d: any) => [d.ticker, d.value_usd])).toEqual([["HYG", 10_000], ["HYGOLD", -10_000]]);
+      expect(flat.partial).toBeUndefined();
+      expect(flat.risk.total.daily_vol_usd).toBeGreaterThan(0);
+      const net = await run(-4_000);
+      expect(net.partial).toBe(true);
+      expect(net.risk.total.daily_vol_usd).toBeNull();
+    } finally {
+      delete registry.HYGOLD;
+    }
+  });
+
   it("as_of reads Zarr at the newest row on or before the date, with L1 beta = -l1_mkt_hr", async () => {
     const out: any = await computePortfolioExposure(
       [

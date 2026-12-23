@@ -430,6 +430,12 @@ describe("buildCanonicalPortfolioSnapshot", () => {
       expect(JSON.stringify(body)).not.toContain("at least 94%");
     });
 
+    it("never fills the series with days from before the lookback", async () => {
+      const body = await run([...teos.slice(0, 10), ...teos.slice(-10)]);
+      expect(body.time_behavior.teo).toEqual(teos.slice(-10));
+      expect(body.attribution.gross).toHaveLength(10);
+    });
+
     it("loosens when full coverage has fewer than half the lookback", async () => {
       const body = await run(teos.slice(-9));
       expect(body.time_behavior.teo).toEqual(teos.slice(-20));

@@ -423,33 +423,28 @@ function aggregatePortfolioDailySeries(
 }
 
 /**
- * The strictest coverage tier that still fills the lookback. A looser tier's
- * days include every stricter tier's days, so the loosest tier says how many of
- * the last `lookbackDays` dates can be served at all. A stricter tier is used
- * when it has at least half of those; otherwise one old fully covered day would
- * stand in for twenty recent ones.
+ * The strictest coverage tier that still fills the lookback. `lookbackTeos` holds
+ * only dates inside the lookback, so older days never stand in for missing recent
+ * ones. A looser tier's days include every stricter tier's days, so the loosest
+ * tier says how many dates can be served at all; a stricter tier is used when it
+ * has at least half of those.
  */
 function resolveDailySeriesWithCoverageFallback(
-  sortedTeos: string[],
+  lookbackTeos: string[],
   byDate: Map<string, Map<string, Record<string, number | null>>>,
   resolvedTickers: string[],
   weightMap: Map<string, number>,
   partial: boolean,
-  lookbackDays: number,
 ): ReturnType<typeof aggregatePortfolioDailySeries> & { coverageTierUsed: number } {
   const seriesAt = (tier: number) => ({
-    ...aggregatePortfolioDailySeries(sortedTeos, byDate, resolvedTickers, weightMap, tier, partial),
+    ...aggregatePortfolioDailySeries(lookbackTeos, byDate, resolvedTickers, weightMap, tier, partial),
     coverageTierUsed: tier,
   });
-  const windowStart = sortedTeos[Math.max(0, sortedTeos.length - lookbackDays)];
-  const daysInLookback = (s: { teoOut: string[] }) =>
-    windowStart === undefined ? 0 : s.teoOut.filter((teo) => teo >= windowStart).length;
 
   const loosest = seriesAt(0.8);
-  const available = daysInLookback(loosest);
   for (const tier of [1 - 1e-9, 0.94]) {
     const s = seriesAt(tier);
-    if (s.teoOut.length > 0 && daysInLookback(s) * 2 >= available) return s;
+    if (s.teoOut.length > 0 && s.teoOut.length * 2 >= loosest.teoOut.length) return s;
   }
   return loosest;
 }
@@ -532,24 +527,22 @@ export async function buildCanonicalPortfolioSnapshot(input: {
   const sortedTeos = Array.from(byDate.keys()).sort();
 
   const daily = resolveDailySeriesWithCoverageFallback(
-    sortedTeos,
+    sortedTeos.slice(Math.max(0, sortedTeos.length - lookbackDays)),
     byDate,
     resolvedTickers,
     weightMap,
     partial,
-    lookbackDays,
   );
-  const { teoOut, gross, market, sector, subsector, residual, systematicDaily, coverageTierUsed } =
-    daily;
-
-  const sliceStart = Math.max(0, teoOut.length - lookbackDays);
-  const teoS = teoOut.slice(sliceStart);
-  const gS = gross.slice(sliceStart);
-  const mS = market.slice(sliceStart);
-  const sS = sector.slice(sliceStart);
-  const uS = subsector.slice(sliceStart);
-  const rS = residual.slice(sliceStart);
-  const sysS = systematicDaily.slice(sliceStart);
+  const {
+    teoOut: teoS,
+    gross: gS,
+    market: mS,
+    sector: sS,
+    subsector: uS,
+    residual: rS,
+    systematicDaily: sysS,
+    coverageTierUsed,
+  } = daily;
 
   let timeSeriesCaveat: string | undefined;
   if (teoS.length > 0 && coverageTierUsed < 1 - 1e-9) {
