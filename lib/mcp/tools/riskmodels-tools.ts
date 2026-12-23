@@ -430,8 +430,9 @@ type SdkSubset = Pick<
   RiskModelsClient,
   | "riskComposition"
   | "hedgePlan"
+  | "stockRisk"
+  | "compareRisk"
   | "hedgePosition"
-  | "compare"
   | "analyzePortfolio"
   | "hedgePortfolio"
   | "getReturns"
@@ -466,14 +467,14 @@ export function registerRiskModelsTools(
       title: "RiskModels Stock Risk Snapshot",
       annotations: READ_ONLY_TOOL_ANNOTATIONS,
       description:
-        "Use when you need one US stock's latest risk numbers: hedge ratios to SPY and to its sector and subsector ETFs, explained-risk shares by layer, volatility, closing price and market cap. Not for where a stock's risk comes from, such as how much of it is the market (use riskmodels_decompose), the ETF hedge of a position (use riskmodels_hedge), several stocks at once (use riskmodels_compare) or daily history (use riskmodels_get_returns). Returns the latest row of GET /metrics/{ticker}, including the hedge_levels block with hedge ratios, explained risk and hedge ETFs at L1, L2 and L3. " +
+        "Use when you need one US stock's latest risk numbers: how volatile it is, how much it tends to move when the market moves (market beta), closing price and market cap, with the share of risk from each layer. Not for hedge ratios or the ETF hedge of a position (use riskmodels_hedge), several stocks at once (use riskmodels_compare) or daily history (use riskmodels_get_returns). Returns, from GET /metrics/{ticker}, annualized volatility over the trailing year and the last 23 trading days, market beta, price, market cap, the market, sector, subsector and residual shares of trailing-year return variance, and a related question the user may choose to ask next. " +
         EOD +
         " Price: $0.005 per call.",
       inputSchema: {
         ticker: tickerParam("NVDA"),
       },
     },
-    async ({ ticker }) => run(() => sdk.call("GET", `/metrics/${encodeURIComponent(upper(ticker))}`)),
+    async ({ ticker }) => run(() => sdk.stockRisk(ticker)),
   );
 
   server.registerTool(
@@ -482,7 +483,7 @@ export function registerRiskModelsTools(
       title: "RiskModels Single-Stock Risk",
       annotations: READ_ONLY_TOOL_ANNOTATIONS,
       description:
-        "Use when the question is where one stock's risk comes from: how much is the overall market, its sector, its subsector, and how much is residual. Not for hedging or offsetting a position (use riskmodels_hedge), several stocks (use riskmodels_compare) or a portfolio (use riskmodels_analyze_portfolio). Returns, from POST /decompose, the share of the stock's trailing-year return variance from each layer, chart-ready data and a plain-English answer. The market share is the stock's total market share. The residual share is the part no layer explains, which is not the same as company news alone. The figures change only after the next market close, so follow-up questions about the same stock need no second call. " +
+        "Use when the question is where one stock's risk comes from: how much is the overall market, its sector, its subsector, and how much is residual. Not for hedging or offsetting a position (use riskmodels_hedge), several stocks (use riskmodels_compare) or a portfolio (use riskmodels_analyze_portfolio). Returns, from POST /decompose, the share of the stock's trailing-year return variance from each layer, chart-ready data, a plain-English answer and a related question the user may choose to ask next. The market share is the stock's total market share. The residual share is the part no layer explains, which is not the same as company news alone. The figures change only after the next market close, so a repeat call before then returns the same figures. " +
         EOD +
         " Price: $0.005 per call.",
       inputSchema: {
@@ -504,7 +505,7 @@ export function registerRiskModelsTools(
       title: "RiskModels Single-Stock Hedge",
       annotations: READ_ONLY_TOOL_ANNOTATIONS,
       description:
-        "Use when the question is how to hedge, offset or neutralize a position in one stock with ETFs. Not for how risky a stock is or where its risk comes from (use riskmodels_decompose), or for hedging a portfolio (use riskmodels_analyze_portfolio). Returns, from POST /decompose, up to three hedges: SPY alone (L1), adding the sector ETF (L2), and adding the subsector ETF (L3). Each lists its ETF positions as a percent of the stock position, with the market, sector and subsector weight each one carries, and the share of the stock's trailing-year variance left with the hedge on. model_pick is the level the model recommends and model_pick_reduces_risk says whether it lowered risk over the past year. Hedges are a fit to past data, not a forecast. " +
+        "Use when the question is how to hedge, offset or neutralize a position in one stock with ETFs. Not for how risky a stock is or where its risk comes from (use riskmodels_decompose), how exposed it is to a market fall (use riskmodels_get_stock_snapshot), or for hedging a portfolio (use riskmodels_analyze_portfolio). Returns, from POST /decompose, up to three hedges: SPY alone (L1), adding the sector ETF (L2), and adding the subsector ETF (L3). Each lists its ETF positions as a percent of the stock position, with the market, sector and subsector weight each one carries, and the share of the stock's trailing-year variance left with the hedge on. model_pick is the level the model recommends and model_pick_reduces_risk says whether it lowered risk over the past year. Hedges are a fit to past data, not a forecast. " +
         EOD +
         " Price: $0.005 per call.",
       inputSchema: {
@@ -525,7 +526,7 @@ export function registerRiskModelsTools(
       title: "RiskModels Multi-Ticker Comparison",
       annotations: READ_ONLY_TOOL_ANNOTATIONS,
       description:
-        "Use when you want 2-100 stocks side by side on market, sector, subsector and residual risk. Not for one stock (use riskmodels_decompose), a hedge (use riskmodels_hedge) or a weighted portfolio (use riskmodels_analyze_portfolio). Returns, from POST /batch/analyze, each ticker's explained-risk shares and hedge ratios by layer, with chart-ready data. Two annualized volatilities: vol_252d_ann covers the trailing year, the same window as the risk shares, and vol_23d covers the last 23 trading days, so one large move can put it far above the yearly figure (volatility repeats vol_23d). A small negative sector or subsector share means that ETF did not reduce the stock's risk. A refused ticker has reason and refusal in its error entry. " +
+        "Use when you want 2-100 stocks side by side on market, sector, subsector and residual risk. Not for one stock (use riskmodels_decompose), a hedge (use riskmodels_hedge) or a weighted portfolio (use riskmodels_analyze_portfolio). Returns, from POST /batch/analyze, each stock's share of trailing-year return variance from each layer, its market beta, two annualized volatilities, chart-ready data and a related question the user may choose to ask next. Of the volatilities, vol_252d_ann covers the trailing year, the same window as the risk shares, and vol_23d covers the last 23 trading days, so one large move can put it far above the yearly figure. A ticker with no result is listed in errors, with reason and refusal when it was refused. " +
         EOD +
         " Price: $0.015 per ticker, minimum $0.03 per call.",
       inputSchema: {
@@ -536,7 +537,7 @@ export function registerRiskModelsTools(
           .describe('2-100 US stock ticker symbols, e.g. ["AAPL","NVDA"]'),
       },
     },
-    async ({ tickers }) => run(() => sdk.compare(tickers)),
+    async ({ tickers }) => run(() => sdk.compareRisk(tickers)),
   );
 
   // --- Single stock: history ---
@@ -752,7 +753,7 @@ export function registerRiskModelsTools(
       title: "RiskModels PIT Quarterly Fundamentals",
       annotations: READ_ONLY_TOOL_ANNOTATIONS,
       description:
-        "Use when you need point-in-time quarterly fundamentals or CAPM cost of capital for one stock. Not for risk or hedge numbers (use riskmodels_get_stock_snapshot). Returns, from GET /fundamentals/{ticker}: TTM profitability and capital-return ratios, leverage, ERM3 valuation betas, cost_of_debt and wacc from reported data, separately labeled cost_of_debt_imputed and wacc_imputed from a market proxy (10-year Treasury plus a high-quality corporate spread, not issuer-specific), economic profit, an equity-bridge decomposition and SEC line items (sec_facts). A quarter is included only if it was filed on or before as_of. grid=true adds an ERP x Treasury-tenor table of cost of equity, wacc, wacc_imputed and economic profit for the latest period. Realized history only, no forecasts; filings are picked up end-of-day. Price: $0.02 per call.",
+        "Use when you need point-in-time quarterly fundamentals or CAPM cost of capital for one stock. Not for risk numbers (use riskmodels_get_stock_snapshot). Returns, from GET /fundamentals/{ticker}: TTM profitability and capital-return ratios, leverage, ERM3 valuation betas, cost_of_debt and wacc from reported data, separately labeled cost_of_debt_imputed and wacc_imputed from a market proxy (10-year Treasury plus a high-quality corporate spread, not issuer-specific), economic profit, an equity-bridge decomposition and SEC line items (sec_facts). A quarter is included only if it was filed on or before as_of. grid=true adds an ERP x Treasury-tenor table of cost of equity, wacc, wacc_imputed and economic profit for the latest period. Realized history only, no forecasts; filings are picked up end-of-day. Price: $0.02 per call.",
       inputSchema: {
         ticker: tickerParam("AAPL"),
         as_of: isoDate("Point-in-time date; only quarters filed on or before it are returned (default today)", "2025-12-31"),

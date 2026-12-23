@@ -221,8 +221,8 @@ Tools: `riskmodels_get_stock_snapshot`, `riskmodels_decompose`, `riskmodels_hedg
 
 | 1.x tool | 2.0 tool |
 |---|---|
-| `get_metrics`, `riskmodels_get_hedge_levels` | `riskmodels_get_stock_snapshot` |
-| `riskmodels_hedge_position` | `riskmodels_hedge` |
+| `get_metrics` | `riskmodels_get_stock_snapshot` (risk numbers; hedge ratios are in `riskmodels_hedge`) |
+| `riskmodels_get_hedge_levels`, `riskmodels_hedge_position` | `riskmodels_hedge` |
 | `get_l3_decomposition` | removed; `riskmodels_get_returns` with `include_hedge_ratios: true` (daily L3 hedge ratios and explained risk) or `riskmodels_get_return_attribution` (factor and residual returns) |
 | `riskmodels_get_lstar`, `riskmodels_batch_lstar`, `riskmodels_get_residual_returns_batch` | `riskmodels_get_residual_returns` (one ticker: `GET /lstar`; 2-100: `POST /batch/lstar`) |
 | `get_fundamentals` (npm) | `riskmodels_get_fundamentals` |

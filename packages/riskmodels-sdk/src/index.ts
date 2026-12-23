@@ -35,6 +35,10 @@ export type {
   HedgePlanLevel,
   HedgePlanPosition,
   HedgePlanResult,
+  RiskComparisonResult,
+  RiskComparisonStock,
   RiskCompositionResult,
   RiskShare,
+  StockRiskNumbers,
+  StockRiskResult,
 } from "./risk-and-hedge.js";

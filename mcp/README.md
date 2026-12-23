@@ -22,10 +22,10 @@ Every tool is read-only (`readOnlyHint: true`, `destructiveHint: false`, `openWo
 
 | Tool | REST route(s) | Price |
 |---|---|---|
-| `riskmodels_get_stock_snapshot` | `GET /metrics/{ticker}` | $0.005 |
+| `riskmodels_get_stock_snapshot` | `GET /metrics/{ticker}` (volatility, market beta, price, market cap, share of risk by layer; no hedge data) | $0.005 |
 | `riskmodels_decompose` | `POST /decompose` (share of risk by layer; no hedge data) | $0.005 |
 | `riskmodels_hedge` | `POST /decompose` (ETF positions, weights and risk left at each level; optional `dollars`) | $0.005 |
-| `riskmodels_compare` | `POST /batch/analyze` (2-100 tickers) | $0.015/ticker, min $0.03 |
+| `riskmodels_compare` | `POST /batch/analyze` (2-100 tickers; share of risk by layer, market beta, volatility; no hedge data) | $0.015/ticker, min $0.03 |
 | `riskmodels_get_returns` | `GET /ticker-returns` (daily returns and closing prices; `include_hedge_ratios: true` adds daily hedge ratios and explained risk) | $0.02 + $0.01/extra year |
 | `riskmodels_get_return_attribution` | `GET /returns-decomposition` | $0.04 + $0.01/extra year |
 | `riskmodels_get_residual_returns` | `GET /lstar` (1 ticker) or `POST /batch/lstar` (2-100) | 1 ticker: $0.02 + $0.01/extra year; 2-100: $0.015/ticker + $0.0075/ticker/extra year, min $0.03 |
@@ -99,8 +99,8 @@ Tool names removed in 2.0.0 and their replacements. Unless noted, merged tools c
 
 | 1.x tool | 2.0 tool | Notes |
 |---|---|---|
-| `get_metrics` | `riskmodels_get_stock_snapshot` | Same `GET /metrics/{ticker}`; returns the raw payload with `api_call` metadata instead of the `_cost_usd`-style meter fields |
-| `riskmodels_get_hedge_levels` | `riskmodels_get_stock_snapshot` | `hedge_levels` is a block of the same response |
+| `get_metrics` | `riskmodels_get_stock_snapshot` | Same `GET /metrics/{ticker}`; returns the risk numbers only. Hedge ratios are in `riskmodels_hedge`, and the REST route is unchanged |
+| `riskmodels_get_hedge_levels` | `riskmodels_hedge` | ETF positions at L1, L2 and L3, from `POST /decompose`. The raw `hedge_levels` block is in REST `GET /metrics/{ticker}` |
 | `riskmodels_hedge_position` | `riskmodels_hedge` | Same `POST /decompose` |
 | `get_l3_decomposition` | `riskmodels_get_returns` or `riskmodels_get_return_attribution` | Removed. `GET /ticker-returns` carries the daily L3 hedge ratios and explained risk; `GET /returns-decomposition` splits each day's return into factor and residual parts. The REST route `GET /l3-decomposition` is unchanged |
 | `riskmodels_get_lstar` | `riskmodels_get_residual_returns` with one ticker | Same `GET /lstar`; input is `tickers: ["NVDA"]`; `axis` dropped (industry is the only value) |

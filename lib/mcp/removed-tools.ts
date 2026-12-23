@@ -14,8 +14,8 @@ import { CallToolRequestSchema, type CallToolResult } from "@modelcontextprotoco
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 export const REMOVED_TOOLS: Record<string, string> = {
-  get_metrics: "Use `riskmodels_get_stock_snapshot` (same GET /metrics/{ticker}).",
-  riskmodels_get_hedge_levels: "Use `riskmodels_get_stock_snapshot`; `hedge_levels` is a block of its response.",
+  get_metrics: "Use `riskmodels_get_stock_snapshot` for risk numbers (same GET /metrics/{ticker}) and `riskmodels_hedge` for hedge ratios.",
+  riskmodels_get_hedge_levels: "Use `riskmodels_hedge` for one stock's hedge at L1, L2 and L3; `GET /metrics/{ticker}` returns the raw `hedge_levels` block.",
   riskmodels_hedge_position: "Use `riskmodels_hedge`.",
   get_l3_decomposition: "Use `riskmodels_get_returns` with `include_hedge_ratios: true` (daily L3 hedge ratios and explained risk) or `riskmodels_get_return_attribution`.",
   riskmodels_get_lstar: "Use `riskmodels_get_residual_returns` with `tickers: [\"<TICKER>\"]`.",

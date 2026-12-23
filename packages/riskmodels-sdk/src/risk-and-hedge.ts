@@ -1,8 +1,11 @@
 /**
- * Two separate answers built from the same POST /decompose response.
+ * Risk answers and hedge answers, kept separate. A risk answer carries no hedge data; its
+ * `follow_up_question` is where hedging comes up, as a question the user can choose to ask.
  *
  * - `riskCompositionFromDecompose`: where a stock's risk comes from. No ETFs, hedge
  *   ratios or hedge levels, so a question about risk is not answered with a hedge.
+ * - `stockRiskFromMetrics` (GET /metrics/{ticker}) and `riskComparisonFromBatch`
+ *   (POST /batch/analyze) follow the same rule for one stock's latest numbers and for several.
  * - `hedgePlanFromDecompose`: the ETF positions that offset it, with each position's
  *   market, sector and subsector weight.
  *
@@ -10,6 +13,7 @@
  * first. The SPY position at L2/L3 is not that share. It is what remains after the market
  * exposure already inside the sector and subsector ETFs.
  */
+import { FOLLOW_UP_QUESTIONS } from "./follow-up-questions.js";
 import type { ApiCallMetadata, ChartDatum, RiskLayer } from "./types.js";
 
 type Rec = Record<string, unknown>;
@@ -54,6 +58,41 @@ export interface RiskCompositionResult {
   chart_data: ChartDatum[];
   suggested_chart: "stacked_bar";
   plain_english: string;
+  /** A related question the user may want to ask next. */
+  follow_up_question: string;
+  api_call: ApiCallMetadata;
+}
+
+/** Volatilities are annualized fractions, 0.25 = 25%. */
+export interface StockRiskNumbers {
+  vol_252d_ann: number | null;
+  vol_23d: number | null;
+  /** Regression beta to SPY: the typical percent move in the stock per 1% move in the market. */
+  market_beta: number | null;
+}
+
+export interface StockRiskResult extends Omit<RiskCompositionResult, "chart_data" | "suggested_chart">, StockRiskNumbers {
+  price_close: number | null;
+  market_cap: number | null;
+}
+
+export interface RiskComparisonStock extends StockRiskNumbers {
+  ticker: string;
+  data_as_of?: string;
+  risk_shares: RiskShare[];
+}
+
+export interface RiskComparisonResult {
+  data_as_of?: string;
+  window: string;
+  stocks: RiskComparisonStock[];
+  /** Tickers with no result, each with the reason the API gave. */
+  errors: Array<Record<string, unknown>>;
+  notes: string[];
+  chart_data: ChartDatum[];
+  suggested_chart: "grouped_bar";
+  plain_english: string;
+  follow_up_question?: string;
   api_call: ApiCallMetadata;
 }
 
@@ -117,6 +156,50 @@ function disclosures(raw: unknown): Rec {
   return out;
 }
 
+const LAYERS: RiskLayer[] = ["market", "sector", "subsector", "residual"];
+const WINDOW = "trailing year (252 trading days)";
+const SHARE_NOTE =
+  "Shares are of return variance over the trailing year. The overall market share is the stock's total market share; sector is what the sector adds beyond the market, and subsector what the subsector adds beyond both.";
+const RESIDUAL_NOTE =
+  "Residual is the part none of these layers explains. It includes company-specific moves and any shared influence the model does not capture.";
+const NUMBERS_NOTE =
+  "vol_252d_ann is annualized volatility over the trailing year and vol_23d over the last 23 trading days, so one large move can put vol_23d far above the yearly figure. market_beta is the typical percent move in the stock per 1% move in the market. It is a different measure from the market's share of risk.";
+
+type Shares = Record<RiskLayer, number | null>;
+
+/** Labels, shares and any below-zero layers, the same way for every risk answer. */
+function shareRows(shares: Shares, sectorEtf: string | null) {
+  const sectorName = sectorEtf ? SECTOR_NAMES[sectorEtf] : undefined;
+  const labels: Record<RiskLayer, string> = {
+    market: "Overall market",
+    sector: sectorName ? `${sectorName.charAt(0).toUpperCase()}${sectorName.slice(1)} sector` : "Sector",
+    subsector: "Subsector",
+    residual: "Residual",
+  };
+  const risk_shares: RiskShare[] = LAYERS.map((layer) => {
+    const value = shares[layer];
+    return { layer, label: labels[layer], share_of_risk_pct: value === null ? null : Math.max(0, pct1(value)) };
+  });
+  const belowZero = LAYERS.filter((layer) => (shares[layer] ?? 0) < 0).map((layer) => labels[layer].toLowerCase());
+  return { sectorName, risk_shares, belowZero };
+}
+
+function shareChart(risk_shares: RiskShare[], ticker: string | undefined): ChartDatum[] {
+  return risk_shares.map((s) => ({
+    label: s.label,
+    ticker,
+    layer: s.layer,
+    metric: "explained_risk",
+    value: s.share_of_risk_pct === null ? null : s.share_of_risk_pct / 100,
+    unit: "fraction",
+    series: ticker,
+    color_hint: s.layer,
+  }));
+}
+
+const belowZeroNote = (what: string) =>
+  `The estimate for ${what} was slightly below zero, which means no measurable effect; it is shown as 0, so the shares can add to a little over 100.`;
+
 export function riskCompositionFromDecompose(raw: unknown, apiCall: ApiCallMetadata): RiskCompositionResult {
   const record: Rec = isRecord(raw) ? raw : {};
   const ticker = str(record.ticker) ?? undefined;
@@ -125,50 +208,125 @@ export function riskCompositionFromDecompose(raw: unknown, apiCall: ApiCallMetad
     const item = exposure[layer];
     return isRecord(item) ? num(item.er) : null;
   };
+  const shares: Shares = { market: er("market"), sector: er("sector"), subsector: er("subsector"), residual: er("residual") };
   const sectorEtf = isRecord(exposure.sector) ? str(exposure.sector.hedge_etf) : null;
-  const sectorName = sectorEtf ? SECTOR_NAMES[sectorEtf] : undefined;
-  const labels: Record<RiskLayer, string> = {
-    market: "Overall market",
-    sector: sectorName ? `${sectorName.charAt(0).toUpperCase()}${sectorName.slice(1)} sector` : "Sector",
-    subsector: "Subsector",
-    residual: "Residual",
-  };
-  const layers: RiskLayer[] = ["market", "sector", "subsector", "residual"];
-  const risk_shares = layers.map((layer) => {
-    const value = er(layer);
-    return { layer, label: labels[layer], share_of_risk_pct: value === null ? null : Math.max(0, pct1(value)) };
-  });
-  const belowZero = layers.filter((layer) => (er(layer) ?? 0) < 0).map((layer) => labels[layer].toLowerCase());
-
-  const notes = [
-    "Shares are of return variance over the trailing year. The overall market share is the stock's total market share; sector is what the sector adds beyond the market, and subsector what the subsector adds beyond both.",
-    "Residual is the part none of these layers explains. It includes company-specific moves and any shared influence the model does not capture.",
-  ];
-  if (belowZero.length > 0) {
-    notes.push(
-      `The estimate for ${belowZero.join(" and ")} was slightly below zero, which means no measurable effect; it is shown as 0, so the shares can add to a little over 100.`,
-    );
-  }
+  const { sectorName, risk_shares, belowZero } = shareRows(shares, sectorEtf);
 
   return {
     ticker,
     data_as_of: asOf(raw),
     ...disclosures(raw),
-    window: "trailing year (252 trading days)",
+    window: WINDOW,
     risk_shares,
-    notes,
-    chart_data: risk_shares.map((s) => ({
-      label: s.label,
-      ticker,
-      layer: s.layer,
-      metric: "explained_risk",
-      value: s.share_of_risk_pct === null ? null : s.share_of_risk_pct / 100,
-      unit: "fraction",
-      series: ticker,
-      color_hint: s.layer,
-    })),
+    notes: [SHARE_NOTE, RESIDUAL_NOTE, ...(belowZero.length > 0 ? [belowZeroNote(belowZero.join(" and "))] : [])],
+    chart_data: shareChart(risk_shares, ticker),
     suggested_chart: "stacked_bar",
-    plain_english: riskSentence(ticker ?? "this stock", sectorName, er),
+    plain_english: riskSentence(ticker ?? "this stock", sectorName, (l) => shares[l]),
+    follow_up_question: FOLLOW_UP_QUESTIONS.riskmodels_decompose.question(ticker),
+    api_call: apiCall,
+  };
+}
+
+/** Shares and risk numbers from the flat metrics of /metrics and /batch/analyze. */
+function fromMetrics(metrics: Rec, sectorEtf: string | null) {
+  const shares: Shares = {
+    market: num(metrics.l3_mkt_er),
+    sector: num(metrics.l3_sec_er),
+    subsector: num(metrics.l3_sub_er),
+    residual: num(metrics.l3_res_er),
+  };
+  const numbers: StockRiskNumbers = {
+    vol_252d_ann: num(metrics.vol_252d_ann),
+    vol_23d: num(metrics.vol_23d),
+    market_beta: num(metrics.l1_mkt_beta),
+  };
+  return { shares, numbers, ...shareRows(shares, sectorEtf) };
+}
+
+/** Everything in `value` except the named keys, so new disclosure fields are never dropped. */
+const without = (value: Rec, keys: Set<string>): Rec =>
+  Object.fromEntries(Object.entries(value).filter(([key]) => !keys.has(key)));
+
+const METRICS_SHAPED_KEYS = new Set(["periodicity", "metrics", "meta"]);
+
+export function stockRiskFromMetrics(raw: unknown, apiCall: ApiCallMetadata): StockRiskResult {
+  const record: Rec = isRecord(raw) ? raw : {};
+  const ticker = str(record.ticker) ?? undefined;
+  const metrics: Rec = isRecord(record.metrics) ? record.metrics : {};
+  const meta: Rec = isRecord(record.meta) ? record.meta : {};
+  const { shares, numbers, sectorName, risk_shares, belowZero } = fromMetrics(metrics, str(meta.sector_etf));
+  return {
+    ticker,
+    data_as_of: asOf(raw),
+    ...without(disclosures(raw), METRICS_SHAPED_KEYS),
+    price_close: num(metrics.price_close),
+    market_cap: num(metrics.market_cap),
+    ...numbers,
+    window: WINDOW,
+    risk_shares,
+    notes: [
+      SHARE_NOTE,
+      RESIDUAL_NOTE,
+      NUMBERS_NOTE,
+      ...(belowZero.length > 0 ? [belowZeroNote(belowZero.join(" and "))] : []),
+    ],
+    plain_english: riskSentence(ticker ?? "this stock", sectorName, (l) => shares[l]),
+    follow_up_question: FOLLOW_UP_QUESTIONS.riskmodels_get_stock_snapshot.question(ticker),
+    api_call: apiCall,
+  };
+}
+
+const BATCH_SHAPED_KEYS = new Set(["ticker", "status", "hedge_ratios", "hedge_levels", "full_metrics", "meta", "returns"]);
+
+export function riskComparisonFromBatch(raw: unknown, apiCall: ApiCallMetadata): RiskComparisonResult {
+  const record: Rec = isRecord(raw) ? raw : {};
+  const results: Rec = isRecord(record.results) ? record.results : {};
+  const metadata: Rec = isRecord(record._metadata) ? record._metadata : {};
+  const stocks: RiskComparisonStock[] = [];
+  const errors: Rec[] = [];
+  const chart_data: ChartDatum[] = [];
+  const below: string[] = [];
+  const sentences: string[] = [];
+
+  for (const [key, value] of Object.entries(results)) {
+    if (!isRecord(value)) continue;
+    const ticker = str(value.ticker) ?? key.toUpperCase();
+    if (value.status === "error" || !isRecord(value.full_metrics)) {
+      errors.push({ ticker, ...without(value, BATCH_SHAPED_KEYS) });
+      continue;
+    }
+    // Not `meta.sector_etf`: the route fills that with XLK when a stock has no sector ETF.
+    const l2 = isRecord(value.hedge_levels) && isRecord(value.hedge_levels.L2) ? value.hedge_levels.L2 : {};
+    const sectorEtf = isRecord(l2.hedge_etfs) ? str(l2.hedge_etfs.sector) : null;
+    const { numbers, risk_shares, belowZero } = fromMetrics(value.full_metrics, sectorEtf);
+    stocks.push({
+      ticker,
+      data_as_of: str(value.full_metrics.date) ?? undefined,
+      ...without(value, BATCH_SHAPED_KEYS),
+      ...numbers,
+      risk_shares,
+    });
+    chart_data.push(...shareChart(risk_shares, ticker));
+    if (belowZero.length > 0) below.push(`${ticker} (${belowZero.join(" and ")})`);
+    const [market, , , residual] = risk_shares.map((s) => s.share_of_risk_pct);
+    if (market != null && residual != null) {
+      sentences.push(`${ticker}: ${market}% overall market, ${residual}% residual`);
+    }
+  }
+
+  return {
+    data_as_of: str(metadata.data_as_of) ?? undefined,
+    window: WINDOW,
+    stocks,
+    errors,
+    notes: [SHARE_NOTE, RESIDUAL_NOTE, NUMBERS_NOTE, ...(below.length > 0 ? [belowZeroNote(below.join(", "))] : [])],
+    chart_data,
+    suggested_chart: "grouped_bar",
+    plain_english:
+      sentences.length > 0
+        ? `Share of each stock's risk over the past year. ${sentences.join("; ")}. The rest is sector and subsector. This describes the past year and is not a forecast.`
+        : "No risk split was returned for these tickers.",
+    ...(stocks.length > 0 ? { follow_up_question: FOLLOW_UP_QUESTIONS.riskmodels_compare.question() } : {}),
     api_call: apiCall,
   };
 }

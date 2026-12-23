@@ -23,9 +23,13 @@ import type {
 import { runWhitepaperExample } from "./whitepaper.js";
 import {
   hedgePlanFromDecompose,
+  riskComparisonFromBatch,
   riskCompositionFromDecompose,
+  stockRiskFromMetrics,
   type HedgePlanResult,
+  type RiskComparisonResult,
   type RiskCompositionResult,
+  type StockRiskResult,
 } from "./risk-and-hedge.js";
 
 const DEFAULT_BASE_URL = "https://riskmodels.app/api";
@@ -126,6 +130,27 @@ export class RiskModelsClient {
     const body = { ticker: ticker.trim().toUpperCase() };
     const { raw, apiCall } = await this.request("POST", "/decompose", { body });
     return riskCompositionFromDecompose(raw, apiCallWithLineage(raw, apiCall));
+  }
+
+  /** One stock's latest risk shares, volatility, market beta, price and market cap, with no hedge data. */
+  async stockRisk(ticker: string): Promise<StockRiskResult> {
+    const { raw, apiCall } = await this.request("GET", `/metrics/${encodeURIComponent(ticker.trim().toUpperCase())}`);
+    return stockRiskFromMetrics(raw, apiCallWithLineage(raw, apiCall));
+  }
+
+  /** Risk shares, volatility and market beta for 2 or more stocks, with no hedge data. */
+  async compareRisk(tickers: string[]): Promise<RiskComparisonResult> {
+    const body = {
+      tickers: tickers.map((ticker) => ticker.trim().toUpperCase()).filter(Boolean),
+      metrics: ["full_metrics"],
+      years: 1,
+      format: "json",
+    };
+    if (body.tickers.length < 2) {
+      throw new Error("compareRisk requires at least two tickers");
+    }
+    const { raw, apiCall } = await this.request("POST", "/batch/analyze", { body });
+    return riskComparisonFromBatch(raw, apiCallWithLineage(raw, apiCall));
   }
 
   /** ETF positions that offset the stock at each hedge level, with market, sector and subsector weights. */

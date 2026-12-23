@@ -1,6 +1,6 @@
 # RiskModels_API Backlog — OPEN items only
 
-**Id prefix:** `RMAPI` · **Next id:** `RMAPI-70`
+**Id prefix:** `RMAPI` · **Next id:** `RMAPI-71`
 
 **If it is in this file, it is open.** Closed work moves to `LEDGER.md` in the PR that closes it — the PR body says
 `Backlog: closes RMAPI-n` (or `Backlog: none`), and the same diff cuts the item and appends
@@ -359,3 +359,14 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
 1. `sdk/riskmodels/portfolio_math.py` and `exposure_history.py`: keep submitted weights and return no total volatility when a non-zero position is missing.
 2. The published risk-snapshot schema says `per_ticker` is an array; the response is an object keyed by ticker.
 3. The OpenAPI text says the snapshot PNG always returns 501; it returns 200 when rendering is enabled.
+
+## RMAPI-70 · Follow-up questions on the remaining MCP tools (2026-12-22)
+
+**Impact:** IMPROVEMENT · an answer can point to the next useful question; today only the three stock risk answers do (`packages/riskmodels-sdk/src/follow-up-questions.ts`).
+**Needs:** nothing for steps 1 and 2; step 3 after usage of the first three is read
+
+1. Record the MCP tool name with each billed call. `riskmodels_decompose` and `riskmodels_hedge` both bill as `POST /decompose`, so a hedge call that follows a risk answer cannot be told apart.
+2. Add questions where the next tool is one step deeper and costs $0.05 or less: a single stock match in `riskmodels_search`, `riskmodels_get_rankings` and `riskmodels_get_fundamentals` ("Where does NVDA's risk come from?"), `riskmodels_get_peers` ("How do NVDA and its two closest peers compare on risk?") and `riskmodels_get_returns` ("How much of NVDA's return came from the market and its sector?").
+3. Then fund and filer answers (difference from a benchmark). None on hedge answers, the residual signal, linked positions or identity lookups.
+4. Remove the field if it leads Claude to run hedges nobody asked for, or if it adds no follow-on use. Checked in fresh chats on 2026-12-22, 20 with the field and 20 without: unrequested hedge calls were 2 of 20 in each.
+5. Two starting prompts still ask for hedge data in a first answer: `FIRST_LIVE_PROMPT_REST` and `follow_whitepaper`.
