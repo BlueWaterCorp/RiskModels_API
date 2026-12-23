@@ -561,13 +561,16 @@ export async function computePortfolioExposure(
 
   const hasNetExposure = (d: { value_usd: number }) => isNetPosition(d.value_usd, inputGross);
   // Tickers of one model security that offset exactly leave no exposure unmodelled,
-  // even when that security could not be modelled.
+  // even when that security could not be modelled. Only floating-point error counts
+  // as zero here, measured against the group's own size and not the whole book.
+  const offsetsExactly = (g: { names: string[]; value_usd: number }) =>
+    Math.abs(g.value_usd) <= 1e-12 * g.names.reduce((sum, t) => sum + Math.abs(submittedValue(t)), 0);
   const offsetting = new Set(
     [
       ...[...stocksBySymbol.values()].map((s) => ({ names: s.tickers, value_usd: s.value })),
       ...[...directLabels].map(([key, labels]) => ({ names: [...labels], value_usd: direct.get(key)!.value })),
     ]
-      .filter((g) => g.names.length > 1 && !hasNetExposure(g))
+      .filter((g) => g.names.length > 1 && offsetsExactly(g))
       .flatMap((g) => g.names),
   );
   const partial = dropped.some((d) => !offsetting.has(d.ticker) && hasNetExposure(d)) || opts.droppedOnTransition?.some(hasNetExposure) || result.partial;

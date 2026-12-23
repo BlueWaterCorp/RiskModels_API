@@ -268,8 +268,8 @@ describe("computePortfolioExposure (loader)", () => {
   it("an offsetting pair of one unpriced fund leaves total volatility; a net position does not", async () => {
     // HYG has gaps in the window; HYGOLD stands for its former name.
     registry.HYGOLD = { ...registry.HYG, ticker: "HYGOLD", modelled_ticker: "HYG" };
-    const run = (old: number): Promise<any> => computePortfolioExposure(
-      [{ ticker: "NVDA", value: 50_000 }, { ticker: "HYG", value: 10_000 }, { ticker: "HYGOLD", value: old }],
+    const run = (old: number, hyg = 10_000): Promise<any> => computePortfolioExposure(
+      [{ ticker: "NVDA", value: 50_000 }, { ticker: "HYG", value: hyg }, { ticker: "HYGOLD", value: old }],
       { lookbackDays: 252 },
     );
     try {
@@ -280,6 +280,10 @@ describe("computePortfolioExposure (loader)", () => {
       const net = await run(-4_000);
       expect(net.partial).toBe(true);
       expect(net.risk.total.daily_vol_usd).toBeNull();
+      // One dollar left over is a position, however large the two sides are.
+      const dollar = await run(-999_999_999, 1_000_000_000);
+      expect(dollar.partial).toBe(true);
+      expect(dollar.risk.total.daily_vol_usd).toBeNull();
     } finally {
       delete registry.HYGOLD;
     }
