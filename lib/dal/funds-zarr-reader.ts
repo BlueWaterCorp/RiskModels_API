@@ -3406,14 +3406,16 @@ async function computeEtfHoldingsTopN(
   const teoIdx = teos.length - 1;
   const teo = teos[teoIdx]!;
 
-  const [adjMv, aumReported, aumErm3, listedValue, availStrings] = await Promise.all([
+  const [adjMv, aumReported, latestMatched, listedValue, availStrings] = await Promise.all([
     readFloatAtTeo(grp, "adj_mv", teoIdx, symbols.length),
     readScalarAtTeo(grp, "aum_reported", teoIdx),
-    readScalarAtTeo(grp, "aum_erm3", teoIdx),
+    // Throws on a transport error, so a failed read is never cached as "no coverage".
+    readOptionalNumericScalarAtTeo(grp, "aum_erm3", teoIdx),
     readFloatSlice1d(grp, "listed_value", 0, teos.length),
     readDatetimeVarStrings(grp, "availability_date"),
   ]);
   if (!adjMv) return null;
+  const aumErm3 = latestMatched ?? null;
 
   const groupAttrs = (grp.attrs ?? {}) as Record<string, unknown>;
   const sponsor = typeof groupAttrs.sponsor === "string" ? groupAttrs.sponsor : null;
@@ -3435,7 +3437,7 @@ async function computeEtfHoldingsTopN(
   const availability_date =
     availStrings && availStrings[teoIdx] ? availStrings[teoIdx]! : null;
   const coverage = await etfListedCoverage(teos, listedValue, async (i) =>
-    i === teoIdx ? aumErm3 : readScalarAtTeo(grp, "aum_erm3", i),
+    i === teoIdx ? aumErm3 : ((await readOptionalNumericScalarAtTeo(grp, "aum_erm3", i)) ?? null),
   );
 
   const top = holdings.slice(0, safeN);

@@ -39,4 +39,9 @@ describe("etfListedCoverage", () => {
     const zero = await etfListedCoverage(["2026-12-18", "2026-12-21"], [EFA.listed, 0], at([EFA.matched, 0]));
     expect(zero).toEqual({ listed_value: 0, coverage_pct: null, coverage_as_of: "2026-12-21" });
   });
+
+  it("fails the request when the matched value cannot be read, so nothing is cached", async () => {
+    const down = async () => { throw new Error("storage unavailable"); };
+    await expect(etfListedCoverage(["2026-12-21"], [EFA.listed], down)).rejects.toThrow("storage unavailable");
+  });
 });

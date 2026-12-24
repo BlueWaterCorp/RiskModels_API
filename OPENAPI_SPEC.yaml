@@ -12837,7 +12837,7 @@ paths:
                     type: string
                     format: date
                     nullable: true
-                    description: Date coverage was measured. Earlier than `report_date` when the latest day repeats an earlier book.
+                    description: Date of the listed book behind `coverage_pct`. Earlier than `report_date` when the latest day repeats an earlier book.
                   n_total_holdings: { type: integer }
         "404":
           description: Ticker is on no ETF list (`code` = symbol_not_found).
@@ -12869,7 +12869,7 @@ paths:
 
         **Known issue (2026-12-22):** do not use the holdings of ETFs that hold mainly non-US stocks. In affected
         ETFs, foreign listings are matched to an unrelated US-listed security with the same ticker: in the books of
-        2026-12-21, Roper Technologies appears as 63% of EWL and 5.7% of EFA, and Autoliv as 27% of EWG. In FXI, a cash
+        2026-12-21, Roper Technologies appears as 63% of EWL and 5.7% of EFA, and Autoliv as 27% of EWG (shares of the matched holdings). In FXI, a cash
         line is matched to AMTD Digital (HKD), the only holding returned. IEFA, IEMG, EEM, EFV and EWQ are also
         affected. A correction is in progress.
 
@@ -12938,7 +12938,7 @@ paths:
                     type: string
                     format: date
                     nullable: true
-                    description: Date coverage was measured. Earlier than `report_date` when the latest day repeats an earlier book.
+                    description: Date of the listed book behind `coverage_pct`. Earlier than `report_date` when the latest day repeats an earlier book.
                   n_holdings_returned: { type: integer }
                   n_total_holdings: { type: integer }
                   holdings:
