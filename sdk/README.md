@@ -362,4 +362,6 @@ Named SDK contributors are listed in **`riskmodels/contributors.py`** and appear
 
 ## License
 
-Proprietary — same terms as RiskModels API access.
+The SDK code is licensed under [Apache 2.0](https://github.com/BlueWaterCorp/RiskModels_API/blob/main/sdk/LICENSE).
+
+The license covers the code only. Data returned by the RiskModels API, and use of the RiskModels service, are governed by the [API Terms](https://github.com/BlueWaterCorp/RiskModels_API/blob/main/API_TERMS.md). The bundled Charter and Inter fonts keep their own licenses, in `riskmodels/snapshots/fonts/`.

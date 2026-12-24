@@ -1,0 +1,13 @@
+riskmodels-py
+Copyright 2026 Blue Water Macro Corp. and contributors
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+This license covers the SDK code. It does not cover data returned by the
+RiskModels API or use of the RiskModels service, which are governed by the
+RiskModels API Terms:
+https://github.com/BlueWaterCorp/RiskModels_API/blob/main/API_TERMS.md
+
+Bundled fonts in riskmodels/snapshots/fonts keep their own licenses:
+- Charter: LICENSE-Charter-Bitstream.txt
+- Inter and InterTabular: LICENSE-Inter-OFL.txt (SIL Open Font License 1.1)
