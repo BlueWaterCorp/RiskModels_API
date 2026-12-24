@@ -8,7 +8,7 @@ an ETF.
 |:--|:--|:--|
 | `cascade` | The fund is a hedge leg in the ERM3 cascade: SPY, the 11 sector ETFs, and the subsector ETFs. | Hedge ratios and hedge trades in `/metrics`, `/hedge-basket`, `/portfolio/exposure` |
 | `priced` | The fund has daily returns in the ETF return store, from `priced_from`. | `/ticker-returns`, ETF covariance and beta to SPY in `/portfolio/exposure` |
-| `holdings` | The fund has look-through holdings, as of `holdings_as_of`. | `/data/etf/{ticker}/holdings`, `/data/etf/{ticker}/portfolio`, benchmark fit |
+| `holdings` | The fund has at least one look-through holding on its latest date, `holdings_as_of`. | `/data/etf/{ticker}/holdings`, `/data/etf/{ticker}/portfolio`, benchmark fit |
 
 `factor_role` is one of `market`, `sector`, `subsector`, `style`,
 `macro:<factor>` or `none`.

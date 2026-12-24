@@ -3569,7 +3569,7 @@ components:
         cascade: { type: boolean, description: "Hedge leg in the ERM3 SPY / sector / subsector cascade." }
         priced: { type: boolean, description: "Daily returns in the ETF return store: /ticker-returns, covariance, beta to SPY." }
         priced_from: { type: string, format: date, nullable: true, description: First date with a daily return. }
-        holdings: { type: boolean, description: "Look-through holdings: /data/etf/{ticker}/holdings, benchmark fit." }
+        holdings: { type: boolean, description: "Look-through holdings on the latest date: /data/etf/{ticker}/holdings, benchmark fit. False when the latest book has no holding we cover." }
         holdings_as_of: { type: string, format: date, nullable: true, description: "Latest holdings report date (/data/etf/{ticker} only; null in lists)." }
         factor_role:
           type: string

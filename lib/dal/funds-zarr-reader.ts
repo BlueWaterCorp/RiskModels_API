@@ -57,6 +57,7 @@ import type { AbsolutePath, Readable } from "@zarrita/storage";
 import type { Group } from "zarrita";
 
 import { lookupBenchmarkAlias } from "@/lib/dal/benchmark-catalog";
+import { lookupEtfTicker } from "@/lib/dal/etf-catalog";
 import {
   applyScrubToFilerHoldings,
   applyScrubToHoldings,
@@ -3288,9 +3289,9 @@ async function computeSyntheticEntityMeta(
 // same as the fund path), so every returned holding is in-ERM3 by construction.
 // ===========================================================================
 
-/** ticker → bw_etf_id, per the per-entity-id convention. */
+/** ticker → bw_etf_id. The catalog first: a renamed fund keeps its first id (SPYM is BW-ETF-SPLG). */
 export function tickerToBwEtfId(ticker: string): string {
-  return `BW-ETF-${ticker.trim().toUpperCase()}`;
+  return lookupEtfTicker(ticker) ?? `BW-ETF-${ticker.trim().toUpperCase()}`;
 }
 
 async function openEtfZarrGroup(
@@ -3303,6 +3304,48 @@ async function openEtfZarrGroup(
     `bw_etf_id/${bwEtfId}/${basename}`,
     "ZARR_ETFS_GCS_PREFIX",
   );
+}
+
+/**
+ * Whether each ETF holds anything we cover on the last date of its store — the rule `/holdings` answers by.
+ * `aum_erm3` there is above 0 exactly when a holding is. `null` = could not be read; callers keep what they knew.
+ */
+export async function readEtfCurrentHoldingsFlags(
+  bwEtfIds: readonly string[],
+): Promise<Record<string, boolean | null>> {
+  const ids = [...new Set(bwEtfIds)].sort();
+  const ck = generateCacheKey("funds_zarr", "etf_current_holdings", { ids: ids.join(",") });
+  return withZarrCache(
+    ck,
+    async () => {
+      const out: Record<string, boolean | null> = {};
+      const queue = [...ids];
+      const worker = async () => {
+        for (let id = queue.pop(); id !== undefined; id = queue.pop()) {
+          out[id] = await readEtfHoldsAnything(id).catch(() => null);
+        }
+      };
+      await Promise.all(Array.from({ length: ETF_FLAG_CONCURRENCY }, worker));
+      return out;
+    },
+    {
+      emptyValue: {},
+      ttl: FUNDS_ZARR_DAILY_SURFACE_TTL,
+      cacheable: (flags) => Object.values(flags).every((v) => v !== null),
+    },
+  );
+}
+
+const ETF_FLAG_CONCURRENCY = 32;
+
+async function readEtfHoldsAnything(bwEtfId: string): Promise<boolean | null> {
+  const grp = await openEtfZarrGroup(bwEtfId, "ds_ph.zarr");
+  if (!grp) return null;
+  const arr = await open.v2(grp.resolve("aum_erm3"), { kind: "array" });
+  const n = arr.shape[0];
+  if (!n) return false;
+  const value = decodeNumericCells((await get(arr, [slice(n - 1, n)]))?.data)?.[0];
+  return value != null && value > 0;
 }
 
 export interface EtfHolding {

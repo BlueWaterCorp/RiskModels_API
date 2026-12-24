@@ -7,9 +7,10 @@
  *             fallback when that store is unreachable)
  *   priced    daily returns in the ETF return store (ds_etf symbol axis) —
  *             what /ticker-returns, covariance and beta to SPY can use
- *   holdings  look-through holdings in the committed catalog
- *             (mcp/data/etf_master.json) — /data/etf/{ticker}/holdings,
- *             benchmark fit
+ *   holdings  in the committed catalog (mcp/data/etf_master.json) and with at
+ *             least one covered holding on the store's last date —
+ *             /data/etf/{ticker}/holdings, benchmark fit. A store that cannot
+ *             be read keeps the catalog's answer.
  *
  * Optional: `mcp/data/etf_register.json` (ERM3 register mirror) when present
  * adds funds, names, factor roles (style, macro:<factor>) and identifiers. Its
@@ -26,6 +27,7 @@ import { existsSync, readFileSync } from "fs";
 import { join } from "path";
 import { listEtfEntries } from "@/lib/dal/etf-catalog";
 import { etfCurrentTicker } from "@/lib/dal/etf-renames";
+import { readEtfCurrentHoldingsFlags } from "@/lib/dal/funds-zarr-reader";
 import { readCascadeEtfSets, readEtfStoreIndex } from "@/lib/dal/zarr-reader";
 import { ETF_FACTOR_REGISTRY } from "@/lib/risk/etf-factor-classification";
 
@@ -158,9 +160,12 @@ function normalizeRole(role: string | null | undefined): EtfFactorRole | null {
 
 export async function buildEtfUniverse(): Promise<EtfUniverse> {
   const catalog = listEtfEntries();
-  const [store, cascade] = await Promise.all([
+  const [store, cascade, held] = await Promise.all([
     readEtfStoreIndex().catch(() => null),
     readCascadeEtfSets().catch(() => null),
+    readEtfCurrentHoldingsFlags(catalog.map((e) => e.bw_etf_id)).catch(
+      (): Record<string, boolean | null> => ({}),
+    ),
   ]);
   const register = loadRegister();
 
@@ -198,7 +203,7 @@ export async function buildEtfUniverse(): Promise<EtfUniverse> {
   for (const e of catalog) {
     const r = row(e.ticker);
     r.name = e.name ?? r.name;
-    r.capabilities.holdings = true;
+    r.capabilities.holdings = held[e.bw_etf_id] !== false;
     r.identifiers.bw_etf_id = e.bw_etf_id;
   }
 

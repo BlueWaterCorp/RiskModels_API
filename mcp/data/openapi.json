@@ -4442,7 +4442,7 @@
           },
           "holdings": {
             "type": "boolean",
-            "description": "Look-through holdings: /data/etf/{ticker}/holdings, benchmark fit."
+            "description": "Look-through holdings on the latest date: /data/etf/{ticker}/holdings, benchmark fit. False when the latest book has no holding we cover."
           },
           "holdings_as_of": {
             "type": "string",
