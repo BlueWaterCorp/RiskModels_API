@@ -12765,11 +12765,13 @@ paths:
         Funds with holdings also carry the latest knowledge-mode metrics — registry-level
         metadata (`portfolio_id`, `source_kind`, `teo_frequency`, `sponsor`) and the latest
         aggregate metrics from the canonical PortfolioSurface zarr (`aum_reported`,
-        `aum_erm3`, `coverage_pct`, `n_total_holdings`, `report_date`, `availability_date`).
+        `aum_erm3`, `listed_value`, `coverage_pct`, `coverage_as_of`, `n_total_holdings`, `report_date`,
+        `availability_date`).
         For State Street (SPDR) funds and QQQ, `aum_reported`, `aum_erm3` and `adj_mv` are currently
         percentages of the fund, not dollars. For CGHY, CNYA, EFNL, EWT, EWY, INDY, JPXN, KSA, QAT, THD and TUR
-        `aum_reported` is currently negative or far too small, which makes `coverage_pct` null or unreliable. A
-        `coverage_pct` of 1 does not establish that every holding is present. In some ETFs that hold
+        `aum_reported` is currently negative or far too small. `coverage_pct` is the share of the fund's listed
+        value matched to a security we cover; many ETFs of non-US stocks are well under half. Holding weights
+        are shares of the matched part only, so read them with `coverage_pct`. In some ETFs that hold
         mainly non-US stocks, incorrect security matches make `aum_erm3`, `coverage_pct` and `n_total_holdings`
         unreliable; see the known issue on `/data/etf/{ticker}/holdings`.
         Bitemporal lineage on response headers — never collapsed: `X-Data-As-Of`
@@ -12817,10 +12819,25 @@ paths:
                   availability_date: { type: string, format: date, nullable: true }
                   aum_reported: { type: number, nullable: true }
                   aum_erm3: { type: number, nullable: true }
+                  listed_value:
+                    type: number
+                    nullable: true
+                    description: >
+                      Value of every row in the sponsor's file on `coverage_as_of`, matched or not. Same unit as
+                      `aum_erm3`.
                   coverage_pct:
                     type: number
                     nullable: true
-                    description: aum_erm3 / aum_reported — in-ERM3 share of the resolved sleeve.
+                    description: >
+                      Share of the fund's listed value matched to a security we cover: matched value / `listed_value`,
+                      both on `coverage_as_of`. The `aum_erm3` returned here is on `report_date`, so when the two dates
+                      differ, use this field rather than dividing. A fraction, so 0.28 is 28%. Slightly above 1 is
+                      possible when the file has a negative row. Null when it cannot be measured.
+                  coverage_as_of:
+                    type: string
+                    format: date
+                    nullable: true
+                    description: Date coverage was measured. Earlier than `report_date` when the latest day repeats an earlier book.
                   n_total_holdings: { type: integer }
         "404":
           description: Ticker is on no ETF list (`code` = symbol_not_found).
@@ -12903,10 +12920,25 @@ paths:
                   availability_date: { type: string, format: date, nullable: true }
                   aum_reported: { type: number, nullable: true }
                   aum_erm3: { type: number, nullable: true }
+                  listed_value:
+                    type: number
+                    nullable: true
+                    description: >
+                      Value of every row in the sponsor's file on `coverage_as_of`, matched or not. Same unit as
+                      `aum_erm3`.
                   coverage_pct:
                     type: number
                     nullable: true
-                    description: aum_erm3 / aum_reported — in-ERM3 share of the resolved sleeve.
+                    description: >
+                      Share of the fund's listed value matched to a security we cover: matched value / `listed_value`,
+                      both on `coverage_as_of`. The `aum_erm3` returned here is on `report_date`, so when the two dates
+                      differ, use this field rather than dividing. A fraction, so 0.28 is 28%. Slightly above 1 is
+                      possible when the file has a negative row. Null when it cannot be measured.
+                  coverage_as_of:
+                    type: string
+                    format: date
+                    nullable: true
+                    description: Date coverage was measured. Earlier than `report_date` when the latest day repeats an earlier book.
                   n_holdings_returned: { type: integer }
                   n_total_holdings: { type: integer }
                   holdings:
