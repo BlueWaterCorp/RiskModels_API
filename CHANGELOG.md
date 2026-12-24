@@ -2,7 +2,7 @@
 
 ## 2026-12-24 — Python SDK licensed under Apache 2.0
 
-- The Python SDK (`riskmodels-py`) code is licensed under Apache 2.0, like the rest of this repository. The package metadata changes with the next PyPI release. API data and use of the service stay under the API Terms, and the bundled fonts keep their own licenses.
+- The Python SDK (`riskmodels-py`) code is licensed under Apache 2.0, matching the repository's top-level license. The package metadata changes with the next PyPI release. API data and use of the service stay under the API Terms, and the bundled fonts keep their own licenses.
 
 ## 2026-12-24 — ETF list and SPYM holdings
 
