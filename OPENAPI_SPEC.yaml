@@ -13232,11 +13232,14 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
-          description: Unknown benchmark, or no surface for the subject/benchmark (or no cap/cell data for a custom bench).
+          description: >
+            Unknown benchmark, or no surface for the subject/benchmark (or no cap/cell data for a custom bench). Without
+            `as_of`, `code` is `etf_no_current_holdings` when the subject is an ETF whose latest holdings include no
+            security we cover.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/EtfHoldingsError"
         "409":
           description: Benchmark is under development (readiness gate, pre-billing).
           content:
