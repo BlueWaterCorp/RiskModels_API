@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-24 — Python SDK licensed under Apache 2.0
+
+- The Python SDK (`riskmodels-py`) code is licensed under Apache 2.0, like the rest of this repository. The package metadata changes with the next PyPI release. API data and use of the service stay under the API Terms, and the bundled fonts keep their own licenses.
+
 ## 2026-12-22 — Two portfolio fixes
 
 - `POST /portfolio/exposure`: a book holding a renamed ETF under both names (SPLG and SPYM) dropped one of them as having no return history. The two are now one position under the current name, with a `share_class_netted` warning naming both when the fund is modelled. Tickers of one security that offset exactly no longer make total volatility unavailable when that security cannot be modelled.
