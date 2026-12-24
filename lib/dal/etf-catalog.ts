@@ -106,7 +106,7 @@ export function lookupEtfTicker(input: string): string | null {
   const cat = _load();
   const key = (input ?? "").trim().toLowerCase();
   if (!key) return null;
-  if (cat.aliases[key]) return cat.aliases[key];
+  if (Object.hasOwn(cat.aliases, key)) return cat.aliases[key]!;
   // ERM3-68: one fund, two tickers. The holdings id stays the old one (BW-ETF-SPLG) after the rename.
   for (const p of etfRenamePartners(key)) {
     const hit = cat.aliases[p.toLowerCase()];

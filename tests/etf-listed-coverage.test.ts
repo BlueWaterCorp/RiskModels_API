@@ -59,5 +59,6 @@ describe("ETF store id", () => {
   it("follows the convention for a ticker that is not in the catalog", () => {
     expect(tickerToBwEtfId("zzzzq")).toBe("BW-ETF-ZZZZQ");
     expect(resolveSubjectId("BW-ETF-IVV")).toBe("BW-ETF-IVV");
+    expect(tickerToBwEtfId("constructor")).toBe("BW-ETF-CONSTRUCTOR");
   });
 });

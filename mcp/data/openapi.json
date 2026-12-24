@@ -18612,7 +18612,7 @@
                             "type": "string",
                             "nullable": true,
                             "example": "BW-ETF-IVV",
-                            "description": "Null for funds without holdings."
+                            "description": "Null for funds not in the holdings catalog. An id does not mean current holdings; see `capabilities.holdings`."
                           },
                           "ticker": {
                             "type": "string",
@@ -18749,6 +18749,10 @@
                         },
                         "cascade_store": {
                           "type": "boolean"
+                        },
+                        "holdings_store": {
+                          "type": "boolean",
+                          "description": "False when some fund's latest book could not be read; `holdings` is then true for that fund if it is in the catalog."
                         },
                         "register": {
                           "type": "boolean"

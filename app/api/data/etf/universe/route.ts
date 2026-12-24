@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import {
   getEtfUniverse,
+  isPartialEtfUniverse,
   matchesCapabilityFilter,
   parseCapabilityFilter,
   ETF_REASON_CODES,
@@ -39,6 +40,6 @@ export async function GET(request: NextRequest) {
       built_at: u.built_at,
       results,
     },
-    { headers: { "Cache-Control": "public, max-age=300, s-maxage=3600" } },
+    { headers: { "Cache-Control": `public, max-age=300, s-maxage=${isPartialEtfUniverse(u) ? 300 : 3600}` } },
   );
 }

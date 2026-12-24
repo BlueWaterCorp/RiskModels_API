@@ -3429,6 +3429,8 @@ export async function readEtfHoldingsTopN(
   // Scrub outside the cache boundary — see readFundHoldingsTopN.
   return {
     ...snapshot,
+    // A renamed fund's two tickers share one cached snapshot; answer with the one asked for.
+    ticker: ticker.trim().toUpperCase(),
     holdings: await applyScrubToHoldings(snapshot.holdings),
   };
 }

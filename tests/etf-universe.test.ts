@@ -40,10 +40,12 @@ import {
   classifyEmptyEtfReturns,
   figiFrom,
   getEtfUniverseRow,
+  isPartialEtfUniverse,
   matchesCapabilityFilter,
   parseCapabilityFilter,
   safeBwSymId,
 } from "@/lib/dal/etf-universe";
+import { listEtfEntries } from "@/lib/dal/etf-catalog";
 
 beforeEach(() => {
   delete process.env.RM_ETF_RENAME_SPLG_SPYM;
@@ -116,6 +118,14 @@ describe("holdings follows the latest book", () => {
     expect(by.get("EWJ")!.identifiers.bw_etf_id).toBe("BW-ETF-EWJ");
     expect(by.get("EFA")!.capabilities.holdings).toBe(true);
     expect(by.get("IVV")!.capabilities.holdings).toBe(true);
+  });
+
+  it("marks the build partial while any book is unread, so it is not kept for the full hour", async () => {
+    expect(isPartialEtfUniverse(await buildEtfUniverse())).toBe(true);
+    readEtfCurrentHoldingsFlags.mockImplementationOnce(async () =>
+      Object.fromEntries(listEtfEntries().map((e) => [e.bw_etf_id, true])),
+    );
+    expect(isPartialEtfUniverse(await buildEtfUniverse())).toBe(false);
   });
 
   it("keeps the catalog answer when the stores cannot be reached", async () => {

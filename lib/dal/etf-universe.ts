@@ -66,6 +66,8 @@ export interface EtfUniverse {
     catalog: boolean;
     priced_store: boolean;
     cascade_store: boolean;
+    /** Every listed fund's latest book was read; false = `holdings` fell back to the catalog for some. */
+    holdings_store: boolean;
     register: boolean;
   };
   built_at: string;
@@ -263,10 +265,16 @@ export async function buildEtfUniverse(): Promise<EtfUniverse> {
       catalog: catalog.length > 0,
       priced_store: store !== null,
       cascade_store: cascade !== null,
+      holdings_store: catalog.every((e) => held[e.bw_etf_id] != null),
       register: register !== null,
     },
     built_at: new Date().toISOString(),
   };
+}
+
+/** An input could not be read, so the build is retried after 5 minutes and must not be cached for longer. */
+export function isPartialEtfUniverse(u: EtfUniverse): boolean {
+  return !u.sources.priced_store || !u.sources.cascade_store || !u.sources.holdings_store;
 }
 
 let _cache: { at: number; promise: Promise<EtfUniverse> } | null = null;
@@ -276,7 +284,7 @@ export function getEtfUniverse(): Promise<EtfUniverse> {
   const now = Date.now();
   if (_cache && now - _cache.at < UNIVERSE_TTL_MS) return _cache.promise;
   const promise = buildEtfUniverse().then((u) => {
-    if (!u.sources.priced_store || !u.sources.cascade_store) {
+    if (isPartialEtfUniverse(u)) {
       // Retry sooner than the full TTL.
       if (_cache) _cache.at = Date.now() - UNIVERSE_TTL_MS + 5 * 60 * 1000;
     }
