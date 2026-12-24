@@ -3627,6 +3627,16 @@ components:
         refusal:
           $ref: "#/components/schemas/TickerRefusal"
 
+    EtfHoldingsError:
+      type: object
+      properties:
+        error: { type: string, example: No covered holdings }
+        code:
+          type: string
+          description: Present when the ETF is known but its latest holdings include no security we cover.
+          enum: [etf_no_current_holdings]
+        message: { type: string }
+
     ErrorResponse:
       type: object
       properties:
@@ -12969,7 +12979,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/EtfHoldingsError"
 
   /data/etf/{ticker}/portfolio:
     get:
@@ -13019,7 +13029,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/EtfHoldingsError"
+        "503":
+          description: The latest holdings could not be checked. Retry after a minute.
 
   /data/benchmark/{id}:
     get:

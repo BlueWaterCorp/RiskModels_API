@@ -3,7 +3,7 @@
 ## 2026-12-24 — ETFs with no covered holdings say so
 
 - `GET /data/etf/{ticker}/portfolio` no longer returns old history for an ETF whose latest holdings include no security we cover. EWJ's series ended in January 2019 with no warning.
-- For these ETFs, `/portfolio` and `/holdings` return 404 with `code: etf_no_current_holdings` and a message that the ETF is known but has no covered holdings.
+- For these ETFs, `/portfolio`, `/holdings` and a current benchmark fit return 404 with `code: etf_no_current_holdings` and a message that the ETF is known but has no covered holdings.
 
 ## 2026-12-24 — Python SDK licensed under Apache 2.0
 

@@ -11,6 +11,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("@/lib/dal/funds-zarr-reader", () => ({
   readBenchmarkSurface: vi.fn(),
   computeBenchmarkFit: vi.fn(),
+  tickerToBwEtfId: (t: string) => `BW-ETF-${t.trim().toUpperCase()}`,
+  // Published flags of 2026-12-21: EWJ holds nothing on its last date.
+  readEtfCurrentHoldingsFlags: async (ids: string[]) =>
+    Object.fromEntries(ids.map((id) => [id, id === "BW-ETF-EWJ" ? false : null])),
   // Static-id resolution stand-in: BW-BENCH-* passes through, "NOPE" stays
   // unresolvable (404 path), anything else maps to a resolved id.
   resolveBenchmarkId: (s: string) => {
@@ -140,5 +144,22 @@ describe("GET /api/data/benchmark-fit", () => {
     mockFit.mockResolvedValue(null);
     const res = await getBenchmarkFit(req("http://x/api/data/benchmark-fit?subject=BW-FUND-ZZZ&benchmark=NOPE"));
     expect(res.status).toBe(404);
+  });
+});
+
+describe("GET /api/data/benchmark-fit — an ETF with no covered holdings", () => {
+  const code = async (q: string) => {
+    mockFit.mockResolvedValue(null);
+    const res = await getBenchmarkFit(req(`http://x/api/data/benchmark-fit?${q}`));
+    expect(res.status).toBe(404);
+    return (await res.json()).code;
+  };
+
+  it("says so for the ticker and the id, and keeps the generic answer otherwise", async () => {
+    expect(await code("subject=EWJ&benchmark=SPY")).toBe("etf_no_current_holdings");
+    expect(await code("subject=BW-ETF-EWJ&benchmark=SPY")).toBe("etf_no_current_holdings");
+    expect(await code("subject=EWJ&benchmark=NOPE")).toBeUndefined();
+    expect(await code("subject=EWJ&benchmark=SPY&as_of=2001-01-01")).toBeUndefined();
+    expect(await code("subject=BW-FUND-X&benchmark=SPY")).toBeUndefined();
   });
 });

@@ -73,10 +73,11 @@ describe("GET /api/data/etf/:ticker/portfolio", () => {
     expect(mockSeries).not.toHaveBeenCalled();
   });
 
-  it("still answers when the holdings check cannot be made", async () => {
+  it("answers 503, not an unchecked series, when the latest book cannot be read", async () => {
     mockSeries.mockResolvedValue({ ...SERIES, portfolio_id: "BW-ETF-SPY" });
     const res = await getEtfPortfolio(req("http://x/api/data/etf/SPY/portfolio"), { params: Promise.resolve({ ticker: "SPY" }) });
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(503);
+    expect(res.headers.get("Retry-After")).toBe("60");
   });
 
   it("404 when the ETF has no portfolio decomposition", async () => {

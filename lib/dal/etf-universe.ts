@@ -81,17 +81,16 @@ export const ETF_REASON_CODES = {
   no_current_holdings: "etf_no_current_holdings",
 } as const;
 
-/**
- * 404 body for an ETF whose latest book has no holding we cover, or null when it has one, when we have no store for
- * the ticker, or when the store cannot be read. Its older books and return history are not served (Conrad, 2026-12-24).
- */
-export async function noCurrentHoldingsBody(
-  ticker: string,
-): Promise<{ error: string; code: string; message: string } | null> {
+/** Whether an ETF's latest book has a holding we cover. "unknown" = we have no store for it, or it could not be read. */
+export async function etfCurrentHoldings(ticker: string): Promise<"some" | "none" | "unknown"> {
   const id = tickerToBwEtfId(ticker);
   const flags = await readEtfCurrentHoldingsFlags([id]).catch((): Record<string, boolean | null> => ({}));
-  if (flags[id] !== false) return null;
-  const t = ticker.trim().toUpperCase();
+  return flags[id] === true ? "some" : flags[id] === false ? "none" : "unknown";
+}
+
+/** 404 body for an ETF with no covered holdings. Its older return history is not served (Conrad, 2026-12-24). */
+export function noCurrentHoldingsBody(ticker: string): { error: string; code: string; message: string } {
+  const t = ticker.trim().toUpperCase().replace(/^BW-ETF-/, "");
   return {
     error: "No covered holdings",
     code: ETF_REASON_CODES.no_current_holdings,
