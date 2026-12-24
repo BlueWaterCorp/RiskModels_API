@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { readSurfacePortfolioSeries, tickerToBwEtfId } from "@/lib/dal/funds-zarr-reader";
+import { etfCurrentHoldings, noCurrentHoldingsBody } from "@/lib/dal/etf-universe";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,10 @@ export const dynamic = "force-dynamic";
  * `latest_holdings_constant` (the factor profile of the ETF's *current*
  * composition over ERM3 monthly's full history). `variance_shares` carries the
  * diversification-credited full-window market/sector/subsector/residual shares.
- * Soft gateway auth (public read). 404 when the ETF has no `ds_portfolio.zarr`.
+ * Soft gateway auth (public read). 404 when the ETF has no `ds_portfolio.zarr`, and
+ * (`code: etf_no_current_holdings`) when its latest book has no holding we cover:
+ * the series would end years ago, from books we no longer stand behind. 503 when a
+ * series exists but its latest book cannot be read, so an old one never slips out.
  */
 export async function GET(
   request: NextRequest,
@@ -32,8 +36,18 @@ export async function GET(
     }
   }
 
+  const held = await etfCurrentHoldings(ticker);
+  if (held === "none") return NextResponse.json(noCurrentHoldingsBody(ticker), { status: 404 });
+
   const series = await readSurfacePortfolioSeries(tickerToBwEtfId(ticker), { startDate, endDate });
   if (!series) return NextResponse.json({ error: "ETF not found or no portfolio decomposition available" }, { status: 404 });
+
+  if (held === "unknown") {
+    return NextResponse.json(
+      { error: "Temporarily unavailable", message: "The ETF's latest holdings could not be checked. Try again in a minute." },
+      { status: 503, headers: { "Retry-After": "60" } },
+    );
+  }
 
   const headers = new Headers();
   if (series.n_rows > 0) headers.set("X-Data-As-Of", series.rows[series.n_rows - 1]!.teo);

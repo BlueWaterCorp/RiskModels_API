@@ -4591,6 +4591,25 @@
           }
         }
       },
+      "EtfHoldingsError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "example": "No covered holdings"
+          },
+          "code": {
+            "type": "string",
+            "description": "Present when the ETF is known but its latest holdings include no security we cover.",
+            "enum": [
+              "etf_no_current_holdings"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
       "ErrorResponse": {
         "type": "object",
         "properties": {
@@ -18767,7 +18786,8 @@
                       "example": [
                         "etf_outside_priced_universe",
                         "etf_no_return_history_in_window",
-                        "symbol_not_found"
+                        "symbol_not_found",
+                        "etf_no_current_holdings"
                       ]
                     },
                     "built_at": {
@@ -19133,11 +19153,11 @@
             }
           },
           "404": {
-            "description": "ETF not found or no holdings available.",
+            "description": "ETF not found or no holdings available. `code` is `etf_no_current_holdings` when the ETF is known but its latest holdings include no security we cover.\n",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/EtfHoldingsError"
                 }
               }
             }
@@ -19206,14 +19226,17 @@
             }
           },
           "404": {
-            "description": "ETF not found or no portfolio decomposition available.",
+            "description": "ETF not found or no portfolio decomposition available. `code` is `etf_no_current_holdings` when the ETF is known but its latest holdings include no security we cover; its older history is not served.\n",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/EtfHoldingsError"
                 }
               }
             }
+          },
+          "503": {
+            "description": "The latest holdings could not be checked. Retry after a minute."
           }
         }
       }
@@ -19584,11 +19607,11 @@
             }
           },
           "404": {
-            "description": "Unknown benchmark, or no surface for the subject/benchmark (or no cap/cell data for a custom bench).",
+            "description": "Unknown benchmark, or no surface for the subject/benchmark (or no cap/cell data for a custom bench). Without `as_of`, `code` is `etf_no_current_holdings` when the subject is an ETF whose latest holdings include no security we cover.\n",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/EtfHoldingsError"
                 }
               }
             }

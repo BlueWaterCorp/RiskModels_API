@@ -6,6 +6,7 @@ import {
   computeBenchmarkFit,
   resolveBenchmarkId,
 } from "@/lib/dal/funds-zarr-reader";
+import { etfCurrentHoldings, noCurrentHoldingsBody } from "@/lib/dal/etf-universe";
 import { isBenchLive } from "@/lib/benchmark-registry";
 import { isValidStyleSlug } from "@/lib/funds/style-slug";
 
@@ -73,6 +74,16 @@ function parseFitParams(request: NextRequest): ParsedFitParams | NextResponse {
   return { subject, benchmark, asOf, topN };
 }
 
+/** Why there is no fit: a known ETF whose latest book has nothing we cover says so; anything else keeps `generic`. */
+async function noFitBody(subject: string, asOf: string | undefined, generic: string) {
+  const s = subject.trim().toUpperCase();
+  const isEtf = s.startsWith("BW-ETF-") || !s.startsWith("BW-");
+  if (!asOf && isEtf && (await etfCurrentHoldings(s.replace(/^BW-ETF-/, ""))) === "none") {
+    return noCurrentHoldingsBody(s);
+  }
+  return { error: generic };
+}
+
 /** Billed handler for the custom benches (ff_own / cell_<slug> / all). */
 const customBenchGET = withBilling(
   async (request: NextRequest, _context: BillingContext) => {
@@ -84,7 +95,7 @@ const customBenchGET = withBilling(
       const all = await computeBenchActiveFitAll(subject, { asOf, topN });
       if (!all) {
         return NextResponse.json(
-          { error: "No surface available for the subject (SPY + ff_own both failed)" },
+          await noFitBody(subject, asOf, "No surface available for the subject (SPY + ff_own both failed)"),
           { status: 404 },
         );
       }
@@ -96,7 +107,7 @@ const customBenchGET = withBilling(
     const fit = await computeBenchActiveFit(subject, benchmark, { asOf, topN });
     if (!fit) {
       return NextResponse.json(
-        { error: "No surface available for the subject, or no cap/cell data for the custom benchmark" },
+        await noFitBody(subject, asOf, "No surface available for the subject, or no cap/cell data for the custom benchmark"),
         { status: 404 },
       );
     }
@@ -154,7 +165,9 @@ export async function GET(request: NextRequest) {
   const fit = await computeBenchmarkFit(subject, benchmark, { asOf, topN });
   if (!fit) {
     return NextResponse.json(
-      { error: "Unknown benchmark, or no surface available for the subject/benchmark" },
+      bwBenchId
+        ? await noFitBody(subject, asOf, "Unknown benchmark, or no surface available for the subject/benchmark")
+        : { error: "Unknown benchmark, or no surface available for the subject/benchmark" },
       { status: 404 },
     );
   }

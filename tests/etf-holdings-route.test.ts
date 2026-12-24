@@ -10,6 +10,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("@/lib/dal/funds-zarr-reader", () => ({
   readEtfHoldingsTopN: vi.fn(),
+  tickerToBwEtfId: (t: string) => `BW-ETF-${t.trim().toUpperCase()}`,
+  readEtfCurrentHoldingsFlags: async (ids: string[]) =>
+    Object.fromEntries(ids.map((id) => [id, id === "BW-ETF-EWJ" ? false : id === "BW-ETF-ZZZZ" ? null : true])),
 }));
 vi.mock("@/lib/dal/symbols-batch", () => ({
   resolveSymIdsToTickers: vi.fn(),
@@ -88,6 +91,17 @@ describe("GET /api/data/etf/:ticker/holdings", () => {
       params: Promise.resolve({ ticker: "ZZZZ" }),
     });
     expect(res.status).toBe(404);
+  });
+
+  it("says the ETF is known when its latest book has nothing we cover (EWJ), unlike an unknown ticker", async () => {
+    mockRead.mockResolvedValue(null);
+    const ewj = await GET(req("http://x/api/data/etf/ewj/holdings"), { params: Promise.resolve({ ticker: "ewj" }) });
+    expect(ewj.status).toBe(404);
+    const body = await ewj.json();
+    expect(body.code).toBe("etf_no_current_holdings");
+    expect(body.message).toMatch(/^EWJ is a known ETF/);
+    const unknown = await GET(req("http://x/api/data/etf/ZZZZ/holdings"), { params: Promise.resolve({ ticker: "ZZZZ" }) });
+    expect((await unknown.json()).code).toBeUndefined();
   });
 
   it("adds ticker and name to each holding (null when unresolved)", async () => {

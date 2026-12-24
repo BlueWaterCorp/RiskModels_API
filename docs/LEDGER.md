@@ -11,6 +11,7 @@ appending a line here and cutting the row, rather than marking it ✅ in place.
 Process: `BWMACRO/docs/architecture/BACKLOG_LEDGER_CHECKLIST_PROCESS.md`.
 
 ## 2026-12
+- 2026-12-24 · RMAPI-52 · Partly closed: an ETF whose latest book has no covered holding (EWJ, AIA) answers `/holdings` and `/portfolio` with 404 `etf_no_current_holdings` and a sentence saying so; its old return history is no longer served (Conrad 2026-12-24). · fix/etf-no-current-holdings [merged]
 - 2026-12-24 · RMAPI-52 · Item 4 closed: ETF `coverage_pct` is matched value over the fund's listed value, both on the last date with a sponsor file, instead of over `aum_reported`; `listed_value` and `coverage_as_of` added. Matches the Funds list for all 208 ETFs with a current book. · fix/etf-coverage-share [merged]
 - 2026-12-22 · RMAPI-62 · CLOSED: the snapshot's daily series uses the strictest coverage tier with at least half the days the loosest tier has in the lookback, and never days from before it; both names of a renamed ETF (SPLG, SPYM) are one position in the exposure book. · fix/portfolio-edge-cases [merged]
 - 2026-12-22 · RMAPI-69 · CLOSED: billed routes, their replays, the cached reports answered before billing and the OpenBB widgets carry `Cache-Control: private`. · fix/keyed-response-cache-headers [merged]

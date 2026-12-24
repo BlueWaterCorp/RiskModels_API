@@ -7,7 +7,13 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // the routes import, replace only the GCS-reading function.
 vi.mock("@/lib/dal/funds-zarr-reader", async (importOriginal) => {
   const actual = (await importOriginal()) as Record<string, unknown>;
-  return { ...actual, readSurfacePortfolioSeries: vi.fn() };
+  return {
+    ...actual,
+    readSurfacePortfolioSeries: vi.fn(),
+    // Published flags of 2026-12-21: EWJ holds nothing on its last date. null = no store, or it could not be read.
+    readEtfCurrentHoldingsFlags: async (ids: string[]) =>
+      Object.fromEntries(ids.map((id) => [id, id === "BW-ETF-EWJ" ? false : id === "BW-ETF-IWM" ? true : null])),
+  };
 });
 
 import { NextRequest } from "next/server";
@@ -55,6 +61,23 @@ describe("GET /api/data/etf/:ticker/portfolio", () => {
     expect(mockSeries).toHaveBeenLastCalledWith("BW-ETF-IWM", { startDate: "2025-01-01", endDate: "2026-04-30" });
     const res = await getEtfPortfolio(req("http://x/api/data/etf/IWM/portfolio?start_date=jan"), { params: Promise.resolve({ ticker: "IWM" }) });
     expect(res.status).toBe(400);
+  });
+
+  it("does not serve the old series of an ETF with no covered holdings, whatever dates are asked", async () => {
+    mockSeries.mockResolvedValue({ ...SERIES, portfolio_id: "BW-ETF-EWJ" });
+    for (const q of ["", "?start_date=2018-01-01&end_date=2019-01-31"]) {
+      const res = await getEtfPortfolio(req(`http://x/api/data/etf/EWJ/portfolio${q}`), { params: Promise.resolve({ ticker: "EWJ" }) });
+      expect(res.status).toBe(404);
+      expect((await res.json()).code).toBe("etf_no_current_holdings");
+    }
+    expect(mockSeries).not.toHaveBeenCalled();
+  });
+
+  it("answers 503, not an unchecked series, when the latest book cannot be read", async () => {
+    mockSeries.mockResolvedValue({ ...SERIES, portfolio_id: "BW-ETF-SPY" });
+    const res = await getEtfPortfolio(req("http://x/api/data/etf/SPY/portfolio"), { params: Promise.resolve({ ticker: "SPY" }) });
+    expect(res.status).toBe(503);
+    expect(res.headers.get("Retry-After")).toBe("60");
   });
 
   it("404 when the ETF has no portfolio decomposition", async () => {

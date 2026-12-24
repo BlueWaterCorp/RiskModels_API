@@ -152,6 +152,7 @@ describe("GET /api/data/etf/universe", () => {
       "etf_outside_priced_universe",
       "etf_no_return_history_in_window",
       "symbol_not_found",
+      "etf_no_current_holdings",
     ]);
     const spy = body.results.find((r: { ticker: string }) => r.ticker === "SPY");
     expect(spy.capabilities).toMatchObject({ cascade: true, priced: true, holdings: true, factor_role: "market" });

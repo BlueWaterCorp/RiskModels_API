@@ -27,7 +27,7 @@ import { existsSync, readFileSync } from "fs";
 import { join } from "path";
 import { listEtfEntries } from "@/lib/dal/etf-catalog";
 import { etfCurrentTicker } from "@/lib/dal/etf-renames";
-import { readEtfCurrentHoldingsFlags } from "@/lib/dal/funds-zarr-reader";
+import { readEtfCurrentHoldingsFlags, tickerToBwEtfId } from "@/lib/dal/funds-zarr-reader";
 import { readCascadeEtfSets, readEtfStoreIndex } from "@/lib/dal/zarr-reader";
 import { ETF_FACTOR_REGISTRY } from "@/lib/risk/etf-factor-classification";
 
@@ -78,7 +78,25 @@ export const ETF_REASON_CODES = {
   outside_priced: "etf_outside_priced_universe",
   no_history_in_window: "etf_no_return_history_in_window",
   not_found: "symbol_not_found",
+  no_current_holdings: "etf_no_current_holdings",
 } as const;
+
+/** Whether an ETF's latest book has a holding we cover. "unknown" = we have no store for it, or it could not be read. */
+export async function etfCurrentHoldings(ticker: string): Promise<"some" | "none" | "unknown"> {
+  const id = tickerToBwEtfId(ticker);
+  const flags = await readEtfCurrentHoldingsFlags([id]).catch((): Record<string, boolean | null> => ({}));
+  return flags[id] === true ? "some" : flags[id] === false ? "none" : "unknown";
+}
+
+/** 404 body for an ETF with no covered holdings. Its older return history is not served (Conrad, 2026-12-24). */
+export function noCurrentHoldingsBody(ticker: string): { error: string; code: string; message: string } {
+  const t = ticker.trim().toUpperCase().replace(/^BW-ETF-/, "");
+  return {
+    error: "No covered holdings",
+    code: ETF_REASON_CODES.no_current_holdings,
+    message: `${t} is a known ETF, but its latest holdings include no security we cover, so its holdings and holdings-based return history are not available.`,
+  };
+}
 
 const UNIVERSE_TTL_MS = 60 * 60 * 1000;
 

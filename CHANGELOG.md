@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-24 — ETFs with no covered holdings say so
+
+- `GET /data/etf/{ticker}/portfolio` no longer returns old history for an ETF whose latest holdings include no security we cover. EWJ's series ended in January 2019 with no warning.
+- For these ETFs, `/portfolio`, `/holdings` and a current benchmark fit return 404 with `code: etf_no_current_holdings` and a message that the ETF is known but has no covered holdings.
+
 ## 2026-12-24 — Python SDK licensed under Apache 2.0
 
 - The Python SDK (`riskmodels-py`) code is licensed under Apache 2.0, matching the repository's top-level license. The package metadata changes with the next PyPI release. API data and use of the service stay under the API Terms, and the bundled fonts keep their own licenses.

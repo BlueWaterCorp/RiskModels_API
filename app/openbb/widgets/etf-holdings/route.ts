@@ -34,8 +34,8 @@ export async function GET(req: NextRequest) {
   );
   if (status < 200 || status >= 300) {
     const message =
-      (body as { error?: string; message?: string })?.error ||
       (body as { message?: string })?.message ||
+      (body as { error?: string })?.error ||
       `Upstream returned ${status}`;
     return NextResponse.json({ error: message }, { status, headers: cors });
   }

@@ -69,8 +69,10 @@ is retried after five minutes.
 | `etf_outside_priced_universe` | A known fund without the `priced` capability | `/ticker-returns` `_metadata.data_warning_code`; `/portfolio/exposure` coverage |
 | `etf_no_return_history_in_window` | A priced fund with no daily returns in the requested window | Same |
 | `symbol_not_found` | A ticker on no list | `/data/etf/{ticker}` 404; `/portfolio/exposure` coverage |
+| `etf_no_current_holdings` | A known fund whose latest book has no holding we cover | 404 on `/data/etf/{ticker}/holdings`, `/portfolio` and a current `/data/benchmark-fit` |
 
-ETF reason codes come with `see: /api/data/etf/{ticker}`.
+The first three come with `see: /api/data/etf/{ticker}`. Holdings are cached for up to an hour, so an ETF whose new
+book is empty can keep its previous answer that long.
 
 ## Billing
 
