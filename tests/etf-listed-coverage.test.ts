@@ -2,8 +2,8 @@
  * ETF coverage = matched value / listed value on the last date with a sponsor file.
  * Values are from the published ds_ph stores (books of 2026-12-21).
  */
-import { describe, expect, it } from "vitest";
-import { etfListedCoverage } from "@/lib/dal/funds-zarr-reader";
+import { afterEach, describe, expect, it } from "vitest";
+import { etfListedCoverage, resolveSubjectId, tickerToBwEtfId } from "@/lib/dal/funds-zarr-reader";
 
 const EFA = { listed: 75366787745.64, matched: 21406184026.74 };
 const at = (values: (number | null)[]) => async (i: number) => values[i] ?? null;
@@ -43,5 +43,22 @@ describe("etfListedCoverage", () => {
   it("fails the request when the matched value cannot be read, so nothing is cached", async () => {
     const down = async () => { throw new Error("storage unavailable"); };
     await expect(etfListedCoverage(["2026-12-21"], [EFA.listed], down)).rejects.toThrow("storage unavailable");
+  });
+});
+
+describe("ETF store id", () => {
+  afterEach(() => { delete process.env.RM_ETF_RENAME_SPLG_SPYM; });
+
+  it("finds a renamed fund's store by either ticker", () => {
+    process.env.RM_ETF_RENAME_SPLG_SPYM = "1";
+    expect(tickerToBwEtfId("spym")).toBe("BW-ETF-SPLG");
+    expect(resolveSubjectId("SPYM")).toBe("BW-ETF-SPLG");
+    expect(tickerToBwEtfId("SPLG")).toBe("BW-ETF-SPLG");
+  });
+
+  it("follows the convention for a ticker that is not in the catalog", () => {
+    expect(tickerToBwEtfId("zzzzq")).toBe("BW-ETF-ZZZZQ");
+    expect(resolveSubjectId("BW-ETF-IVV")).toBe("BW-ETF-IVV");
+    expect(tickerToBwEtfId("constructor")).toBe("BW-ETF-CONSTRUCTOR");
   });
 });

@@ -21,6 +21,14 @@ const cascadeSets = { market: "SPY", sectors: ["XLK", "XLF"], subsectors: ["SMH"
 const readEtfStoreIndex = vi.fn(async () => storeRows);
 const readCascadeEtfSets = vi.fn(async () => cascadeSets as typeof cascadeSets | null);
 
+// EWJ's published store runs to 2026-12-21 but nothing in it is matched after 2019-02-07.
+const readEtfCurrentHoldingsFlags = vi.fn(
+  async (): Promise<Record<string, boolean | null>> => ({ "BW-ETF-EFA": true, "BW-ETF-EWJ": false, "BW-ETF-IVV": null }),
+);
+vi.mock("@/lib/dal/funds-zarr-reader", () => ({
+  readEtfCurrentHoldingsFlags: () => readEtfCurrentHoldingsFlags(),
+}));
+
 vi.mock("@/lib/dal/zarr-reader", () => ({
   readEtfStoreIndex: () => readEtfStoreIndex(),
   readCascadeEtfSets: () => readCascadeEtfSets(),
@@ -32,10 +40,12 @@ import {
   classifyEmptyEtfReturns,
   figiFrom,
   getEtfUniverseRow,
+  isPartialEtfUniverse,
   matchesCapabilityFilter,
   parseCapabilityFilter,
   safeBwSymId,
 } from "@/lib/dal/etf-universe";
+import { listEtfEntries } from "@/lib/dal/etf-catalog";
 
 beforeEach(() => {
   delete process.env.RM_ETF_RENAME_SPLG_SPYM;
@@ -98,6 +108,30 @@ describe("buildEtfUniverse", () => {
     expect(by.get("XLRE")!.capabilities).toMatchObject({ cascade: true, factor_role: "sector" });
     expect(by.get("SMH")!.capabilities.cascade).toBe(false);
     expect(u.sources.cascade_store).toBe(false);
+  });
+});
+
+describe("holdings follows the latest book", () => {
+  it("is false for a listed fund with nothing held on the last date, and keeps the catalog answer when unread", async () => {
+    const by = new Map((await buildEtfUniverse()).rows.map((r) => [r.ticker, r]));
+    expect(by.get("EWJ")!.capabilities.holdings).toBe(false);
+    expect(by.get("EWJ")!.identifiers.bw_etf_id).toBe("BW-ETF-EWJ");
+    expect(by.get("EFA")!.capabilities.holdings).toBe(true);
+    expect(by.get("IVV")!.capabilities.holdings).toBe(true);
+  });
+
+  it("marks the build partial while any book is unread, so it is not kept for the full hour", async () => {
+    expect(isPartialEtfUniverse(await buildEtfUniverse())).toBe(true);
+    readEtfCurrentHoldingsFlags.mockImplementationOnce(async () =>
+      Object.fromEntries(listEtfEntries().map((e) => [e.bw_etf_id, true])),
+    );
+    expect(isPartialEtfUniverse(await buildEtfUniverse())).toBe(false);
+  });
+
+  it("keeps the catalog answer when the stores cannot be reached", async () => {
+    readEtfCurrentHoldingsFlags.mockRejectedValueOnce(new Error("storage unavailable"));
+    const by = new Map((await buildEtfUniverse()).rows.map((r) => [r.ticker, r]));
+    expect(by.get("EWJ")!.capabilities.holdings).toBe(true);
   });
 });
 

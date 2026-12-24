@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-24 — ETF list and SPYM holdings
+
+- `GET /data/etf/SPYM/holdings`, `/portfolio` and benchmark fit returned 404 because the fund's data is filed under its former ticker, SPLG. Both tickers now work.
+- `GET /data/etf/universe` and `/data/etf/search`: `capabilities.holdings` was true for every listed fund. It is now false when the fund's latest book has no holding we cover, such as EWJ.
+
 ## 2026-12-24 — ETF coverage is measured against the whole fund
 
 - `GET /data/etf/{ticker}` and `/holdings`: `coverage_pct` divided the matched holdings by a total that left out most unmatched ones, so it was too high for about 90 ETFs, mainly funds of non-US stocks. EFA showed 0.98; the correct value for its 2026-12-21 book is 0.28. It is now the share of the fund's listed value that is matched to a security we cover.
