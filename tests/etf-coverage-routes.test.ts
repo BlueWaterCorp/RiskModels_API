@@ -15,8 +15,11 @@ vi.mock("@/lib/dal/zarr-reader", () => ({
   readCascadeEtfSets: async () => ({ market: "SPY", sectors: ["XLK"], subsectors: ["SMH"] }),
 }));
 
+// Every listed fund holds something on its last date except EWJ (its published book of 2026-12-21).
 vi.mock("@/lib/dal/funds-zarr-reader", () => ({
   readEtfHoldingsTopN: vi.fn(),
+  readEtfCurrentHoldingsFlags: async (ids: string[]) =>
+    Object.fromEntries(ids.map((id) => [id, id !== "BW-ETF-EWJ"])),
 }));
 
 vi.mock("@/lib/dal/risk-engine-v3", () => ({

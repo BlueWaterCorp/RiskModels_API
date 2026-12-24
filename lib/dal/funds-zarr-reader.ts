@@ -57,6 +57,7 @@ import type { AbsolutePath, Readable } from "@zarrita/storage";
 import type { Group } from "zarrita";
 
 import { lookupBenchmarkAlias } from "@/lib/dal/benchmark-catalog";
+import { lookupEtfTicker } from "@/lib/dal/etf-catalog";
 import {
   applyScrubToFilerHoldings,
   applyScrubToHoldings,
@@ -3288,9 +3289,9 @@ async function computeSyntheticEntityMeta(
 // same as the fund path), so every returned holding is in-ERM3 by construction.
 // ===========================================================================
 
-/** ticker → bw_etf_id, per the per-entity-id convention. */
+/** ticker → bw_etf_id. The catalog first: a renamed fund keeps its first id (SPYM is BW-ETF-SPLG). */
 export function tickerToBwEtfId(ticker: string): string {
-  return `BW-ETF-${ticker.trim().toUpperCase()}`;
+  return lookupEtfTicker(ticker) ?? `BW-ETF-${ticker.trim().toUpperCase()}`;
 }
 
 async function openEtfZarrGroup(
@@ -3303,6 +3304,48 @@ async function openEtfZarrGroup(
     `bw_etf_id/${bwEtfId}/${basename}`,
     "ZARR_ETFS_GCS_PREFIX",
   );
+}
+
+/**
+ * Whether each ETF holds anything we cover on the last date of its store — the rule `/holdings` answers by.
+ * `aum_erm3` there is above 0 exactly when a holding is. `null` = could not be read; callers keep what they knew.
+ */
+export async function readEtfCurrentHoldingsFlags(
+  bwEtfIds: readonly string[],
+): Promise<Record<string, boolean | null>> {
+  const ids = [...new Set(bwEtfIds)].sort();
+  const ck = generateCacheKey("funds_zarr", "etf_current_holdings", { ids: ids.join(",") });
+  return withZarrCache(
+    ck,
+    async () => {
+      const out: Record<string, boolean | null> = {};
+      const queue = [...ids];
+      const worker = async () => {
+        for (let id = queue.pop(); id !== undefined; id = queue.pop()) {
+          out[id] = await readEtfHoldsAnything(id).catch(() => null);
+        }
+      };
+      await Promise.all(Array.from({ length: ETF_FLAG_CONCURRENCY }, worker));
+      return out;
+    },
+    {
+      emptyValue: {},
+      ttl: FUNDS_ZARR_DAILY_SURFACE_TTL,
+      cacheable: (flags) => Object.values(flags).every((v) => v !== null),
+    },
+  );
+}
+
+const ETF_FLAG_CONCURRENCY = 32;
+
+async function readEtfHoldsAnything(bwEtfId: string): Promise<boolean | null> {
+  const grp = await openEtfZarrGroup(bwEtfId, "ds_ph.zarr");
+  if (!grp) return null;
+  const arr = await open.v2(grp.resolve("aum_erm3"), { kind: "array" });
+  const n = arr.shape[0];
+  if (!n) return false;
+  const value = decodeNumericCells((await get(arr, [slice(n - 1, n)]))?.data)?.[0];
+  return value != null && value > 0;
 }
 
 export interface EtfHolding {
@@ -3324,11 +3367,38 @@ export interface EtfHoldingsSnapshot {
   availability_date: string | null;
   aum_reported: number | null;
   aum_erm3: number | null;
-  /** aum_erm3 / aum_reported — share of the resolved sleeve that is in the ERM3 universe. */
+  /** Value of every row in the sponsor's file on `coverage_as_of`, matched or not. */
+  listed_value: number | null;
+  /** Matched value / listed_value, both on `coverage_as_of` (`aum_erm3` above is on `report_date`). Null when not measurable. */
   coverage_pct: number | null;
+  /** Date the coverage was measured: `report_date`, or the last date before it with a sponsor file. */
+  coverage_as_of: string | null;
   n_holdings_returned: number;
   n_total_holdings: number;
   holdings: EtfHolding[];
+}
+
+/**
+ * Matched share of an ETF's listed book. `aum_reported` is not the denominator: on sponsor-file dates it leaves
+ * out most unmatched rows, so it overstates coverage (EFA read 0.98 with 28% of the book matched). `listed_value`
+ * is the whole file and is NaN on forward-filled dates, so both sides come from the last date that has it. The
+ * ratio is not capped: a book with a negative listed row can read slightly above 1.
+ */
+export async function etfListedCoverage(
+  teos: readonly string[],
+  listedValue: readonly (number | null)[] | null,
+  matchedAt: (teoIdx: number) => Promise<number | null>,
+): Promise<{ listed_value: number | null; coverage_pct: number | null; coverage_as_of: string | null }> {
+  let i = teos.length - 1;
+  while (i >= 0 && listedValue?.[i] == null) i--;
+  if (i < 0) return { listed_value: null, coverage_pct: null, coverage_as_of: null };
+  const listed = listedValue![i]!;
+  const matched = await matchedAt(i);
+  return {
+    listed_value: listed,
+    coverage_pct: matched != null && listed > 0 ? matched / listed : null,
+    coverage_as_of: teos[i]!,
+  };
 }
 
 /**
@@ -3348,6 +3418,7 @@ export async function readEtfHoldingsTopN(
   const ck = generateCacheKey("funds_zarr", "etf_holdings_top", {
     etf: bwEtfId,
     n: safeN,
+    coverage: "listed_value",
   });
   const snapshot = await withZarrCache(
     ck,
@@ -3358,6 +3429,8 @@ export async function readEtfHoldingsTopN(
   // Scrub outside the cache boundary — see readFundHoldingsTopN.
   return {
     ...snapshot,
+    // A renamed fund's two tickers share one cached snapshot; answer with the one asked for.
+    ticker: ticker.trim().toUpperCase(),
     holdings: await applyScrubToHoldings(snapshot.holdings),
   };
 }
@@ -3378,13 +3451,16 @@ async function computeEtfHoldingsTopN(
   const teoIdx = teos.length - 1;
   const teo = teos[teoIdx]!;
 
-  const [adjMv, aumReported, aumErm3, availStrings] = await Promise.all([
+  const [adjMv, aumReported, latestMatched, listedValue, availStrings] = await Promise.all([
     readFloatAtTeo(grp, "adj_mv", teoIdx, symbols.length),
     readScalarAtTeo(grp, "aum_reported", teoIdx),
-    readScalarAtTeo(grp, "aum_erm3", teoIdx),
+    // Throws on a transport error, so a failed read is never cached as "no coverage".
+    readOptionalNumericScalarAtTeo(grp, "aum_erm3", teoIdx),
+    readFloatSlice1d(grp, "listed_value", 0, teos.length),
     readDatetimeVarStrings(grp, "availability_date"),
   ]);
   if (!adjMv) return null;
+  const aumErm3 = latestMatched ?? null;
 
   const groupAttrs = (grp.attrs ?? {}) as Record<string, unknown>;
   const sponsor = typeof groupAttrs.sponsor === "string" ? groupAttrs.sponsor : null;
@@ -3405,10 +3481,9 @@ async function computeEtfHoldingsTopN(
 
   const availability_date =
     availStrings && availStrings[teoIdx] ? availStrings[teoIdx]! : null;
-  const coverage_pct =
-    aumReported != null && aumReported > 0 && aumErm3 != null
-      ? aumErm3 / aumReported
-      : null;
+  const coverage = await etfListedCoverage(teos, listedValue, async (i) =>
+    i === teoIdx ? aumErm3 : ((await readOptionalNumericScalarAtTeo(grp, "aum_erm3", i)) ?? null),
+  );
 
   const top = holdings.slice(0, safeN);
   return {
@@ -3421,7 +3496,7 @@ async function computeEtfHoldingsTopN(
     availability_date,
     aum_reported: aumReported,
     aum_erm3: aumErm3,
-    coverage_pct,
+    ...coverage,
     n_holdings_returned: Math.min(safeN, holdings.length),
     n_total_holdings: holdings.length,
     holdings: top,

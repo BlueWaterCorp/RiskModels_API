@@ -8,7 +8,7 @@ an ETF.
 |:--|:--|:--|
 | `cascade` | The fund is a hedge leg in the ERM3 cascade: SPY, the 11 sector ETFs, and the subsector ETFs. | Hedge ratios and hedge trades in `/metrics`, `/hedge-basket`, `/portfolio/exposure` |
 | `priced` | The fund has daily returns in the ETF return store, from `priced_from`. | `/ticker-returns`, ETF covariance and beta to SPY in `/portfolio/exposure` |
-| `holdings` | The fund has look-through holdings, as of `holdings_as_of`. | `/data/etf/{ticker}/holdings`, `/data/etf/{ticker}/portfolio`, benchmark fit |
+| `holdings` | The fund has at least one look-through holding on its latest date, `holdings_as_of`. | `/data/etf/{ticker}/holdings`, `/data/etf/{ticker}/portfolio`, benchmark fit |
 
 `factor_role` is one of `market`, `sector`, `subsector`, `style`,
 `macro:<factor>` or `none`.
@@ -54,7 +54,8 @@ register (ERM3-68). `GET /api/data/etf/universe` returns the current `counts`.
 |:--|:--|:--|
 | `cascade`, `factor_role` market / sector / subsector | `market_etf` attribute and the distinct `sector_etf` / `subsector_etf` values of the weekly hedge snapshot | At request time, cached one hour. If the snapshot is unreachable, SPY and the 11 sector ETFs are used. |
 | `priced`, `priced_from`, `bw_sym_id`, `figi` | Symbol axis and first non-null `return` of the ETF return store | At request time, cached one hour. |
-| `holdings`, `bw_etf_id` | `mcp/data/etf_master.json` (mirror of the Funds_DAG ETF universe) | Committed file. `holdings_as_of` comes from the holdings surface in `/data/etf/{ticker}`. |
+| `bw_etf_id` | `mcp/data/etf_master.json` (mirror of the Funds_DAG ETF universe) | Committed file. |
+| `holdings` | The last date of each listed fund's holdings store | At request time, cached one hour. A store that cannot be read keeps the fund as `true`. `holdings_as_of` comes from `/data/etf/{ticker}`. |
 | `style` / `macro:<factor>` roles, `cik` | `mcp/data/etf_register.json` (ERM3 register mirror), when committed | Committed file; optional. |
 
 The universe response's `sources` block says which inputs were readable. When

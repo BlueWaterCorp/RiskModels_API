@@ -4,6 +4,16 @@
 
 - The Python SDK (`riskmodels-py`) code is licensed under Apache 2.0, like the rest of this repository. The package metadata changes with the next PyPI release. API data and use of the service stay under the API Terms, and the bundled fonts keep their own licenses.
 
+## 2026-12-24 — ETF list and SPYM holdings
+
+- `GET /data/etf/SPYM/holdings`, `/portfolio` and benchmark fit returned 404 because the fund's data is filed under its former ticker, SPLG. Both tickers now work.
+- `GET /data/etf/universe` and `/data/etf/search`: `capabilities.holdings` was true for every listed fund. It is now false when the fund's latest book has no holding we cover, such as EWJ.
+
+## 2026-12-24 — ETF coverage is measured against the whole fund
+
+- `GET /data/etf/{ticker}` and `/holdings`: `coverage_pct` divided the matched holdings by a total that left out most unmatched ones, so it was too high for about 90 ETFs, mainly funds of non-US stocks. EFA showed 0.98; the correct value for its 2026-12-21 book is 0.28. It is now the share of the fund's listed value that is matched to a security we cover.
+- New fields: `listed_value`, the value of every row in the sponsor's file, and `coverage_as_of`, the date of that file.
+
 ## 2026-12-22 — Two portfolio fixes
 
 - `POST /portfolio/exposure`: a book holding a renamed ETF under both names (SPLG and SPYM) dropped one of them as having no return history. The two are now one position under the current name, with a `share_class_netted` warning naming both when the fund is modelled. Tickers of one security that offset exactly no longer make total volatility unavailable when that security cannot be modelled.
