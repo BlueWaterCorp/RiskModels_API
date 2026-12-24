@@ -12745,7 +12745,7 @@ paths:
                   reason_codes:
                     type: array
                     items: { type: string }
-                    example: [etf_outside_priced_universe, etf_no_return_history_in_window, symbol_not_found]
+                    example: [etf_outside_priced_universe, etf_no_return_history_in_window, symbol_not_found, etf_no_current_holdings]
                   built_at: { type: string, format: date-time }
                   results:
                     type: array
@@ -12963,7 +12963,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
-          description: ETF not found or no holdings available.
+          description: >
+            ETF not found or no holdings available. `code` is `etf_no_current_holdings` when the ETF is known but its
+            latest holdings include no security we cover.
           content:
             application/json:
               schema:
@@ -13011,7 +13013,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/SurfacePortfolioSeries"
         "404":
-          description: ETF not found or no portfolio decomposition available.
+          description: >
+            ETF not found or no portfolio decomposition available. `code` is `etf_no_current_holdings` when the ETF is
+            known but its latest holdings include no security we cover; its older history is not served.
           content:
             application/json:
               schema:

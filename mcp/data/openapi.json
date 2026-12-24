@@ -18767,7 +18767,8 @@
                       "example": [
                         "etf_outside_priced_universe",
                         "etf_no_return_history_in_window",
-                        "symbol_not_found"
+                        "symbol_not_found",
+                        "etf_no_current_holdings"
                       ]
                     },
                     "built_at": {
@@ -19133,7 +19134,7 @@
             }
           },
           "404": {
-            "description": "ETF not found or no holdings available.",
+            "description": "ETF not found or no holdings available. `code` is `etf_no_current_holdings` when the ETF is known but its latest holdings include no security we cover.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -19206,7 +19207,7 @@
             }
           },
           "404": {
-            "description": "ETF not found or no portfolio decomposition available.",
+            "description": "ETF not found or no portfolio decomposition available. `code` is `etf_no_current_holdings` when the ETF is known but its latest holdings include no security we cover; its older history is not served.\n",
             "content": {
               "application/json": {
                 "schema": {

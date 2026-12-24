@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-24 — ETFs with no covered holdings say so
+
+- `GET /data/etf/{ticker}/portfolio` no longer returns old history for an ETF whose latest holdings include no security we cover. EWJ's series ended in January 2019 with no warning.
+- For these ETFs, `/portfolio` and `/holdings` return 404 with `code: etf_no_current_holdings` and a message that the ETF is known but has no covered holdings.
+
 ## 2026-12-24 — ETF list and SPYM holdings
 
 - `GET /data/etf/SPYM/holdings`, `/portfolio` and benchmark fit returned 404 because the fund's data is filed under its former ticker, SPLG. Both tickers now work.

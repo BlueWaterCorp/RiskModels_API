@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { readSurfacePortfolioSeries, tickerToBwEtfId } from "@/lib/dal/funds-zarr-reader";
+import { noCurrentHoldingsBody } from "@/lib/dal/etf-universe";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,9 @@ export const dynamic = "force-dynamic";
  * `latest_holdings_constant` (the factor profile of the ETF's *current*
  * composition over ERM3 monthly's full history). `variance_shares` carries the
  * diversification-credited full-window market/sector/subsector/residual shares.
- * Soft gateway auth (public read). 404 when the ETF has no `ds_portfolio.zarr`.
+ * Soft gateway auth (public read). 404 when the ETF has no `ds_portfolio.zarr`, and
+ * (`code: etf_no_current_holdings`) when its latest book has no holding we cover:
+ * the series would end years ago, from books we no longer stand behind.
  */
 export async function GET(
   request: NextRequest,
@@ -31,6 +34,9 @@ export async function GET(
       return NextResponse.json({ error: "start_date / end_date must be YYYY-MM-DD" }, { status: 400 });
     }
   }
+
+  const noHoldings = await noCurrentHoldingsBody(ticker);
+  if (noHoldings) return NextResponse.json(noHoldings, { status: 404 });
 
   const series = await readSurfacePortfolioSeries(tickerToBwEtfId(ticker), { startDate, endDate });
   if (!series) return NextResponse.json({ error: "ETF not found or no portfolio decomposition available" }, { status: 404 });

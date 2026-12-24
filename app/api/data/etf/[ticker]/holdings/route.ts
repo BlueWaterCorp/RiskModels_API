@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { readEtfHoldingsTopN } from "@/lib/dal/funds-zarr-reader";
+import { noCurrentHoldingsBody } from "@/lib/dal/etf-universe";
 import { resolveSymIdsToTickers } from "@/lib/dal/symbols-batch";
 
 export const dynamic = "force-dynamic";
@@ -59,7 +60,7 @@ export async function GET(
   const snapshot = await readEtfHoldingsTopN(ticker, top);
   if (!snapshot) {
     return NextResponse.json(
-      { error: "ETF not found or no holdings available" },
+      (await noCurrentHoldingsBody(ticker)) ?? { error: "ETF not found or no holdings available" },
       { status: 404 },
     );
   }
