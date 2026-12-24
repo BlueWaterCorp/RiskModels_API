@@ -12,8 +12,8 @@ export const dynamic = "force-dynamic";
  *
  * One ETF: what the API can do with it, its identifiers, and — for funds with
  * holdings — the latest aggregate metrics from the canonical PortfolioSurface
- * zarr (aum_reported, aum_erm3, coverage_pct, n_total_holdings, report_date,
- * availability_date) plus registry fields (portfolio_id, source_kind,
+ * zarr (aum_reported, aum_erm3, listed_value, coverage_pct, coverage_as_of,
+ * n_total_holdings, report_date, availability_date) plus registry fields (portfolio_id, source_kind,
  * teo_frequency, sponsor).
  *
  * 200 for every known fund (holdings catalog, priced ETF return store, cascade
