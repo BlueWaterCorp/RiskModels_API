@@ -94,13 +94,16 @@ describe("GET /api/data/etf/:ticker/portfolio", () => {
         { ...a!, teo: "2018-12-31", n_holdings_active: 4 },
         { ...b!, teo: "2022-10-31", n_holdings_active: 3 },
         { ...a!, teo: "2022-11-30", portfolio_gross_return: 0.816, n_holdings_active: 1 },
-        { ...a!, teo: "2026-11-30", portfolio_gross_return: null, n_holdings_active: 0 },
+        { ...a!, teo: "2026-11-30", portfolio_gross_return: null, portfolio_style_return: 0.004, n_holdings_active: 0 },
       ],
     });
     const res = await getEtfPortfolio(req("http://x/api/data/etf/IWM/portfolio"), { params: Promise.resolve({ ticker: "IWM" }) });
     const body = await res.json();
     expect(body.rows.map((r: { portfolio_gross_return: number | null }) => r.portfolio_gross_return)).toEqual([0.01, null, null, null]);
     expect(body.rows[2]).toMatchObject({ teo: "2022-11-30", n_holdings_active: 1, portfolio_market_return: null, identity_residual: null });
+    for (const k of ["market", "sector", "subsector", "style", "idiosyncratic"]) {
+      expect(body.rows[3][`portfolio_${k}_return`] ?? null).toBeNull();
+    }
     expect(body.n_rows).toBe(4);
     expect(body.n_months_withheld).toBe(2);
     expect(body.variance_shares).toBeNull();

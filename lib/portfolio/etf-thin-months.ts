@@ -25,8 +25,10 @@ export function withholdThinMonths<T extends SurfacePortfolioSeries>(series: T):
   let withheld = 0;
   const rows = series.rows.map((row) => {
     const n = row.n_holdings_active;
-    if (row.portfolio_gross_return == null || n == null || n > ETF_THIN_MONTH_MAX_HOLDINGS) return row;
-    withheld++;
+    const noReturn = row.portfolio_gross_return == null;
+    if (!noReturn && (n == null || n > ETF_THIN_MONTH_MAX_HOLDINGS)) return row;
+    // A month without a total has no parts either; only a month that had a return counts as withheld.
+    if (!noReturn) withheld++;
     const blank = Object.fromEntries(RETURN_FIELDS.filter((f) => f in row).map((f) => [f, null]));
     return { ...row, ...blank } as SurfacePortfolioRow;
   });
