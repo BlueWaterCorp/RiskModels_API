@@ -4,7 +4,7 @@
 
 - ETF holdings were republished without the wrong matches: Roper Technologies is no longer in EFA or EWL, nor Autoliv in EWG. The known issue of 2026-12-22 is closed for holdings and benchmark fit.
 - We often cover only a small part of ETFs that hold mainly non-US stocks (EFA 14%, EEM 2%; EWC 71%); `coverage_pct` gives the share for each. AIA, CNYA, EIDO, ENZL, EPHE, EPOL, EWM, EWO, EWW, FXI, KSA and SMIN have no covered holdings and say so.
-- New known issue: `GET /data/etf/{ticker}/portfolio` has not been recalculated from the corrected holdings, so do not use it for these ETFs. For many ETFs its latest month is also null, because no holdings are on file for the month before.
+- New known issue: `GET /data/etf/{ticker}/portfolio` has not been recalculated from the corrected holdings, so do not use it for ETFs that hold mainly non-US stocks. For many ETFs its latest month is also null, because no holdings are on file for the month before.
 
 ## 2026-12-24 — ETFs with no covered holdings say so
 

@@ -4336,7 +4336,7 @@
               "latest_holdings_constant",
               "time_varying"
             ],
-            "description": "How the per-teo weights were derived. v1 = latest_holdings_constant."
+            "description": "How each month's weights were derived: `time_varying` uses the holdings of the month before; `latest_holdings_constant` applies the latest holdings to every month."
           },
           "teo_frequency": {
             "type": "string",
@@ -19168,7 +19168,7 @@
     "/data/etf/{ticker}/portfolio": {
       "get": {
         "summary": "ETF L1/L2/L3 return decomposition time series",
-        "description": "An ETF's portfolio return decomposition (Funds_DAG `surface_portfolios_zarr`) — same `(teo,)` schema as `/api/funds/{bw_fund_id}/portfolio`: `portfolio_{gross,market,sector,subsector,idiosyncratic}_return`, `identity_residual`, `weight_sum`, `n_holdings_active`, `effective_n`, `top10_weight_sum`. The response reports `weight_basis` — v1 = `latest_holdings_constant` (the factor profile of the ETF's *current* composition over ERM3 monthly's full history; the time-varying month-end basis matching the per-fund semantic is a follow-on) — and `variance_shares` (the diversification-credited full-window market/sector/subsector/residual shares). Soft gateway auth (public read).\n\n**Known issue (2026-12-25):** do not use this history for ETFs that hold mainly non-US stocks. It was calculated before their holdings were corrected on 2026-12-25 and has not been recalculated yet.\n\nA month's return uses the holdings of the month before. When there are none on file, the row has null returns and `n_holdings_active` 0. For many ETFs, US ones included, that is true of the latest month: use the last row that has a value.\n",
+        "description": "An ETF's portfolio return decomposition (Funds_DAG `surface_portfolios_zarr`) — same `(teo,)` schema as `/api/funds/{bw_fund_id}/portfolio`: `portfolio_{gross,market,sector,subsector,idiosyncratic}_return`, `identity_residual`, `weight_sum`, `n_holdings_active`, `effective_n`, `top10_weight_sum`. The response reports `weight_basis` (`time_varying`: each month uses the holdings of the month before) and `variance_shares` (the diversification-credited full-window market/sector/subsector/residual shares). Soft gateway auth (public read).\n\n**Known issue (2026-12-25):** do not use this history for ETFs that hold mainly non-US stocks. It was calculated before their holdings were corrected on 2026-12-25 and has not been recalculated yet.\n\nA month's return uses the holdings of the month before. When there are none on file, the row has null returns and `n_holdings_active` 0. For many ETFs, US ones included, that is true of the latest month: use the last row that has a value.\n",
         "operationId": "getEtfPortfolioSeries",
         "tags": [
           "Funds Data Plane"

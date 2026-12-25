@@ -11,9 +11,9 @@ export const dynamic = "force-dynamic";
  * `surface_portfolios_zarr` — same schema as `/api/funds/{bw_fund_id}/portfolio`:
  * `portfolio_{gross,market,sector,subsector,idiosyncratic}_return`,
  * `identity_residual`, `weight_sum`, `n_holdings_active`, `effective_n`,
- * `top10_weight_sum`). `weight_basis` is reported in the response: v1 =
- * `latest_holdings_constant` (the factor profile of the ETF's *current*
- * composition over ERM3 monthly's full history). `variance_shares` carries the
+ * `top10_weight_sum`). `weight_basis` is reported in the
+ * response (`time_varying`: each month uses the holdings of the month before).
+ * `variance_shares` carries the
  * diversification-credited full-window market/sector/subsector/residual shares.
  * Soft gateway auth (public read). 404 when the ETF has no `ds_portfolio.zarr`, and
  * (`code: etf_no_current_holdings`) when its latest book has no holding we cover:

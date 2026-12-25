@@ -3534,7 +3534,7 @@ components:
           type: string
           nullable: true
           enum: [latest_holdings_constant, time_varying]
-          description: How the per-teo weights were derived. v1 = latest_holdings_constant.
+          description: "How each month's weights were derived: `time_varying` uses the holdings of the month before; `latest_holdings_constant` applies the latest holdings to every month."
         teo_frequency: { type: string, example: monthly }
         variance_shares:
           type: object
@@ -12985,10 +12985,8 @@ paths:
         — same `(teo,)` schema as `/api/funds/{bw_fund_id}/portfolio`:
         `portfolio_{gross,market,sector,subsector,idiosyncratic}_return`,
         `identity_residual`, `weight_sum`, `n_holdings_active`, `effective_n`,
-        `top10_weight_sum`. The response reports `weight_basis` — v1 =
-        `latest_holdings_constant` (the factor profile of the ETF's *current*
-        composition over ERM3 monthly's full history; the time-varying month-end
-        basis matching the per-fund semantic is a follow-on) — and `variance_shares`
+        `top10_weight_sum`. The response reports `weight_basis` (`time_varying`: each
+        month uses the holdings of the month before) and `variance_shares`
         (the diversification-credited full-window market/sector/subsector/residual
         shares). Soft gateway auth (public read).
 
