@@ -4,7 +4,7 @@
   ],
   "routes": [
     {
-      "src": "^/(?:api-docs\\.html|api-reference|cli|cohorts|compare/barra-axioma|demo/chatgpt|docs(?:/[a-z0-9-]+)?|for-agents|installation|legal(?:/feed-terms)?|pricing|privacy|security-master-feed|snapshots|status)?(?:\\.md)?$",
+      "src": "^/(?:api-docs\\.html|api-reference|cli|cohorts|compare/barra-axioma|contribute|demo/chatgpt|docs(?:/[a-z0-9-]+)?|for-agents|installation|legal(?:/feed-terms)?|pricing|privacy|security-master-feed|snapshots|status)?(?:\\.md)?$",
       "methods": ["GET", "HEAD"],
       "continue": true,
       "transforms": [

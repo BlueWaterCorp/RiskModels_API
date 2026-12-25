@@ -25,6 +25,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ['/cli', 0.6],
     ['/snapshots', 0.6],
     ['/security-master-feed', 0.6],
+    ['/contribute', 0.4],
     ['/legal', 0.3],
   ];
 

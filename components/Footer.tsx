@@ -29,6 +29,7 @@ const COLUMNS: { title: string; links: { href: string; label: string; external?:
       { href: '/docs/changelog', label: 'Changelog' },
       { href: '/docs/methodology', label: 'Methodology' },
       { href: 'https://github.com/BlueWaterCorp/RiskModels_API', label: 'GitHub', external: true },
+      { href: '/contribute', label: 'Contribute' },
       { href: 'mailto:service@riskmodels.app', label: 'Contact', external: true },
     ],
   },

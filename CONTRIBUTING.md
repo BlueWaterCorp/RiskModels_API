@@ -2,6 +2,10 @@
 
 We welcome contributions that improve the API specification, documentation, and examples.
 
+The plain-language terms are at [riskmodels.app/contribute](https://riskmodels.app/contribute). In short: contributing is voluntary and unpaid, you keep your copyright, and your contribution is licensed under the [Apache License 2.0](LICENSE). The Python SDK (`sdk/`) is not open for contributions yet.
+
+**Sign off each commit** with `git commit -s`. The added line confirms you have the right to share the work, as set out in the [Developer Certificate of Origin](https://developercertificate.org/).
+
 ## OpenAPI Spec Improvements
 
 **We especially encourage pull requests to improve the OpenAPI specification.**
