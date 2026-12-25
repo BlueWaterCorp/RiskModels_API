@@ -12991,8 +12991,9 @@ paths:
         shares). Soft gateway auth (public read).
 
 
-        **Known issue (2026-12-25):** do not use this history for ETFs that hold mainly non-US stocks. It was calculated
-        before their holdings were corrected on 2026-12-25 and has not been recalculated yet.
+        The returns are those of the holdings we cover, not of the whole fund. `n_holdings_active` is how many there
+        were that month. For many ETFs that hold mainly non-US stocks it is 3 or fewer in recent years (EFA had 3 in
+        January 2025): do not read those months as the fund's return.
 
 
         A month's return uses the holdings of the month before. When there are none on file, the row has null returns.

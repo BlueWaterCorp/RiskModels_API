@@ -282,9 +282,9 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
    Exxon and CRH in `BW-FUND-S000002839` and the BlackRock 13F book), foreign-registered issuers in fund books from July 2026 (Linde in `BW-FUND-S000006027`). The missing
    names are back in SPY, XLE and IVV (live check 2026-12-22, books of 2026-12-21). As each lands and passes live, remove its part of the known-issue text (OpenAPI spec, the ETF, fund, filer and benchmark-fit MCP tools).
 4. Benchmark fit does not show how much of an ETF was matched: its weights are rescaled to 100% of the matched names. Add the ETF's `coverage_pct`.
-5. ETF return history (`/data/etf/{ticker}/portfolio`) was last written 2026-12-22, before the holdings were corrected on 2026-12-25. Funds has a
-   rebuild ready to publish; then check live and remove the known-issue text. The latest row stays null for about 119 ETFs (no book on file for the
-   month before), so `X-Data-As-Of` should give the last row with a value, not the last row.
+5. ETF return history (`/data/etf/{ticker}/portfolio`), recalculated 2026-12-25. Two things left: (a) for about 120 ETFs the last row is null (no
+   book on file for the month before), so `X-Data-As-Of` should give the last row with a value; (b) 41 ETFs have over a quarter of their months on 3
+   or fewer covered holdings (EFA: 77 in 2016-11, 3 in 2025-01, 39 in the 2026-12-23 book), so serve a covered share per month, or withhold thin months.
 
 ## RMAPI-56 · Tickers the fundamentals store lists directly: stale, empty or unnamed rows (2026-12-20)
 
