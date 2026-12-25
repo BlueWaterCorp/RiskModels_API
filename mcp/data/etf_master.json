@@ -1,6 +1,6 @@
 {
   "schema_version": "etf-master/2.0",
-  "n_entries": 221,
+  "n_entries": 218,
   "aliases": {
     "aaxj": "BW-ETF-AAXJ",
     "acwx": "BW-ETF-ACWX",
@@ -145,7 +145,6 @@
     "kie": "BW-ETF-KIE",
     "kre": "BW-ETF-KRE",
     "ksa": "BW-ETF-KSA",
-    "kwt": "BW-ETF-KWT",
     "mchi": "BW-ETF-MCHI",
     "mdy": "BW-ETF-MDY",
     "moat": "BW-ETF-MOAT",
@@ -180,10 +179,8 @@
     "spym": "BW-ETF-SPLG",
     "spyv": "BW-ETF-SPYV",
     "tchi": "BW-ETF-TCHI",
-    "thd": "BW-ETF-THD",
     "tok": "BW-ETF-TOK",
     "tur": "BW-ETF-TUR",
-    "uae": "BW-ETF-UAE",
     "usmv": "BW-ETF-USMV",
     "vb": "BW-ETF-VB",
     "vlue": "BW-ETF-VLUE",
@@ -941,11 +938,6 @@
       "ticker": "KSA",
       "name": "iShares MSCI Saudi Arabia ETF"
     },
-    "BW-ETF-KWT": {
-      "bw_etf_id": "BW-ETF-KWT",
-      "ticker": "KWT",
-      "name": "iShares MSCI Kuwait ETF"
-    },
     "BW-ETF-MCHI": {
       "bw_etf_id": "BW-ETF-MCHI",
       "ticker": "MCHI",
@@ -1111,11 +1103,6 @@
       "ticker": "TCHI",
       "name": "iShares MSCI China Multisector Tech ETF"
     },
-    "BW-ETF-THD": {
-      "bw_etf_id": "BW-ETF-THD",
-      "ticker": "THD",
-      "name": "iShares MSCI Thailand ETF"
-    },
     "BW-ETF-TOK": {
       "bw_etf_id": "BW-ETF-TOK",
       "ticker": "TOK",
@@ -1125,11 +1112,6 @@
       "bw_etf_id": "BW-ETF-TUR",
       "ticker": "TUR",
       "name": "iShares MSCI Turkey ETF"
-    },
-    "BW-ETF-UAE": {
-      "bw_etf_id": "BW-ETF-UAE",
-      "ticker": "UAE",
-      "name": "iShares MSCI UAE ETF"
     },
     "BW-ETF-USMV": {
       "bw_etf_id": "BW-ETF-USMV",
