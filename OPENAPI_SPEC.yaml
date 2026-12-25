@@ -12779,8 +12779,8 @@ paths:
         `aum_erm3`, `listed_value`, `coverage_pct`, `coverage_as_of`, `n_total_holdings`, `report_date`,
         `availability_date`).
         For State Street (SPDR) funds and QQQ, `aum_reported`, `aum_erm3` and `adj_mv` are currently
-        percentages of the fund, not dollars. For most ETFs `aum_reported` counts only the holdings we cover, so do not
-        read it as the fund's size; `listed_value` is the total of the sponsor's file. `coverage_pct` is the share of the fund's listed
+        percentages of the fund, not dollars. For most ETFs `aum_reported` equals the value of the holdings we cover, so do
+        not read it as the fund's size; `listed_value` is the total of the sponsor's file. `coverage_pct` is the share of the fund's listed
         value matched to a security we cover; many ETFs of non-US stocks are well under half. Holding weights
         are shares of the matched part only, so read them with `coverage_pct`.
         Bitemporal lineage on response headers — never collapsed: `X-Data-As-Of`
