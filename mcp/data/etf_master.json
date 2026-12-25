@@ -1,10 +1,15 @@
 {
   "schema_version": "etf-master/2.0",
-  "n_entries": 184,
+  "n_entries": 221,
   "aliases": {
     "aaxj": "BW-ETF-AAXJ",
     "acwx": "BW-ETF-ACWX",
+    "aflg": "BW-ETF-AFLG",
+    "afmc": "BW-ETF-AFMC",
+    "afsm": "BW-ETF-AFSM",
+    "agqi": "BW-ETF-AGQI",
     "aia": "BW-ETF-AIA",
+    "airr": "BW-ETF-AIRR",
     "amlp": "BW-ETF-AMLP",
     "arkf": "BW-ETF-ARKF",
     "arkg": "BW-ETF-ARKG",
@@ -12,6 +17,25 @@
     "arkq": "BW-ETF-ARKQ",
     "arkw": "BW-ETF-ARKW",
     "arkx": "BW-ETF-ARKX",
+    "carz": "BW-ETF-CARZ",
+    "cgbl": "BW-ETF-CGBL",
+    "cgcp": "BW-ETF-CGCP",
+    "cgcv": "BW-ETF-CGCV",
+    "cgdg": "BW-ETF-CGDG",
+    "cgdv": "BW-ETF-CGDV",
+    "cgge": "BW-ETF-CGGE",
+    "cggg": "BW-ETF-CGGG",
+    "cggo": "BW-ETF-CGGO",
+    "cggr": "BW-ETF-CGGR",
+    "cghy": "BW-ETF-CGHY",
+    "cgic": "BW-ETF-CGIC",
+    "cgie": "BW-ETF-CGIE",
+    "cgmm": "BW-ETF-CGMM",
+    "cgms": "BW-ETF-CGMS",
+    "cgng": "BW-ETF-CGNG",
+    "cgus": "BW-ETF-CGUS",
+    "cgvv": "BW-ETF-CGVV",
+    "cgxu": "BW-ETF-CGXU",
     "cnya": "BW-ETF-CNYA",
     "dia": "BW-ETF-DIA",
     "ech": "BW-ETF-ECH",
@@ -61,8 +85,12 @@
     "ewz": "BW-ETF-EWZ",
     "ewzs": "BW-ETF-EWZS",
     "eza": "BW-ETF-EZA",
+    "fdn": "BW-ETF-FDN",
+    "fiw": "BW-ETF-FIW",
     "fxi": "BW-ETF-FXI",
+    "fxz": "BW-ETF-FXZ",
     "ggme": "BW-ETF-GGME",
+    "helo": "BW-ETF-HELO",
     "hewj": "BW-ETF-HEWJ",
     "iai": "BW-ETF-IAI",
     "idev": "BW-ETF-IDEV",
@@ -101,7 +129,15 @@
     "iym": "BW-ETF-IYM",
     "iyt": "BW-ETF-IYT",
     "iyw": "BW-ETF-IYW",
+    "java": "BW-ETF-JAVA",
+    "jepi": "BW-ETF-JEPI",
+    "jepq": "BW-ETF-JEPQ",
+    "jgro": "BW-ETF-JGRO",
+    "jmee": "BW-ETF-JMEE",
+    "jpef": "BW-ETF-JPEF",
     "jpxn": "BW-ETF-JPXN",
+    "jtek": "BW-ETF-JTEK",
+    "jusa": "BW-ETF-JUSA",
     "kbe": "BW-ETF-KBE",
     "kbwb": "BW-ETF-KBWB",
     "kbwy": "BW-ETF-KBWY",
@@ -132,6 +168,7 @@
     "schd": "BW-ETF-SCHD",
     "scj": "BW-ETF-SCJ",
     "scz": "BW-ETF-SCZ",
+    "skyy": "BW-ETF-SKYY",
     "smh": "BW-ETF-SMH",
     "smin": "BW-ETF-SMIN",
     "soxx": "BW-ETF-SOXX",
@@ -199,10 +236,35 @@
       "ticker": "ACWX",
       "name": "iShares MSCI ACWI ex U.S. ETF"
     },
+    "BW-ETF-AFLG": {
+      "bw_etf_id": "BW-ETF-AFLG",
+      "ticker": "AFLG",
+      "name": "First Trust Active Factor Large Cap ETF"
+    },
+    "BW-ETF-AFMC": {
+      "bw_etf_id": "BW-ETF-AFMC",
+      "ticker": "AFMC",
+      "name": "First Trust Active Factor Mid Cap ETF"
+    },
+    "BW-ETF-AFSM": {
+      "bw_etf_id": "BW-ETF-AFSM",
+      "ticker": "AFSM",
+      "name": "First Trust Active Factor Small Cap ETF"
+    },
+    "BW-ETF-AGQI": {
+      "bw_etf_id": "BW-ETF-AGQI",
+      "ticker": "AGQI",
+      "name": "First Trust Active Global Quality Income ETF"
+    },
     "BW-ETF-AIA": {
       "bw_etf_id": "BW-ETF-AIA",
       "ticker": "AIA",
       "name": "iShares Asia 50 ETF"
+    },
+    "BW-ETF-AIRR": {
+      "bw_etf_id": "BW-ETF-AIRR",
+      "ticker": "AIRR",
+      "name": "First Trust RBA American Industrial Renaissance ETF"
     },
     "BW-ETF-AMLP": {
       "bw_etf_id": "BW-ETF-AMLP",
@@ -238,6 +300,101 @@
       "bw_etf_id": "BW-ETF-ARKX",
       "ticker": "ARKX",
       "name": "ARK Space & Defense Innovation ETF"
+    },
+    "BW-ETF-CARZ": {
+      "bw_etf_id": "BW-ETF-CARZ",
+      "ticker": "CARZ",
+      "name": "First Trust S-Network Future Vehicles & Technology ETF"
+    },
+    "BW-ETF-CGBL": {
+      "bw_etf_id": "BW-ETF-CGBL",
+      "ticker": "CGBL",
+      "name": "Capital Group Core Balanced ETF"
+    },
+    "BW-ETF-CGCP": {
+      "bw_etf_id": "BW-ETF-CGCP",
+      "ticker": "CGCP",
+      "name": "Capital Group Core Plus Income ETF"
+    },
+    "BW-ETF-CGCV": {
+      "bw_etf_id": "BW-ETF-CGCV",
+      "ticker": "CGCV",
+      "name": "Capital Group Conservative Equity ETF"
+    },
+    "BW-ETF-CGDG": {
+      "bw_etf_id": "BW-ETF-CGDG",
+      "ticker": "CGDG",
+      "name": "Capital Group Dividend Growers ETF"
+    },
+    "BW-ETF-CGDV": {
+      "bw_etf_id": "BW-ETF-CGDV",
+      "ticker": "CGDV",
+      "name": "Capital Group Dividend Value ETF"
+    },
+    "BW-ETF-CGGE": {
+      "bw_etf_id": "BW-ETF-CGGE",
+      "ticker": "CGGE",
+      "name": "Capital Group Global Equity ETF"
+    },
+    "BW-ETF-CGGG": {
+      "bw_etf_id": "BW-ETF-CGGG",
+      "ticker": "CGGG",
+      "name": "Capital Group U.S. Large Growth ETF"
+    },
+    "BW-ETF-CGGO": {
+      "bw_etf_id": "BW-ETF-CGGO",
+      "ticker": "CGGO",
+      "name": "Capital Group Global Growth Equity ETF"
+    },
+    "BW-ETF-CGGR": {
+      "bw_etf_id": "BW-ETF-CGGR",
+      "ticker": "CGGR",
+      "name": "Capital Group Growth ETF"
+    },
+    "BW-ETF-CGHY": {
+      "bw_etf_id": "BW-ETF-CGHY",
+      "ticker": "CGHY",
+      "name": "Capital Group High Yield Bond ETF"
+    },
+    "BW-ETF-CGIC": {
+      "bw_etf_id": "BW-ETF-CGIC",
+      "ticker": "CGIC",
+      "name": "Capital Group International Core Equity ETF"
+    },
+    "BW-ETF-CGIE": {
+      "bw_etf_id": "BW-ETF-CGIE",
+      "ticker": "CGIE",
+      "name": "Capital Group International Equity ETF"
+    },
+    "BW-ETF-CGMM": {
+      "bw_etf_id": "BW-ETF-CGMM",
+      "ticker": "CGMM",
+      "name": "Capital Group U.S. Small and Mid Cap ETF"
+    },
+    "BW-ETF-CGMS": {
+      "bw_etf_id": "BW-ETF-CGMS",
+      "ticker": "CGMS",
+      "name": "Capital Group U.S. Multi-Sector Income ETF"
+    },
+    "BW-ETF-CGNG": {
+      "bw_etf_id": "BW-ETF-CGNG",
+      "ticker": "CGNG",
+      "name": "Capital Group New Geography Equity ETF"
+    },
+    "BW-ETF-CGUS": {
+      "bw_etf_id": "BW-ETF-CGUS",
+      "ticker": "CGUS",
+      "name": "Capital Group Core Equity ETF"
+    },
+    "BW-ETF-CGVV": {
+      "bw_etf_id": "BW-ETF-CGVV",
+      "ticker": "CGVV",
+      "name": "Capital Group U.S. Large Value ETF"
+    },
+    "BW-ETF-CGXU": {
+      "bw_etf_id": "BW-ETF-CGXU",
+      "ticker": "CGXU",
+      "name": "Capital Group International Focus Equity ETF"
     },
     "BW-ETF-CNYA": {
       "bw_etf_id": "BW-ETF-CNYA",
@@ -484,15 +641,35 @@
       "ticker": "EZA",
       "name": "iShares MSCI South Africa ETF"
     },
+    "BW-ETF-FDN": {
+      "bw_etf_id": "BW-ETF-FDN",
+      "ticker": "FDN",
+      "name": "First Trust Dow Jones Internet Index Fund"
+    },
+    "BW-ETF-FIW": {
+      "bw_etf_id": "BW-ETF-FIW",
+      "ticker": "FIW",
+      "name": "First Trust Water ETF"
+    },
     "BW-ETF-FXI": {
       "bw_etf_id": "BW-ETF-FXI",
       "ticker": "FXI",
       "name": "iShares China Large-Cap ETF"
     },
+    "BW-ETF-FXZ": {
+      "bw_etf_id": "BW-ETF-FXZ",
+      "ticker": "FXZ",
+      "name": "First Trust Materials AlphaDEX Fund"
+    },
     "BW-ETF-GGME": {
       "bw_etf_id": "BW-ETF-GGME",
       "ticker": "GGME",
       "name": "Invesco Next Gen Media and Gaming ETF"
+    },
+    "BW-ETF-HELO": {
+      "bw_etf_id": "BW-ETF-HELO",
+      "ticker": "HELO",
+      "name": "JPMorgan Hedged Equity Laddered Overlay ETF"
     },
     "BW-ETF-HEWJ": {
       "bw_etf_id": "BW-ETF-HEWJ",
@@ -684,10 +861,50 @@
       "ticker": "IYW",
       "name": "iShares U.S. Technology ETF"
     },
+    "BW-ETF-JAVA": {
+      "bw_etf_id": "BW-ETF-JAVA",
+      "ticker": "JAVA",
+      "name": "JPMorgan Active Value ETF"
+    },
+    "BW-ETF-JEPI": {
+      "bw_etf_id": "BW-ETF-JEPI",
+      "ticker": "JEPI",
+      "name": "JPMorgan Equity Premium Income ETF"
+    },
+    "BW-ETF-JEPQ": {
+      "bw_etf_id": "BW-ETF-JEPQ",
+      "ticker": "JEPQ",
+      "name": "JPMorgan Nasdaq Equity Premium Income ETF"
+    },
+    "BW-ETF-JGRO": {
+      "bw_etf_id": "BW-ETF-JGRO",
+      "ticker": "JGRO",
+      "name": "JPMorgan Active Growth ETF"
+    },
+    "BW-ETF-JMEE": {
+      "bw_etf_id": "BW-ETF-JMEE",
+      "ticker": "JMEE",
+      "name": "JPMorgan Small & Mid Cap Enhanced Equity ETF"
+    },
+    "BW-ETF-JPEF": {
+      "bw_etf_id": "BW-ETF-JPEF",
+      "ticker": "JPEF",
+      "name": "JPMorgan Equity Focus ETF"
+    },
     "BW-ETF-JPXN": {
       "bw_etf_id": "BW-ETF-JPXN",
       "ticker": "JPXN",
       "name": "iShares JPX-Nikkei 400 ETF"
+    },
+    "BW-ETF-JTEK": {
+      "bw_etf_id": "BW-ETF-JTEK",
+      "ticker": "JTEK",
+      "name": "JPMorgan U.S. Tech Leaders ETF"
+    },
+    "BW-ETF-JUSA": {
+      "bw_etf_id": "BW-ETF-JUSA",
+      "ticker": "JUSA",
+      "name": "JPMorgan U.S. Research Enhanced Large Cap ETF"
     },
     "BW-ETF-KBE": {
       "bw_etf_id": "BW-ETF-KBE",
@@ -838,6 +1055,11 @@
       "bw_etf_id": "BW-ETF-SCZ",
       "ticker": "SCZ",
       "name": "iShares MSCI EAFE Small-Cap ETF"
+    },
+    "BW-ETF-SKYY": {
+      "bw_etf_id": "BW-ETF-SKYY",
+      "ticker": "SKYY",
+      "name": "First Trust Cloud Computing ETF"
     },
     "BW-ETF-SMH": {
       "bw_etf_id": "BW-ETF-SMH",

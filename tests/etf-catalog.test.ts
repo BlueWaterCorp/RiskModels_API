@@ -33,6 +33,7 @@ describe("etf-catalog (committed mirror)", () => {
     expect(lookupEtfTicker("IVV")).toBe("BW-ETF-IVV");
     expect(lookupEtfTicker("ivv")).toBe("BW-ETF-IVV");
     expect(lookupEtfTicker("SPY")).toBe("BW-ETF-SPY");
+    expect(lookupEtfTicker("jepi")).toBe("BW-ETF-JEPI");
     expect(lookupEtfTicker("not-a-ticker")).toBeNull();
     expect(lookupEtfTicker("")).toBeNull();
   });
