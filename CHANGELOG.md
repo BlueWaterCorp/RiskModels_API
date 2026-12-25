@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-25 — Three ETFs removed from the list
+
+- KWT, UAE and THD are no longer in the ETF list: none has usable holdings.
+
 ## 2026-12-25 — Holdings listed for 37 more ETFs, and thin months blank
 
 - `GET /data/etf/universe`, `/data/etf/search` and `/data/etf/{ticker}` now say that holdings are available for 37 more ETFs, including JEPI, JEPQ, FDN, SKYY and CGDV. Most were not listed before. The holdings themselves are on `/data/etf/{ticker}/holdings`, as before.
