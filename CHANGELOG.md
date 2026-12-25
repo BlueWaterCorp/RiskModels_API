@@ -3,7 +3,7 @@
 ## 2026-12-25 — ETF holdings of non-US funds corrected
 
 - ETF holdings were republished without the wrong matches: Roper Technologies is no longer in EFA or EWL, nor Autoliv in EWG. The known issue of 2026-12-22 is closed for holdings and benchmark fit.
-- We cover only a small part of most ETFs that hold mainly non-US stocks (EFA 14%, EEM 2%); `coverage_pct` gives the share. AIA, CNYA, EIDO, ENZL, EPHE, EPOL, EWM, EWO, EWW, FXI, KSA and SMIN have no covered holdings and say so.
+- We often cover only a small part of ETFs that hold mainly non-US stocks (EFA 14%, EEM 2%; EWC 71%); `coverage_pct` gives the share for each. AIA, CNYA, EIDO, ENZL, EPHE, EPOL, EWM, EWO, EWW, FXI, KSA and SMIN have no covered holdings and say so.
 - New known issue: `GET /data/etf/{ticker}/portfolio` has not been recalculated from the corrected holdings, so do not use it for these ETFs. For many ETFs its latest month is also empty.
 
 ## 2026-12-24 — ETFs with no covered holdings say so
@@ -45,12 +45,12 @@
 ## 2026-12-22 — ETF holdings updated
 
 - ETF holdings were republished with the stocks that were missing: Exxon, CRH and ONEOK are back in SPY, Exxon in XLE, and Berkshire Hathaway B in IVV. Those three books are dated 2026-12-21. The known issue below still applies to fund and 13F holdings.
-- New known issue: do not use the holdings of ETFs that hold mainly non-US stocks, or benchmark-fit results for them. In affected ETFs, foreign listings are matched to an unrelated US-listed security with the same ticker: in the books of 2026-12-21, Roper Technologies appears as 63% of EWL and 5.7% of EFA. In FXI, a cash line is matched to AMTD Digital, the only holding returned. IEFA, IEMG, EEM, EFV, EWG and EWQ are also affected. This was present before the republish, and a correction is in progress.
+- (Closed 2026-12-25, see above.) New known issue: do not use the holdings of ETFs that hold mainly non-US stocks, or benchmark-fit results for them. In affected ETFs, foreign listings are matched to an unrelated US-listed security with the same ticker: in the books of 2026-12-21, Roper Technologies appears as 63% of EWL and 5.7% of EFA. In FXI, a cash line is matched to AMTD Digital, the only holding returned. IEFA, IEMG, EEM, EFV, EWG and EWQ are also affected. This was present before the republish, and a correction is in progress.
 
 ## 2026-12-22 — Known issue: some recent holdings are incomplete
 
 - Three groups can be missing from holdings as served here: issuers whose security identifier recently changed, such as Exxon and CRH, in ETF, fund and 13F books (SPY and XLE lack Exxon); foreign-registered issuers, such as Linde, in fund books dated July 2026 or later; and dual-class tickers, such as Berkshire Hathaway B, in iShares ETFs. Weights taken as shares of the holdings present are too high for the others in those books; fund weights against net assets are not affected. Benchmark fit can show the missing stock as an underweight. This corrects the 2026-12-20 note that ETF weights are correct.
-- `aum_reported` is currently wrong for 11 ETFs, listed on `GET /data/etf/{ticker}`.
+- (Closed 2026-12-25: none is negative now.) `aum_reported` is currently wrong for 11 ETFs, listed on `GET /data/etf/{ticker}`.
 
 ## 2026-12-21 — Ticker identity and partial portfolio coverage
 
