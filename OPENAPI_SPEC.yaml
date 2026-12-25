@@ -12878,7 +12878,7 @@ paths:
 
         Only securities we cover are returned, and `weight` is the share of those. `coverage_pct` is how much of the
         fund they are: check it for each ETF. It is often low for ETFs that hold mainly non-US stocks (EFA 0.14 and
-        EEM 0.02 on 2026-12-23), but not always (EWC 0.71).
+        EEM 0.02, checked 2026-12-25), but not always (EWC 0.71).
 
 
         v1 returns the latest snapshot only (no `?as_of=` query). See
@@ -12994,8 +12994,12 @@ paths:
 
 
         **Known issue (2026-12-25):** do not use this history for ETFs that hold mainly non-US stocks. It was calculated
-        before their holdings were corrected on 2026-12-25 and has not been recalculated yet. For many ETFs, US ones
-        included, the latest month is also empty: its returns are null and `n_holdings_active` is 0.
+        before their holdings were corrected on 2026-12-25 and has not been recalculated yet.
+
+
+        A month's return uses the holdings of the month before. When there are none on file, the row has null returns
+        and `n_holdings_active` 0. For many ETFs, US ones included, that is true of the latest month: use the last row
+        that has a value.
       operationId: getEtfPortfolioSeries
       tags: [Funds Data Plane]
       security:
