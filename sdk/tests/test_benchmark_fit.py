@@ -168,7 +168,7 @@ def test_list_benchmarks_registry_shape():
     assert "cell_large-growth" in reg["style_cells"]
     assert all(s.startswith("cell_") for s in reg["style_cells"])
     assert reg["pricing"]["static"].startswith("free")
-    assert "0.005" in reg["pricing"]["custom"]
+    assert "0.02" in reg["pricing"]["custom"]
 
 
 def test_list_benchmarks_readiness_statuses():

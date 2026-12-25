@@ -1,6 +1,6 @@
 # RiskModels_API Backlog — OPEN items only
 
-**Id prefix:** `RMAPI` · **Next id:** `RMAPI-71`
+**Id prefix:** `RMAPI` · **Next id:** `RMAPI-72`
 
 **If it is in this file, it is open.** Closed work moves to `LEDGER.md` in the PR that closes it — the PR body says
 `Backlog: closes RMAPI-n` (or `Backlog: none`), and the same diff cuts the item and appends
@@ -373,3 +373,11 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
 3. Then fund and filer answers (difference from a benchmark). None on hedge answers, the residual signal, linked positions or identity lookups.
 4. Remove the field if it leads Claude to run hedges nobody asked for, or if it adds no follow-on use. Checked in fresh chats on 2026-12-22, 20 with the field and 20 without: unrequested hedge calls were 2 of 20 in each.
 5. Two starting prompts still ask for hedge data in a first answer: `FIRST_LIVE_PROMPT_REST` and `follow_whitepaper`.
+
+## RMAPI-71 · SDK help text states prices from before August 2026 (2026-12-25)
+
+**Impact:** IMPROVEMENT · A user reading the SDK help expects to pay less than the call costs.
+**Needs:** engineering, then an SDK release (Conrad)
+
+1. `sdk/riskmodels/client.py` says `$0.005` on the fund, filer and style-cohort readers; the registry charges $0.02 (`docs/PRICING_REPRICE_2026-08.md`).
+   `capabilities.py` gives ticker returns as about $0.005. The custom benchmark-fit price is corrected. Take prices from the registry, or drop them.

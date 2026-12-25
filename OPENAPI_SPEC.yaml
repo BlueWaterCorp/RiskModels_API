@@ -13113,7 +13113,7 @@ paths:
         counts as a zero weight here, so it can appear as an underweight that the portfolio does not have. Exxon
         and CRH are examples in both, and Linde in some fund books. For an ETF, weights are
         shares of the holdings we cover, which can be a small part of the fund. `coverage_pct` on
-        `/data/etf/{ticker}` gives that share for the latest book only (`coverage_as_of`), not for an earlier `as_of`.
+        `/data/etf/{ticker}` gives that share for the book of `coverage_as_of`; it applies here only when that is `subject_teo`.
 
 
         `BenchmarkFit` (the comparison facet — CANONICAL_INTELLIGENCE_OBJECTS.md
@@ -13152,7 +13152,7 @@ paths:
           in: query
           required: true
           schema: { type: string }
-          description: "Static: bw_bench_id or alias (SPY, 70/30, …) — free. Custom (billed $0.005): ff_own, cell_<9-box slug> (large-value … small-growth), all."
+          description: "Static: bw_bench_id or alias (SPY, 70/30, …) — free. Custom (billed $0.02): ff_own, cell_<9-box slug> (large-value … small-growth), all."
           example: SPY
         - name: as_of
           in: query
