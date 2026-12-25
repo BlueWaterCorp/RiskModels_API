@@ -22,7 +22,7 @@
 
 ## 2026-12-24 — ETF coverage is measured against the whole fund
 
-- `GET /data/etf/{ticker}` and `/holdings`: `coverage_pct` divided the matched holdings by a total that left out most unmatched ones, so it was too high for about 90 ETFs, mainly funds of non-US stocks. EFA showed 0.98; the correct value for its 2026-12-21 book is 0.28. It is now the share of the fund's listed value that is matched to a security we cover.
+- `GET /data/etf/{ticker}` and `/holdings`: `coverage_pct` divided the matched holdings by a total that left out most unmatched ones, so it was too high for about 90 ETFs, mainly funds of non-US stocks. EFA showed 0.98; its 2026-12-21 book as then published was 0.28 (0.14 after the correction of 2026-12-25). It is now the share of the fund's listed value that is matched to a security we cover.
 - New fields: `listed_value`, the value of every row in the sponsor's file, and `coverage_as_of`, the date of that file.
 
 ## 2026-12-22 — Two portfolio fixes

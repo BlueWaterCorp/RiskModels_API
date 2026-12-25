@@ -13114,6 +13114,7 @@ paths:
         and CRH are examples in both, and Linde in some fund books. For an ETF, weights are
         shares of the holdings we cover, which can be a small part of the fund. `coverage_pct` on
         `/data/etf/{ticker}` gives that share for the book of `coverage_as_of`; it applies here only when that is `subject_teo`.
+        With an `as_of` before 2017, a few ETF books can still contain a wrong name.
 
 
         `BenchmarkFit` (the comparison facet — CANONICAL_INTELLIGENCE_OBJECTS.md
