@@ -420,7 +420,7 @@ We welcome pull requests, especially to improve the **OpenAPI spec** — clearer
 
 See [LICENSE](LICENSE) for details.
 
-**© 2026 Blue Water Macro Corp. All rights reserved.**
+© 2026 Blue Water Macro Corp. and contributors. API data and use of the hosted service are covered by the [API Terms](API_TERMS.md).
 # Deploy trigger: Tue Jun  9 16:13:22 PDT 2026
 
 

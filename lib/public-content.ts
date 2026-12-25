@@ -9,6 +9,7 @@ export const STATIC_PUBLIC_PAGES = {
   "/cli": "cli",
   "/cohorts": "cohorts",
   "/compare/barra-axioma": "comparison",
+  "/contribute": "contribute",
   "/demo/chatgpt": "chatgpt-demo",
   "/docs": "docs",
   "/for-agents": "for-agents",

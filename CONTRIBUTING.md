@@ -2,6 +2,10 @@
 
 We welcome contributions that improve the API specification, documentation, and examples.
 
+The plain-language terms are at [riskmodels.app/contribute](https://riskmodels.app/contribute). In short: contributing is voluntary and unpaid, you keep your copyright, and your contribution is licensed under the [Apache License 2.0](LICENSE). The Python SDK (`sdk/`) is not open for contributions yet.
+
+**Sign off each commit** with `git commit -s`. The added line confirms you have the right to share the work, as set out in the [Developer Certificate of Origin](https://developercertificate.org/).
+
 ## OpenAPI Spec Improvements
 
 **We especially encourage pull requests to improve the OpenAPI specification.**
@@ -20,7 +24,7 @@ The canonical spec lives at [`OPENAPI_SPEC.yaml`](OPENAPI_SPEC.yaml). Contributi
 2. Edit `OPENAPI_SPEC.yaml` (or `mcp/data/schemas/*.json` for schema-only changes)
 3. Run `npm run build:openapi` to regenerate `public/openapi.json`
 4. Open a PR with a clear description of the change
-5. We’ll review and merge; the portal will reflect updates on the next deploy
+5. We’ll review it. We may decline a change or take time to review it; once merged, it shows on the portal with the next deploy
 
 ### Spec Validation
 
