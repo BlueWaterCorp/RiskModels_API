@@ -3,7 +3,7 @@
 ## 2026-12-25 — Holdings listed for 37 more ETFs, and thin months blank
 
 - `GET /data/etf/universe`, `/data/etf/search` and `/data/etf/{ticker}` now show holdings for 37 more ETFs, including JEPI, JEPQ, FDN, SKYY and CGDV. Most were not listed before.
-- `GET /data/etf/{ticker}/portfolio`: a month with `n_holdings_active` of 3 or fewer now has null returns, because they would not describe the fund. EWH showed +82% for November 2022 from one stock. `n_months_withheld` counts these months, and `variance_shares` is null when the full history has any.
+- `GET /data/etf/{ticker}/portfolio`: a month with `n_holdings_active` of 3 or fewer now has null returns, because they would not describe the fund. EWH showed +82% for November 2022 from one stock. `n_months_withheld` counts the returns withheld this way, and `variance_shares` is null when any return in the full history is withheld.
 - `X-Data-As-Of` on that route is now the last month that has a return.
 
 ## 2026-12-25 — ETF holdings of non-US funds corrected
