@@ -53,13 +53,17 @@ describe("GET /api/data/etf/:ticker/portfolio", () => {
     expect(body.n_rows).toBe(2);
     expect(body.n_months_withheld).toBe(0);
     expect(body.rows[1].portfolio_gross_return).toBe(-0.02);
-    expect(mockSeries).toHaveBeenCalledWith("BW-ETF-IWM", { startDate: undefined, endDate: undefined });
+    expect(mockSeries).toHaveBeenCalledWith("BW-ETF-IWM");
   });
 
-  it("passes start_date/end_date through; 400 on a bad date", async () => {
+  it("filters by start_date/end_date; 404 when no month is in range; 400 on a bad date", async () => {
     mockSeries.mockResolvedValue(SERIES);
-    await getEtfPortfolio(req("http://x/api/data/etf/IWM/portfolio?start_date=2025-01-01&end_date=2026-04-30"), { params: Promise.resolve({ ticker: "IWM" }) });
-    expect(mockSeries).toHaveBeenLastCalledWith("BW-ETF-IWM", { startDate: "2025-01-01", endDate: "2026-04-30" });
+    const get = (q: string) => getEtfPortfolio(req(`http://x/api/data/etf/IWM/portfolio?${q}`), { params: Promise.resolve({ ticker: "IWM" }) });
+    const april = await (await get("start_date=2026-04-01&end_date=2026-04-30")).json();
+    expect(april.rows.map((r: { teo: string }) => r.teo)).toEqual(["2026-04-30"]);
+    expect(april.n_rows).toBe(1);
+    expect(april.variance_shares.market).toBe(0.79);
+    expect((await get("start_date=2027-01-01")).status).toBe(404);
     const res = await getEtfPortfolio(req("http://x/api/data/etf/IWM/portfolio?start_date=jan"), { params: Promise.resolve({ ticker: "IWM" }) });
     expect(res.status).toBe(400);
   });
@@ -101,6 +105,14 @@ describe("GET /api/data/etf/:ticker/portfolio", () => {
     expect(body.n_months_withheld).toBe(2);
     expect(body.variance_shares).toBeNull();
     expect(res.headers.get("X-Data-As-Of")).toBe("2018-12-31");
+
+    // A range without a thin month still cannot give shares measured over the thin ones.
+    const early = await (
+      await getEtfPortfolio(req("http://x/api/data/etf/IWM/portfolio?end_date=2018-12-31"), { params: Promise.resolve({ ticker: "IWM" }) })
+    ).json();
+    expect(early.n_rows).toBe(1);
+    expect(early.n_months_withheld).toBe(0);
+    expect(early.variance_shares).toBeNull();
   });
 
   it("404 when the ETF has no portfolio decomposition", async () => {

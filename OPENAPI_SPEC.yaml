@@ -12997,7 +12997,8 @@ paths:
         The returns are those of the holdings we cover, not of the whole fund. `n_holdings_active` is how many there
         were that month. A month with 3 or fewer has null returns, because they would not describe the fund. That is
         common in recent years for ETFs that hold mainly non-US stocks. `n_months_withheld` counts these months in
-        the response; `variance_shares` is then null, because it is measured over all months.
+        the response. `variance_shares` is measured over the full history, so it is null when any month of that history
+        is withheld, whatever dates are requested.
 
 
         A month's return uses the holdings of the month before. When there are none on file, the row has null returns.

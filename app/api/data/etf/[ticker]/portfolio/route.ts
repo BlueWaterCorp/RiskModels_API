@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { readSurfacePortfolioSeries, tickerToBwEtfId } from "@/lib/dal/funds-zarr-reader";
 import { etfCurrentHoldings, noCurrentHoldingsBody } from "@/lib/dal/etf-universe";
-import { lastReturnDate, withholdThinMonths } from "@/lib/portfolio/etf-thin-months";
+import { inDateRange, lastReturnDate, withholdThinMonths } from "@/lib/portfolio/etf-thin-months";
 
 export const dynamic = "force-dynamic";
 
@@ -16,8 +16,9 @@ export const dynamic = "force-dynamic";
  * response (`time_varying`: each month uses the holdings of the month before).
  * `variance_shares` carries the
  * diversification-credited full-window market/sector/subsector/residual shares.
- * Months resting on 3 or fewer covered holdings have null returns
- * (`n_months_withheld` counts them, and `variance_shares` is then null).
+ * Months with `n_holdings_active` of 3 or fewer have null returns
+ * (`n_months_withheld` counts those in the response). `variance_shares` is null
+ * when the full history has any, whatever dates are asked.
  * `X-Data-As-Of` is the last month with a return.
  * Soft gateway auth (public read). 404 when the ETF has no `ds_portfolio.zarr`, and
  * (`code: etf_no_current_holdings`) when its latest book has no holding we cover:
@@ -43,8 +44,10 @@ export async function GET(
   const held = await etfCurrentHoldings(ticker);
   if (held === "none") return NextResponse.json(noCurrentHoldingsBody(ticker), { status: 404 });
 
-  const series = await readSurfacePortfolioSeries(tickerToBwEtfId(ticker), { startDate, endDate });
-  if (!series) return NextResponse.json({ error: "ETF not found or no portfolio decomposition available" }, { status: 404 });
+  // The whole history, whatever dates are asked: variance_shares is measured over all of it.
+  const series = await readSurfacePortfolioSeries(tickerToBwEtfId(ticker));
+  const served = series && inDateRange(withholdThinMonths(series), series, startDate, endDate);
+  if (!served) return NextResponse.json({ error: "ETF not found or no portfolio decomposition available" }, { status: 404 });
 
   if (held === "unknown") {
     return NextResponse.json(
@@ -53,7 +56,6 @@ export async function GET(
     );
   }
 
-  const served = withholdThinMonths(series);
   const headers = new Headers();
   const asOf = lastReturnDate(served);
   if (asOf) headers.set("X-Data-As-Of", asOf);

@@ -1,6 +1,9 @@
 import type { SurfacePortfolioRow, SurfacePortfolioSeries } from "@/lib/dal/funds-zarr-reader";
 
-/** A month resting on this many covered holdings or fewer is not a fund return (Conrad, 2026-12-25). */
+/**
+ * A month with `n_holdings_active` at or below this is not a fund return (Conrad, 2026-12-25). The count includes
+ * holdings whose return was missing that month; the store has no count of those that contributed.
+ */
 export const ETF_THIN_MONTH_MAX_HOLDINGS = 3;
 
 const RETURN_FIELDS = [
@@ -15,7 +18,8 @@ const RETURN_FIELDS = [
 
 /**
  * Null the returns of an ETF's thin months: one stock's +82% must not read as the fund's. The row, its date and its
- * holding counts stay. `variance_shares` covers every month in the store, so it is null once any month is withheld.
+ * holding counts stay. `variance_shares` covers every month in the store, so pass the whole series: it is null once
+ * any month is withheld, and must be decided before a date filter.
  */
 export function withholdThinMonths<T extends SurfacePortfolioSeries>(series: T): T & { n_months_withheld: number } {
   let withheld = 0;
@@ -32,6 +36,22 @@ export function withholdThinMonths<T extends SurfacePortfolioSeries>(series: T):
     variance_shares: withheld > 0 ? null : series.variance_shares,
     n_months_withheld: withheld,
   };
+}
+
+/** Keep the months in a date range (inclusive) and count the withheld ones among them. Null when none is in range. */
+export function inDateRange<T extends SurfacePortfolioSeries & { n_months_withheld: number }>(
+  series: T,
+  full: SurfacePortfolioSeries,
+  startDate?: string,
+  endDate?: string,
+): T | null {
+  const keep = series.rows.map((r) => (!startDate || r.teo >= startDate) && (!endDate || r.teo <= endDate));
+  const rows = series.rows.filter((_, i) => keep[i]);
+  if (rows.length === 0) return null;
+  const n_months_withheld = series.rows.filter(
+    (r, i) => keep[i] && r.portfolio_gross_return == null && full.rows[i]!.portfolio_gross_return != null,
+  ).length;
+  return { ...series, rows, n_rows: rows.length, n_months_withheld };
 }
 
 /** Date of the last month that has a return, or null when none does. */

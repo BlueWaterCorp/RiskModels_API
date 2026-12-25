@@ -283,7 +283,8 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
    names are back in SPY, XLE and IVV (live check 2026-12-22, books of 2026-12-21). As each lands and passes live, remove its part of the known-issue text (OpenAPI spec, the ETF, fund, filer and benchmark-fit MCP tools).
 4. Benchmark fit does not show how much of an ETF was matched: its weights are rescaled to 100% of the matched names. Add the ETF's `coverage_pct`.
 5. ETF return history (`/data/etf/{ticker}/portfolio`) blanks months resting on 3 or fewer covered holdings. When Funds restores the missing foreign
-   holdings (FDAG-169), check how many months come back, and consider a covered share per month.
+   holdings (FDAG-169), check how many months come back, and consider a covered share per month. `n_holdings_active` also counts
+   holdings whose return is missing, so a month can rest on fewer than it says; ask Funds for the contributing count.
 
 ## RMAPI-56 · Tickers the fundamentals store lists directly: stale, empty or unnamed rows (2026-12-20)
 
