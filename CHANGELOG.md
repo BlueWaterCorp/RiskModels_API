@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-25 — More ETFs listed, and thin months blank
+
+- 37 more ETFs are in `GET /data/etf/universe` and `/data/etf/search`, including JEPI, JEPQ, FDN, SKYY and CGDV. `GET /data/etf/{ticker}` answers for them too.
+- `GET /data/etf/{ticker}/portfolio`: a month resting on 3 or fewer covered holdings now has null returns, because they would not describe the fund. EWH showed +82% for November 2022 from one stock. `n_months_withheld` counts these months, and `variance_shares` is null when there are any.
+- `X-Data-As-Of` on that route is now the last month that has a return.
+
 ## 2026-12-25 — ETF holdings of non-US funds corrected
 
 - ETF holdings were republished without the wrong matches: Roper Technologies is no longer in EFA or EWL, nor Autoliv in EWG. The known issue of 2026-12-22 is closed for holdings and for benchmark fit on current holdings. With an earlier `as_of`, a few ETF books from before 2017 can still contain a wrong company.

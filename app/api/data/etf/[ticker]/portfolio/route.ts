@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { readSurfacePortfolioSeries, tickerToBwEtfId } from "@/lib/dal/funds-zarr-reader";
 import { etfCurrentHoldings, noCurrentHoldingsBody } from "@/lib/dal/etf-universe";
+import { lastReturnDate, withholdThinMonths } from "@/lib/portfolio/etf-thin-months";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,9 @@ export const dynamic = "force-dynamic";
  * response (`time_varying`: each month uses the holdings of the month before).
  * `variance_shares` carries the
  * diversification-credited full-window market/sector/subsector/residual shares.
+ * Months resting on 3 or fewer covered holdings have null returns
+ * (`n_months_withheld` counts them, and `variance_shares` is then null).
+ * `X-Data-As-Of` is the last month with a return.
  * Soft gateway auth (public read). 404 when the ETF has no `ds_portfolio.zarr`, and
  * (`code: etf_no_current_holdings`) when its latest book has no holding we cover:
  * the series would end years ago, from books we no longer stand behind. 503 when a
@@ -49,7 +53,9 @@ export async function GET(
     );
   }
 
+  const served = withholdThinMonths(series);
   const headers = new Headers();
-  if (series.n_rows > 0) headers.set("X-Data-As-Of", series.rows[series.n_rows - 1]!.teo);
-  return NextResponse.json({ ticker: ticker.trim().toUpperCase(), ...series }, { headers });
+  const asOf = lastReturnDate(served);
+  if (asOf) headers.set("X-Data-As-Of", asOf);
+  return NextResponse.json({ ticker: ticker.trim().toUpperCase(), ...served }, { headers });
 }

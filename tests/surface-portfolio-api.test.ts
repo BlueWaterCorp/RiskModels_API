@@ -51,6 +51,7 @@ describe("GET /api/data/etf/:ticker/portfolio", () => {
     expect(body.weight_basis).toBe("latest_holdings_constant");
     expect(body.variance_shares.market).toBe(0.79);
     expect(body.n_rows).toBe(2);
+    expect(body.n_months_withheld).toBe(0);
     expect(body.rows[1].portfolio_gross_return).toBe(-0.02);
     expect(mockSeries).toHaveBeenCalledWith("BW-ETF-IWM", { startDate: undefined, endDate: undefined });
   });
@@ -78,6 +79,28 @@ describe("GET /api/data/etf/:ticker/portfolio", () => {
     const res = await getEtfPortfolio(req("http://x/api/data/etf/SPY/portfolio"), { params: Promise.resolve({ ticker: "SPY" }) });
     expect(res.status).toBe(503);
     expect(res.headers.get("Retry-After")).toBe("60");
+  });
+
+  it("blanks months resting on 3 or fewer holdings and dates the answer by the last return (EWH)", async () => {
+    const [a, b] = SERIES.rows;
+    mockSeries.mockResolvedValue({
+      ...SERIES,
+      n_rows: 4,
+      rows: [
+        { ...a!, teo: "2018-12-31", n_holdings_active: 4 },
+        { ...b!, teo: "2022-10-31", n_holdings_active: 3 },
+        { ...a!, teo: "2022-11-30", portfolio_gross_return: 0.816, n_holdings_active: 1 },
+        { ...a!, teo: "2026-11-30", portfolio_gross_return: null, n_holdings_active: 0 },
+      ],
+    });
+    const res = await getEtfPortfolio(req("http://x/api/data/etf/IWM/portfolio"), { params: Promise.resolve({ ticker: "IWM" }) });
+    const body = await res.json();
+    expect(body.rows.map((r: { portfolio_gross_return: number | null }) => r.portfolio_gross_return)).toEqual([0.01, null, null, null]);
+    expect(body.rows[2]).toMatchObject({ teo: "2022-11-30", n_holdings_active: 1, portfolio_market_return: null, identity_residual: null });
+    expect(body.n_rows).toBe(4);
+    expect(body.n_months_withheld).toBe(2);
+    expect(body.variance_shares).toBeNull();
+    expect(res.headers.get("X-Data-As-Of")).toBe("2018-12-31");
   });
 
   it("404 when the ETF has no portfolio decomposition", async () => {

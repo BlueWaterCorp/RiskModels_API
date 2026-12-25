@@ -3546,6 +3546,9 @@ components:
             subsector: { type: number, nullable: true }
             residual: { type: number, nullable: true }
         n_rows: { type: integer }
+        n_months_withheld:
+          type: integer
+          description: ETFs only. Months in this response whose returns are null because they rest on 3 or fewer covered holdings.
         rows:
           type: array
           items:
@@ -12992,13 +12995,14 @@ paths:
 
 
         The returns are those of the holdings we cover, not of the whole fund. `n_holdings_active` is how many there
-        were that month. For many ETFs that hold mainly non-US stocks it is 3 or fewer in recent years (EFA had 3 in
-        January 2025): do not read those months as the fund's return.
+        were that month. A month with 3 or fewer has null returns, because they would not describe the fund. That is
+        common in recent years for ETFs that hold mainly non-US stocks. `n_months_withheld` counts these months in
+        the response; `variance_shares` is then null, because it is measured over all months.
 
 
         A month's return uses the holdings of the month before. When there are none on file, the row has null returns.
         For many ETFs, US ones included, that is true of the latest month: use the last row where
-        `portfolio_gross_return` is not null.
+        `portfolio_gross_return` is not null. `X-Data-As-Of` gives its date, and is absent when no month has a return.
       operationId: getEtfPortfolioSeries
       tags: [Funds Data Plane]
       security:

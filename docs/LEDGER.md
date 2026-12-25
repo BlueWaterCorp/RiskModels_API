@@ -11,6 +11,7 @@ appending a line here and cutting the row, rather than marking it ✅ in place.
 Process: `BWMACRO/docs/architecture/BACKLOG_LEDGER_CHECKLIST_PROCESS.md`.
 
 ## 2026-12
+- 2026-12-25 · RMAPI-52 · Partly closed: ETF return history blanks months resting on 3 or fewer covered holdings, `X-Data-As-Of` is the last month with a return, and 37 more ETFs (JEPI, JEPQ, FDN, CGDV and others) are in the ETF list (Conrad 2026-12-25). · feat/etf-thin-months [merged]
 - 2026-12-25 · RMAPI-52 · Partly closed: the ETF return history recalculated by Funds is live; the published series for all 199 ETFs with current holdings were compared with the API, and the known-issue note is replaced by one on months that rest on few holdings. · docs/etf-history-note [merged]
 - 2026-12-25 · RMAPI-52 · Partly closed: corrected ETF holdings are live (Roper gone from EFA and EWL, Autoliv from EWG, HKD from FXI; coverage matches the Funds list for all 196 current books compared), so the holdings and benchmark-fit warning is removed. It moves to the return history, which is not recalculated yet. · docs/etf-warning-lifted [merged]
 - 2026-12-24 · RMAPI-52 · Partly closed: an ETF whose latest book has no covered holding (EWJ, AIA) answers `/holdings` and `/portfolio` with 404 `etf_no_current_holdings` and a sentence saying so; its old return history is no longer served (Conrad 2026-12-24). · fix/etf-no-current-holdings [merged]
