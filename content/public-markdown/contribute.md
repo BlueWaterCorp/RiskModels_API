@@ -38,4 +38,4 @@ You can also use RiskModels in your own research and publish it under your own n
 
 ## Questions
 
-[Open an issue on GitHub](<https://github.com/BlueWaterCorp/RiskModels_API/issues>) or write to [service@riskmodels.app](<mailto:service@riskmodels.app>).
+[Open an issue on GitHub](<https://github.com/BlueWaterCorp/RiskModels_API/issues>) or write to [service@riskmodels.app](<mailto:service@riskmodels.app>). The [documentation](<https://riskmodels.app/docs>) is the best place to start reading.
