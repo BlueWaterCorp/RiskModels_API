@@ -2384,7 +2384,7 @@ class RiskModelsClient:
     #
     # One route — /api/data/benchmark-fit — two planes:
     #   * static benches (SPY, 70/30, bw_bench_id) — free gateway plane.
-    #   * custom benches (ff_own, cell_<slug>, all) — billed $0.005/call
+    #   * custom benches (ff_own, cell_<slug>, all) — billed $0.02/call
     #     (capability ``bench-active-custom``), parity with per-entity reads.
     # -------------------------------------------------------------------
 
@@ -2458,7 +2458,7 @@ class RiskModelsClient:
         Client-side constant mirroring the server-side registry (static
         aliases from the benchmark catalog + the 9 style-cell slugs +
         ``ff_own`` + ``all``). ``ff_own``/``cell_*``/``all`` are billed
-        ($0.005, ``bench-active-custom``); static benches are free.
+        ($0.02, ``bench-active-custom``); static benches are free.
 
         ``readiness`` mirrors the server-side readiness gate
         (``lib/benchmark-registry.ts``): benches marked ``"development"``
@@ -2475,7 +2475,7 @@ class RiskModelsClient:
             "style_cells": [f"cell_{slug}" for slug in self.STYLE_CELL_SLUGS],
             "pricing": {
                 "static": "free (gateway plane)",
-                "custom": "$0.005/call (capability bench-active-custom)",
+                "custom": "$0.02/call (capability bench-active-custom)",
             },
             "readiness": {k: dict(v) for k, v in self.BENCHMARK_READINESS.items()},
         }
@@ -2503,7 +2503,7 @@ class RiskModelsClient:
                 benchmark of the subject's own holdings), ``"cell_<slug>"``
                 (9-box style-cell MV surface, e.g. ``"cell_large-growth"``),
                 or ``"all"`` (SPY + ff_own + declared cell in one call).
-                Custom benches are billed $0.005/call
+                Custom benches are billed $0.02/call
                 (``bench-active-custom``).
             as_of: Optional ``YYYY-MM-DD`` upper bound on the subject teo.
             top: Top-N over/underweights (server default 10, max 100).

@@ -1,6 +1,6 @@
 # RiskModels_API Backlog — OPEN items only
 
-**Id prefix:** `RMAPI` · **Next id:** `RMAPI-71`
+**Id prefix:** `RMAPI` · **Next id:** `RMAPI-72`
 
 **If it is in this file, it is open.** Closed work moves to `LEDGER.md` in the PR that closes it — the PR body says
 `Backlog: closes RMAPI-n` (or `Backlog: none`), and the same diff cuts the item and appends
@@ -280,8 +280,11 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
    `riskmodels_get_etf`. Still percentages on 2026-12-22 after the second ETF republish (checked on SPY, XLK, XLE and QQQ).
 3. Holdings gaps, each pending a Funds republish and a live check: 28 changed security identifiers (check
    Exxon and CRH in `BW-FUND-S000002839` and the BlackRock 13F book), foreign-registered issuers in fund books from July 2026 (Linde in `BW-FUND-S000006027`). The missing
-   names are back in SPY, XLE and IVV (live check 2026-12-22, books of 2026-12-21). Open for ETFs: foreign tickers read as US tickers in ETFs of non-US stocks (Funds_DAG count 2026-12-22: 60 ETFs; decision 2026-12-22: keep serving them with the known-issue note until the corrected books are live). After its fix and republish, recheck that Roper is gone from EFA and EWL, Autoliv from EWG and HKD from FXI. As each lands and passes live, remove its part of the known-issue text (OpenAPI spec, the ETF, fund, filer and benchmark-fit MCP tools). Same for the 11 AUM tickers with FDAG-155.
+   names are back in SPY, XLE and IVV (live check 2026-12-22, books of 2026-12-21). As each lands and passes live, remove its part of the known-issue text (OpenAPI spec, the ETF, fund, filer and benchmark-fit MCP tools).
 4. Benchmark fit does not show how much of an ETF was matched: its weights are rescaled to 100% of the matched names. Add the ETF's `coverage_pct`.
+5. ETF return history (`/data/etf/{ticker}/portfolio`) was last written 2026-12-22, before the holdings were corrected on 2026-12-25. Funds has a
+   rebuild ready to publish; then check live and remove the known-issue text. The latest row stays null for about 119 ETFs (no book on file for the
+   month before), so `X-Data-As-Of` should give the last row with a value, not the last row.
 
 ## RMAPI-56 · Tickers the fundamentals store lists directly: stale, empty or unnamed rows (2026-12-20)
 
@@ -370,3 +373,11 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
 3. Then fund and filer answers (difference from a benchmark). None on hedge answers, the residual signal, linked positions or identity lookups.
 4. Remove the field if it leads Claude to run hedges nobody asked for, or if it adds no follow-on use. Checked in fresh chats on 2026-12-22, 20 with the field and 20 without: unrequested hedge calls were 2 of 20 in each.
 5. Two starting prompts still ask for hedge data in a first answer: `FIRST_LIVE_PROMPT_REST` and `follow_whitepaper`.
+
+## RMAPI-71 · SDK help text states prices from before August 2026 (2026-12-25)
+
+**Impact:** IMPROVEMENT · A user reading the SDK help expects to pay less than the call costs.
+**Needs:** engineering, then an SDK release (Conrad)
+
+1. `sdk/riskmodels/client.py` says `$0.005` on the fund, filer and style-cohort readers; the registry charges $0.02 (`docs/PRICING_REPRICE_2026-08.md`).
+   `capabilities.py` gives ticker returns as about $0.005. The custom benchmark-fit price is corrected. Take prices from the registry, or drop them.
