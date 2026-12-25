@@ -17,8 +17,9 @@ export const dynamic = "force-dynamic";
  * `variance_shares` carries the
  * diversification-credited full-window market/sector/subsector/residual shares.
  * Months with `n_holdings_active` of 3 or fewer have null returns
- * (`n_months_withheld` counts those in the response). `variance_shares` is null
- * when the full history has any, whatever dates are asked.
+ * (`n_months_withheld` counts the returns withheld in the response, not months
+ * that had none). `variance_shares` is null when any return in the full history
+ * is withheld, whatever dates are asked.
  * `X-Data-As-Of` is the last month with a return.
  * Soft gateway auth (public read). 404 when the ETF has no `ds_portfolio.zarr`, and
  * (`code: etf_no_current_holdings`) when its latest book has no holding we cover:
