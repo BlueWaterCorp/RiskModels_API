@@ -12779,12 +12779,10 @@ paths:
         `aum_erm3`, `listed_value`, `coverage_pct`, `coverage_as_of`, `n_total_holdings`, `report_date`,
         `availability_date`).
         For State Street (SPDR) funds and QQQ, `aum_reported`, `aum_erm3` and `adj_mv` are currently
-        percentages of the fund, not dollars. For CGHY, CNYA, EFNL, EWT, EWY, INDY, JPXN, KSA, QAT, THD and TUR
-        `aum_reported` is currently negative or far too small. `coverage_pct` is the share of the fund's listed
+        percentages of the fund, not dollars. `aum_reported` can leave out holdings we do not cover, so it is not
+        the size of the fund: use `listed_value`. `coverage_pct` is the share of the fund's listed
         value matched to a security we cover; many ETFs of non-US stocks are well under half. Holding weights
-        are shares of the matched part only, so read them with `coverage_pct`. In some ETFs that hold
-        mainly non-US stocks, incorrect security matches make `aum_erm3`, `coverage_pct` and `n_total_holdings`
-        unreliable; see the known issue on `/data/etf/{ticker}/holdings`.
+        are shares of the matched part only, so read them with `coverage_pct`.
         Bitemporal lineage on response headers — never collapsed: `X-Data-As-Of`
         (= `report_date`) and `X-Data-Availability` (= `availability_date`). No
         per-holding rows — call `/api/data/etf/{ticker}/holdings` for those.
@@ -12878,11 +12876,8 @@ paths:
         (= `availability_date`).
 
 
-        **Known issue (2026-12-22):** do not use the holdings of ETFs that hold mainly non-US stocks. In affected
-        ETFs, foreign listings are matched to an unrelated US-listed security with the same ticker: in the books of
-        2026-12-21, Roper Technologies appears as 63% of EWL and 5.7% of EFA, and Autoliv as 27% of EWG (shares of the matched holdings). In FXI, a cash
-        line is matched to AMTD Digital (HKD), the only holding returned. IEFA, IEMG, EEM, EFV and EWQ are also
-        affected. A correction is in progress.
+        Only securities we cover are returned. For ETFs that hold mainly non-US stocks that is a small part of the
+        fund, often under 15%, and `weight` is the share of that part: read it with `coverage_pct`.
 
 
         v1 returns the latest snapshot only (no `?as_of=` query). See
@@ -12995,6 +12990,11 @@ paths:
         basis matching the per-fund semantic is a follow-on) — and `variance_shares`
         (the diversification-credited full-window market/sector/subsector/residual
         shares). Soft gateway auth (public read).
+
+
+        **Known issue (2026-12-25):** do not use this history for ETFs that hold mainly non-US stocks. It was calculated
+        before their holdings were corrected on 2026-12-25 and has not been recalculated yet. For many ETFs, US ones
+        included, the latest month is also empty: its returns are null and `n_holdings_active` is 0.
       operationId: getEtfPortfolioSeries
       tags: [Funds Data Plane]
       security:
@@ -13108,8 +13108,9 @@ paths:
         **Known issue (2026-12-22):** a stock missing from a fund's or 13F filer's holdings (see
         `/funds/{bw_fund_id}/holdings` and `/13f/filers/{bw_filer_id}/holdings`)
         counts as a zero weight here, so it can appear as an underweight that the portfolio does not have. Exxon
-        and CRH are examples in both, and Linde in some fund books. Do not use results for ETFs that hold mainly non-US
-        stocks: many of these books contain incorrect security matches (see `/data/etf/{ticker}/holdings`).
+        and CRH are examples in both, and Linde in some fund books. For an ETF, weights are
+        shares of the holdings we cover; when its `coverage_pct` (see `/data/etf/{ticker}`) is low, as in most ETFs of
+        non-US stocks, the result describes only that part.
 
 
         `BenchmarkFit` (the comparison facet — CANONICAL_INTELLIGENCE_OBJECTS.md
