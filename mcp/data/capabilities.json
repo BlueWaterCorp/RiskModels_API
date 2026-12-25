@@ -2807,7 +2807,7 @@
   {
     "id": "etf-portfolio",
     "name": "ETF Return Decomposition History",
-    "description": "Free public read through the data gateway (no API key required; rate-limited per IP, 120/min by default). An ETF's L1/L2/L3 return-decomposition time series and full-window variance shares (same schema as /api/funds/{bw_fund_id}/portfolio; each month uses the holdings of the month before; see weight_basis). 404 when the ETF has no portfolio surface, or (code etf_no_current_holdings) when its latest holdings include no security we cover. Known issue: do not use it for ETFs that hold mainly non-US stocks until it is recalculated from their corrected holdings. A month with no holdings on file for the month before has null returns; for many ETFs that is the latest month.",
+    "description": "Free public read through the data gateway (no API key required; rate-limited per IP, 120/min by default). An ETF's L1/L2/L3 return-decomposition time series and full-window variance shares (same schema as /api/funds/{bw_fund_id}/portfolio; each month uses the holdings of the month before; see weight_basis). 404 when the ETF has no portfolio surface, or (code etf_no_current_holdings) when its latest holdings include no security we cover. Returns are those of the holdings we cover, not of the whole fund; n_holdings_active counts them, and for many ETFs that hold mainly non-US stocks it is 3 or fewer in recent years, which is not a usable fund return. A month with no holdings on file for the month before has null returns; for many ETFs that is the latest month.",
     "endpoint": "/api/data/etf/{ticker}/portfolio",
     "method": "GET",
     "parameters": {
