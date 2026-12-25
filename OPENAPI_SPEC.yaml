@@ -12995,9 +12995,9 @@ paths:
         before their holdings were corrected on 2026-12-25 and has not been recalculated yet.
 
 
-        A month's return uses the holdings of the month before. When there are none on file, the row has null returns
-        and `n_holdings_active` 0. For many ETFs, US ones included, that is true of the latest month: use the last row
-        that has a value.
+        A month's return uses the holdings of the month before. When there are none on file, the row has null returns.
+        For many ETFs, US ones included, that is true of the latest month: use the last row where
+        `portfolio_gross_return` is not null.
       operationId: getEtfPortfolioSeries
       tags: [Funds Data Plane]
       security:
@@ -13114,7 +13114,7 @@ paths:
         and CRH are examples in both, and Linde in some fund books. For an ETF, weights are
         shares of the holdings we cover, which can be a small part of the fund. `coverage_pct` on
         `/data/etf/{ticker}` gives that share for the book of `coverage_as_of`; it applies here only when that is `subject_teo`.
-        With an `as_of` before 2017, a few ETF books can still contain a wrong name.
+        When `subject_teo` is before 2017, a few ETF books can still contain a wrong company.
 
 
         `BenchmarkFit` (the comparison facet — CANONICAL_INTELLIGENCE_OBJECTS.md
