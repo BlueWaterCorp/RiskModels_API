@@ -11,6 +11,7 @@ import type { FundLatestRow, FundRow } from "@/lib/dal/funds-engine";
 import {
   type FundHistoryHolds,
   hasHeldHistory,
+  isAllWithheld,
   isAnyReturnHeld,
   isDataWithheld,
   isBookHeld,
@@ -78,6 +79,15 @@ describe("rows", () => {
     expect(out[1]).toEqual({ teo: "2010-06-30", portfolio_gross_return: null, portfolio_market_return: null, weight_sum: null, withheld: true });
     expect(out[2]).toEqual({ ...out[1], teo: "2010-07-31" }); // no return, but it had holdings statistics
     expect(out[3]).toEqual(row("2010-09-30", 0.03));
+  });
+
+  it("knows when nothing is left to serve", () => {
+    const empty = { teo: "2010-07-31", portfolio_gross_return: null };
+    const held = withholdFundRows(ID, [row("2010-06-30", 0.02), empty]);
+    expect(held[1]).toEqual(empty);
+    expect(isAllWithheld(held)).toBe(true);
+    expect(isAllWithheld([...held, row("2010-09-30", 0.03)])).toBe(false);
+    expect(isAllWithheld([empty])).toBe(false); // nothing was withheld
   });
 
   it("nulls only the value-weighted block of a style box, in its years", () => {

@@ -137,6 +137,13 @@ function blank<T extends object>(row: T, fields: readonly string[] = SERIES_FIEL
   return out as T;
 }
 
+const hasFigures = (row: object) => SERIES_FIELDS.some((f) => (row as Record<string, unknown>)[f] != null);
+
+/** Some rows are withheld and none of the others has a figure, so there is nothing to serve. */
+export function isAllWithheld(rows: { withheld?: true }[]): boolean {
+  return rows.some((r) => r.withheld) && !rows.some(hasFigures);
+}
+
 /**
  * Null a fund's withheld rows and mark them `withheld: true`. A month with no return can still carry statistics of the
  * holdings, which follow the same dates; a row that had nothing at all is left as it is.
@@ -146,8 +153,7 @@ export function withholdFundRows<T extends { teo: string; portfolio_gross_return
   rows: T[],
 ): T[] {
   if (!hasHeldHistory(fundId)) return rows;
-  const hasData = (r: T) => SERIES_FIELDS.some((f) => (r as Record<string, unknown>)[f] != null);
-  return rows.map((r) => (isReturnHeld(fundId, r.teo) && hasData(r) ? { ...blank(r), withheld: true as const } : r));
+  return rows.map((r) => (isReturnHeld(fundId, r.teo) && hasFigures(r) ? { ...blank(r), withheld: true as const } : r));
 }
 
 /** Null the value-weighted block of a style box's withheld years and mark the row `mv_withheld: true`. */
