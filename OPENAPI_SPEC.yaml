@@ -14113,7 +14113,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/InsufficientBalance"
         "404":
-          description: Fund not found, or zarr returned no rows for the date window.
+          description: Fund not found, zarr returned no rows for the date window, or every month in it is being rebuilt (code `data_withheld`).
           content:
             application/json:
               schema:

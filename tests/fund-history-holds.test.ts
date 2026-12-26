@@ -122,7 +122,8 @@ describe("latest rows", () => {
 
 describe("charts", () => {
   it("withholds a chart by the dates it covers", async () => {
-    expect(await isFundRenderHeld("cumulative_return_strip", ID, "2015-07-31")).toBe(true); // 61 months back is 2010-06
+    expect(await isFundRenderHeld("cumulative_return_strip", ID, "2015-07-31")).toBe(true);
+    expect(await isFundRenderHeld("cumulative_return_strip", ID, "2015-09-30")).toBe(false); // its 60 months start after the hold
     expect(await isFundRenderHeld("cumulative_return_strip", ID, "2015-10-31")).toBe(false);
     expect(await isFundRenderHeld("top_holdings", ID, "2015-07-31")).toBe(false);
     expect(await isFundRenderHeld("top_holdings", ID, "2010-06-30")).toBe(true);

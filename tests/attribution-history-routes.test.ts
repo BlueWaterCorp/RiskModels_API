@@ -120,3 +120,22 @@ describe("GET /api/funds/[id]/attribution-history", () => {
     expect(vi.mocked(readDailyReturnsCube)).not.toHaveBeenCalled();
   });
 });
+
+describe("fund history that is withheld", () => {
+  const cube = { ...CUBE, teo: ["2020-01-02", "2020-01-03", "2020-01-06"], gross_return: [0.01, null, 0.02], l1_market: [0.01, null, 0.02], l2_sector: [0, null, 0], l3_subsector: [0, null, 0], l3_residual: [0, null, 0], weight_coverage: [0.99, null, 0.99], mapping_coverage: null, holding_report_date: null, withheld: [false, true, false] };
+  const get = (q: string) => (fundGET as unknown as Handler)(req(`/api/funds/BW-FUND-X/attribution-history${q}`), ctx);
+  beforeEach(() => {
+    vi.mocked(fetchFund).mockResolvedValue({ bw_fund_id: "BW-FUND-X" } as never);
+    vi.mocked(readDailyReturnsCube).mockResolvedValue(cube as never);
+  });
+
+  it("404s a window of withheld sessions only, so it is not billed", async () => {
+    const res = await get("?start_date=2020-01-03&end_date=2020-01-03");
+    expect([res.status, (await res.json()).code]).toEqual([404, "data_withheld"]);
+  });
+
+  it("serves a window that has other sessions and counts the withheld one", async () => {
+    const res = await get("");
+    expect([res.status, (await res.json()).n_withheld_periods]).toEqual([200, 1]);
+  });
+});

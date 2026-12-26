@@ -4,7 +4,7 @@
  */
 
 import { authorizationHeaderForCloudRun } from "@/lib/artifacts/gcp-id-token";
-import { FundDataWithheldError, hasHeldHistory, isAnyReturnHeld, isBookHeld, monthsBefore } from "@/lib/funds/history-holds";
+import { FundDataWithheldError, hasHeldHistory, isAnyReturnHeld, isBookHeld } from "@/lib/funds/history-holds";
 
 /**
  * ``figure`` returns a Plotly figure spec (``fig.to_json()``) for
@@ -846,9 +846,10 @@ export async function isFundRenderHeld(slug: string, subjectId: string, resolved
   const end = /^\d{4}-\d{2}-\d{2}/.test(asOf) && asOf > resolvedAsOf ? asOf : resolvedAsOf;
   const { readFundPortfolioSeries } = await import("@/lib/dal/funds-zarr-reader");
   const months = (await readFundPortfolioSeries(subjectId, { endDate: end })).filter((m) => m.withheld || (m.weight_sum ?? NaN) > 0);
-  const calendarStart = monthsBefore(resolvedAsOf, FUND_CHART_MONTHS + 1);
-  const firstMonth = months.at(-FUND_CHART_MONTHS)?.teo ?? months[0]?.teo ?? calendarStart;
-  return isAnyReturnHeld(subjectId, firstMonth < calendarStart ? firstMonth : calendarStart, end);
+  // The daily chart takes the last 1,260 sessions: 60 months, plus a few days for the holiday count.
+  const dailyStart = new Date(Date.parse(`${end.slice(0, 10)}T00:00:00Z`) - 1835 * 86_400_000).toISOString().slice(0, 10);
+  const firstMonth = months.at(-FUND_CHART_MONTHS)?.teo ?? months[0]?.teo ?? dailyStart;
+  return isAnyReturnHeld(subjectId, firstMonth < dailyStart ? firstMonth : dailyStart, end);
 }
 
 /**

@@ -42,7 +42,8 @@ export const GET = withBilling(
     const modelVersion = latest?.model_version ?? null;
     const history = cube ? buildActualHistory("fund", cube, parsed.window, basis.lagBasis) : null;
     const { startDate = "", endDate = "9999-12-31" } = parsed.window;
-    if (!history && cube?.withheld?.some((w, i) => w && cube.teo[i]! >= startDate && cube.teo[i]! <= endDate)) {
+    const noReturns = !history || history.series.gross.every((x) => x == null);
+    if (noReturns && cube?.withheld?.some((w, i) => w && cube.teo[i]! >= startDate && cube.teo[i]! <= endDate)) {
       return NextResponse.json(
         dataWithheldBody(new FundDataWithheldError(), { lag_basis: basis.lagBasis, bw_fund_id: bwFundId }),
         { status: 404 },

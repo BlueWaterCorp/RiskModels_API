@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { withBilling, type BillingContext } from "@/lib/agent/billing-middleware";
 import { fetchFund } from "@/lib/dal/funds-engine";
 import { readFundPortfolioSeries } from "@/lib/dal/funds-zarr-reader";
+import { dataWithheldBody, FundDataWithheldError } from "@/lib/funds/history-holds";
 
 export const dynamic = "force-dynamic";
 
@@ -68,6 +69,11 @@ export const GET = withBilling(
         },
         { status: 404 },
       );
+    }
+
+    // Nothing but withheld months: a 404, which is not billed.
+    if (rows.every((r) => r.withheld)) {
+      return NextResponse.json(dataWithheldBody(new FundDataWithheldError(), { bw_fund_id: bwFundId }), { status: 404 });
     }
 
     const lastServed = rows.findLast((r) => !r.withheld) ?? rows[rows.length - 1]!;
