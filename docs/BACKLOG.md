@@ -1,6 +1,6 @@
 # RiskModels_API Backlog — OPEN items only
 
-**Id prefix:** `RMAPI` · **Next id:** `RMAPI-72`
+**Id prefix:** `RMAPI` · **Next id:** `RMAPI-73`
 
 **If it is in this file, it is open.** Closed work moves to `LEDGER.md` in the PR that closes it — the PR body says
 `Backlog: closes RMAPI-n` (or `Backlog: none`), and the same diff cuts the item and appends
@@ -381,3 +381,15 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
 
 1. `sdk/riskmodels/client.py` says `$0.005` on the fund, filer and style-cohort readers; the registry charges $0.02 (`docs/PRICING_REPRICE_2026-08.md`).
    `capabilities.py` gives ticker returns as about $0.005. The custom benchmark-fit price is corrected. Take prices from the registry, or drop them.
+
+## RMAPI-72 · Serve the withheld fund history again (2026-12-26)
+
+**Impact:** MATERIAL · some fund months, books and style-box years before 2020 are not served.
+**Needs:** the rebuilt fund stores from Funds (FDAG-170)
+
+Some fund months, books and style-box years before 2020 are withheld while Funds rebuilds them (FDAG-170). The sealed
+list is `lib/funds/history-holds.sealed.ts`, applied by `lib/funds/history-holds.ts`.
+
+- [ ] When the rebuilt stores are live and checked: `node scripts/seal-fund-history-holds.mjs --empty`, merge, then
+  check a fund, a closed fund and a style box live. A partial rebuild: seal a shorter list.
+- [ ] Then remove the sentences on withheld history from `OPENAPI_SPEC.yaml`, and `FUND_HISTORY_HOLDS_KEY` from Doppler.

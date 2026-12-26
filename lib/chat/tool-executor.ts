@@ -1,3 +1,4 @@
+import { isDataWithheld } from "@/lib/funds/history-holds";
 import type { ChatCompletionMessageToolCall } from "openai/resources/chat/completions";
 import { deductBalance } from "@/lib/agent/billing";
 import { deductOrgBalance } from "@/lib/agent/orgs";
@@ -172,7 +173,7 @@ async function runOneTool(
   }
 
   let costUsd = 0;
-  if (def.capabilityId && !ctx.skipBilling) {
+  if (def.capabilityId && !ctx.skipBilling && !isDataWithheld(result)) {
     costUsd = calculateRequestCost(def.capabilityId);
     try {
       if (ctx.orgId) {

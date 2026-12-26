@@ -1,0 +1,189 @@
+/**
+ * Fund history that is withheld from responses while it is being rebuilt.
+ *
+ * The list is sealed (AES-256-GCM) in `lib/funds/history-holds.sealed.ts` and opened with FUND_HISTORY_HOLDS_KEY.
+ * Write it with `scripts/seal-fund-history-holds.mjs`; an empty string there means nothing is withheld.
+ *
+ * Every read applies the list after its cache, so a change takes effect on deploy without a purge.
+ * On Vercel a list that cannot be opened is an error, never "nothing withheld".
+ */
+
+import { createDecipheriv } from "node:crypto";
+import { gunzipSync } from "node:zlib";
+
+import { SEALED_FUND_HISTORY_HOLDS } from "@/lib/funds/history-holds.sealed";
+import type { FundLatestRow, FundRow } from "@/lib/dal/funds-engine";
+
+type DateRange = [from: string, to: string];
+
+export interface FundHistoryHolds {
+  /**
+   * Per fund, sorted and disjoint. `b`: the holdings in force on date d are withheld when from <= d < to, and a return
+   * dated d when from < d <= to (holdings earn from the day after their date). `a`: the same for returns on the
+   * filing-availability clock.
+   */
+  funds: Record<string, { b: DateRange[]; a: DateRange[] }>;
+  /** Style-box slug → calendar years whose value-weighted figures are withheld. */
+  styles: Record<string, number[]>;
+}
+
+export const DATA_WITHHELD_CODE = "data_withheld";
+
+export class FundDataWithheldError extends Error {
+  readonly code = DATA_WITHHELD_CODE;
+  constructor(readonly scope: "fund" | "style" = "fund") {
+    super(
+      scope === "style"
+        ? "Value-weighted style-box data for this date is withheld while it is being rebuilt"
+        : "Fund data for this date is withheld while it is being rebuilt",
+    );
+    this.name = "FundDataWithheldError";
+  }
+}
+
+/** Response body for a request whose only answer is withheld. Serve with 404, which is not billed. */
+export function dataWithheldBody(err: FundDataWithheldError, extra: Record<string, unknown> = {}) {
+  return { error: err.message, code: err.code, ...extra };
+}
+
+/** A tool result that says the data is withheld; it is not billed. */
+export function isDataWithheld(result: unknown): boolean {
+  const r = result as { code?: unknown; detail?: { code?: unknown } | null } | null;
+  return r?.code === DATA_WITHHELD_CODE || r?.detail?.code === DATA_WITHHELD_CODE;
+}
+
+export function openHolds(sealed: string, keyB64: string): FundHistoryHolds {
+  const raw = Buffer.from(sealed, "base64");
+  const d = createDecipheriv("aes-256-gcm", Buffer.from(keyB64, "base64"), raw.subarray(0, 12));
+  d.setAuthTag(raw.subarray(12, 28));
+  return JSON.parse(gunzipSync(Buffer.concat([d.update(raw.subarray(28)), d.final()])).toString("utf8")) as FundHistoryHolds;
+}
+
+const NONE: FundHistoryHolds = { funds: {}, styles: {} };
+let loaded: FundHistoryHolds | null = null;
+
+function holds(): FundHistoryHolds {
+  if (loaded) return loaded;
+  if (!SEALED_FUND_HISTORY_HOLDS) return (loaded = NONE);
+  const key = process.env.FUND_HISTORY_HOLDS_KEY?.trim();
+  if (!key) {
+    if (["production", "preview"].includes(process.env.VERCEL_ENV ?? "")) throw new Error("FUND_HISTORY_HOLDS_KEY is not set");
+    console.warn("[history-holds] FUND_HISTORY_HOLDS_KEY is not set: no fund history is withheld in this environment");
+    return (loaded = NONE);
+  }
+  return (loaded = openHolds(SEALED_FUND_HISTORY_HOLDS, key));
+}
+
+/** Tests only. */
+export function setFundHistoryHoldsForTest(h: FundHistoryHolds | null): void {
+  loaded = h;
+}
+
+const day = (d: string) => d.slice(0, 10);
+const fundHolds = (id: string) => {
+  const key = id.trim().toUpperCase();
+  return key.startsWith("BW-FUND-") ? holds().funds[key] : undefined;
+};
+
+/** Any withheld history at all: full-history figures of this fund are not served. */
+export function hasHeldHistory(fundId: string): boolean {
+  return fundHolds(fundId) !== undefined;
+}
+
+/** The holdings in force on `date` are withheld. */
+export function isBookHeld(fundId: string, date: string | null | undefined): boolean {
+  if (!date) return false;
+  const d = day(date);
+  return fundHolds(fundId)?.b.some(([from, to]) => from <= d && d < to) ?? false;
+}
+
+/** The return dated `date` is withheld. */
+export function isReturnHeld(fundId: string, date: string, clock: "report_date" | "available_at" = "report_date"): boolean {
+  const d = day(date);
+  const h = fundHolds(fundId);
+  return (clock === "available_at" ? h?.a : h?.b)?.some(([from, to]) => from < d && d <= to) ?? false;
+}
+
+/** Some return dated from `start` to `end` (inclusive) is withheld. */
+export function isAnyReturnHeld(fundId: string, start: string, end: string): boolean {
+  return fundHolds(fundId)?.b.some(([from, to]) => from < day(end) && day(start) <= to) ?? false;
+}
+
+export function isStyleYearHeld(slug: string, date: string): boolean {
+  return holds().styles[slug.trim().toLowerCase()]?.includes(Number(date.slice(0, 4))) ?? false;
+}
+
+/** `date` (YYYY-MM-DD) moved back by whole months, to the first of that month. */
+export function monthsBefore(date: string, months: number): string {
+  const m = Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1 - months;
+  return `${Math.floor(m / 12)}-${String((m % 12) + 1).padStart(2, "0")}-01`;
+}
+
+const RETURN_FIELDS = [
+  "portfolio_gross_return",
+  "portfolio_market_return",
+  "portfolio_sector_return",
+  "portfolio_subsector_return",
+  "portfolio_style_return",
+  "portfolio_idiosyncratic_return",
+  "identity_residual",
+] as const;
+const BOOK_FIELDS = ["weight_sum", "n_holdings_active", "effective_n", "top10_weight_sum"] as const;
+const SERIES_FIELDS = [...RETURN_FIELDS, ...BOOK_FIELDS];
+
+function blank<T extends object>(row: T, fields: readonly string[] = SERIES_FIELDS): T {
+  const out = { ...row } as Record<string, unknown>;
+  for (const f of fields) if (f in out) out[f] = null;
+  return out as T;
+}
+
+const hasFigures = (row: object) => SERIES_FIELDS.some((f) => (row as Record<string, unknown>)[f] != null);
+
+/** Some rows are withheld and none of the others has a figure, so there is nothing to serve. */
+export function isAllWithheld(rows: { teo: string; withheld?: true }[]): boolean {
+  return rows.some((r) => r.withheld) && !rows.some(hasFigures);
+}
+
+/**
+ * Null a fund's withheld rows and mark them `withheld: true`. A month with no return can still carry statistics of the
+ * holdings, which follow the same dates; a row that had nothing at all is left as it is.
+ */
+export function withholdFundRows<T extends { teo: string; portfolio_gross_return: number | null; withheld?: true }>(
+  fundId: string,
+  rows: T[],
+): T[] {
+  if (!hasHeldHistory(fundId)) return rows;
+  return rows.map((r) => (isReturnHeld(fundId, r.teo) && hasFigures(r) ? { ...blank(r), withheld: true as const } : r));
+}
+
+/** Null the value-weighted block of a style box's withheld years and mark the row `mv_withheld: true`. */
+export function withholdStyleRows<T extends { teo: string; mv: object | null; mv_withheld?: true }>(slug: string, rows: T[]): T[] {
+  return rows.map((r) => (r.mv && isStyleYearHeld(slug, r.teo) ? { ...r, mv: blank(r.mv), mv_withheld: true as const } : r));
+}
+
+/**
+ * Null what a `funds_latest` row takes from withheld history: the full-history figures always; the figures at the
+ * report date, over the last 12 months or over the last 60 only when that window holds withheld history.
+ */
+export function withholdLatest<T extends FundLatestRow>(row: T): T {
+  const id = row.bw_fund_id;
+  if (!hasHeldHistory(id)) return row;
+  const out = { ...row, variance_shares_full: null, fit_nav_correlation: null } as T;
+  const recent = row.variance_shares_recent;
+  if (recent?.window_start && isAnyReturnHeld(id, recent.window_start, recent.window_end ?? row.report_date)) {
+    out.variance_shares_recent = null;
+  }
+  if (isAnyReturnHeld(id, monthsBefore(row.report_date, 60), row.report_date)) out.fit_erm3_multifactor_r2 = null;
+  const bookHeld = isBookHeld(id, row.report_date);
+  const returnHeld = isReturnHeld(id, row.report_date);
+  if (!bookHeld && !returnHeld) return out;
+  // The return ending on the book's own date was earned by the book before it.
+  const blanked = blank(out, returnHeld ? SERIES_FIELDS : BOOK_FIELDS);
+  return bookHeld ? { ...blanked, total_adj_mv: null, aum_erm3: null, coverage_in_erm3: null } : blanked;
+}
+
+/** Null the registry's summary of the latest holdings when those holdings are withheld. */
+export function withholdRegistry<T extends FundRow>(fund: T): T {
+  if (!isBookHeld(fund.bw_fund_id, fund.latest_report_date)) return fund;
+  return { ...fund, latest_total_adj_mv: null, latest_n_holdings: null, latest_effective_n: null };
+}

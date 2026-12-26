@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { withBilling, type BillingContext } from "@/lib/agent/billing-middleware";
 import { fetchFund } from "@/lib/dal/funds-engine";
 import { readFundHedgeLatest } from "@/lib/dal/funds-zarr-reader";
+import { dataWithheldBody, FundDataWithheldError } from "@/lib/funds/history-holds";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +34,13 @@ export const GET = withBilling(
       return NextResponse.json({ error: "Fund not found" }, { status: 404 });
     }
 
-    const snapshot = await readFundHedgeLatest(bwFundId);
+    let snapshot: Awaited<ReturnType<typeof readFundHedgeLatest>>;
+    try {
+      snapshot = await readFundHedgeLatest(bwFundId);
+    } catch (err) {
+      if (!(err instanceof FundDataWithheldError)) throw err;
+      return NextResponse.json(dataWithheldBody(err, { bw_fund_id: bwFundId }), { status: 404 });
+    }
     if (!snapshot) {
       return NextResponse.json(
         {

@@ -11,6 +11,7 @@ appending a line here and cutting the row, rather than marking it ✅ in place.
 Process: `BWMACRO/docs/architecture/BACKLOG_LEDGER_CHECKLIST_PROCESS.md`.
 
 ## 2026-12
+- 2026-12-26 · RMAPI-72 · Part shipped: some fund months, books and style-box years before 2020 are withheld while they are rebuilt (null with a `withheld` mark, or 404 `data_withheld`); recent data is unchanged (Conrad 2026-12-26). · feat/fund-history-holds [merged]
 - 2026-12-25 · RMAPI-52 · KWT, UAE and THD removed from the ETF list, having no usable holdings (Conrad 2026-12-25); Funds removes their stores. · data/etf-list-remove-three [merged]
 - 2026-12-25 · RMAPI-52 · Partly closed: ETF return history blanks months resting on 3 or fewer covered holdings, `X-Data-As-Of` is the last month with a return, and 37 more ETFs (JEPI, JEPQ, FDN, CGDV and others) are in the ETF list (Conrad 2026-12-25). · feat/etf-thin-months [merged]
 - 2026-12-25 · RMAPI-52 · Partly closed: the ETF return history recalculated by Funds is live; the published series for all 199 ETFs with current holdings were compared with the API, and the known-issue note is replaced by one on months that rest on few holdings. · docs/etf-history-note [merged]

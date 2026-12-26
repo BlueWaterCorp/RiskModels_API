@@ -4,6 +4,7 @@
  */
 
 import { authorizationHeaderForCloudRun } from "@/lib/artifacts/gcp-id-token";
+import { FundDataWithheldError, hasHeldHistory, isAnyReturnHeld, isBookHeld } from "@/lib/funds/history-holds";
 
 /**
  * ``figure`` returns a Plotly figure spec (``fig.to_json()``) for
@@ -827,6 +828,30 @@ function parseJsonBody(text: string): unknown {
   }
 }
 
+/** Months of returns behind a fund chart. */
+const FUND_CHART_MONTHS = 60;
+
+/**
+ * A fund chart rests on withheld history: the holdings at its date or, for a return chart, any month behind it.
+ * A shorter `params.window` does not narrow the test: the series is built, and can be scaled, over all 60 months.
+ */
+export async function isFundRenderHeld(slug: string, subjectId: string, resolvedAsOf: string, asOf = resolvedAsOf): Promise<boolean> {
+  if (!hasHeldHistory(subjectId)) return false;
+  // Without a date there is no way to tell, so an affected fund is not served.
+  if (!/^\d{4}-\d{2}-\d{2}/.test(resolvedAsOf)) return true;
+  if (isBookHeld(subjectId, resolvedAsOf)) return true;
+  if (!slug.startsWith("cumulative_return")) return false;
+  // The returns run to the date asked for, which can be later than the holdings' date. The chart takes the last 60
+  // months that have holdings, so with gaps in the history it reaches back further than 60 calendar months.
+  const end = /^\d{4}-\d{2}-\d{2}/.test(asOf) && asOf > resolvedAsOf ? asOf : resolvedAsOf;
+  const { readFundPortfolioSeries } = await import("@/lib/dal/funds-zarr-reader");
+  const months = (await readFundPortfolioSeries(subjectId, { endDate: end })).filter((m) => m.withheld || (m.weight_sum ?? NaN) > 0);
+  // The daily chart takes the last 1,260 sessions: 60 months, plus a few days for the holiday count.
+  const dailyStart = new Date(Date.parse(`${end.slice(0, 10)}T00:00:00Z`) - 1835 * 86_400_000).toISOString().slice(0, 10);
+  const firstMonth = months.at(-FUND_CHART_MONTHS)?.teo ?? months[0]?.teo ?? dailyStart;
+  return isAnyReturnHeld(subjectId, firstMonth < dailyStart ? firstMonth : dailyStart, end);
+}
+
 /**
  * Render a registry artifact via render-svc. JSON responses are parsed;
  * binary formats return base64 in the result object for tool payloads.
@@ -923,6 +948,11 @@ export async function renderArtifact(
       error: appendPrerenderHint(errMsg, params.slug, subject_id, as_of),
       detail,
     };
+  }
+
+  if (subject_id.startsWith("BW-FUND-") && (await isFundRenderHeld(params.slug, subject_id, resolvedAsOf, as_of))) {
+    const err = new FundDataWithheldError();
+    return { ok: false, status: 404, error: err.message, detail: { code: err.code } };
   }
 
   // Figure specs are JSON too — parse rather than base64-wrapping them, so a

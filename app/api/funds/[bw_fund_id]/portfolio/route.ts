@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { withBilling, type BillingContext } from "@/lib/agent/billing-middleware";
 import { fetchFund } from "@/lib/dal/funds-engine";
 import { readFundPortfolioSeries } from "@/lib/dal/funds-zarr-reader";
+import { dataWithheldBody, FundDataWithheldError, isAllWithheld } from "@/lib/funds/history-holds";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,9 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
  * Returns one row per teo (month-end) with the five return components,
  * `identity_residual`, and the four diagnostics. Date params are inclusive
  * and optional (default = the full panel for this fund).
+ *
+ * Months being rebuilt come back with null figures and `withheld: true`;
+ * `n_months_withheld` counts them. `X-Data-As-Of` is the last month served.
  *
  * The registry row from `public.funds` is the existence check — we 404 fast
  * when the fund isn't tracked, before paying the GCS open cost.
@@ -67,9 +71,13 @@ export const GET = withBilling(
       );
     }
 
-    const headers = new Headers({
-      "X-Data-As-Of": rows[rows.length - 1]!.teo,
-    });
+    // Nothing left to serve: a 404, which is not billed.
+    if (isAllWithheld(rows)) {
+      return NextResponse.json(dataWithheldBody(new FundDataWithheldError(), { bw_fund_id: bwFundId }), { status: 404 });
+    }
+
+    const lastServed = rows.findLast((r) => !r.withheld) ?? rows[rows.length - 1]!;
+    const headers = new Headers({ "X-Data-As-Of": lastServed.teo });
     if (fund.latest_filing_date) {
       headers.set("X-Data-Filing-Date", fund.latest_filing_date);
     }
@@ -81,6 +89,7 @@ export const GET = withBilling(
         fund_name: fund.fund_name,
         equity_style_9box: fund.equity_style_9box,
         n_periods: rows.length,
+        n_months_withheld: rows.filter((r) => r.withheld).length,
         start_teo: rows[0]!.teo,
         end_teo: rows[rows.length - 1]!.teo,
         rows,
