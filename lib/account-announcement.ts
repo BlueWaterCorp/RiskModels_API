@@ -51,6 +51,7 @@ export interface AnnouncementUser {
   id: string;
   email?: string | null;
   email_confirmed_at?: string | null;
+  created_at?: string;
   last_sign_in_at?: string | null;
   banned_until?: string | null;
 }
@@ -74,6 +75,8 @@ export function selectAnnouncementRecipients(
   alreadyAttempted: Set<string>,
   /** Accounts whose balance cannot pay for a first question. */
   outOfCredit: Set<string> = new Set(),
+  /** Accounts from a sign-up wave whose addresses bounce (RMAPI-56). */
+  signupWave: Set<string> = new Set(),
 ): { recipients: AnnouncementRecipient[]; skipped: Record<string, number> } {
   const skipped: Record<string, number> = {};
   const recipients: AnnouncementRecipient[] = [];
@@ -89,6 +92,7 @@ export function selectAnnouncementRecipients(
       : u.banned_until ? "banned"
       : alreadyAttempted.has(u.id) ? "already_attempted"
       : outOfCredit.has(u.id) ? "out_of_credit"
+      : signupWave.has(u.id) ? "signup_wave"
       : seen.has(email) ? "duplicate"
       : null;
     if (reason) {
