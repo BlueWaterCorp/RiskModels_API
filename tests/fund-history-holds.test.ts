@@ -2,6 +2,8 @@ import { createCipheriv, randomBytes } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const chartMonths = vi.hoisted(() => ({ rows: [] as { teo: string; weight_sum: number }[] }));
+vi.mock("@/lib/dal/funds-zarr-reader", () => ({ readFundPortfolioSeries: vi.fn(async () => chartMonths.rows) }));
 vi.mock("@/lib/artifacts/gcp-id-token", () => ({ authorizationHeaderForCloudRun: vi.fn(async () => undefined) }));
 
 import { isFundRenderHeld, renderArtifact } from "@/lib/artifacts/render-client";
@@ -10,6 +12,7 @@ import {
   type FundHistoryHolds,
   hasHeldHistory,
   isAnyReturnHeld,
+  isDataWithheld,
   isBookHeld,
   isReturnHeld,
   isStyleYearHeld,
@@ -73,7 +76,7 @@ describe("rows", () => {
     const out = withholdFundRows(ID, [row("2010-05-31", 0.01), row("2010-06-30", 0.02), row("2010-07-31", null), row("2010-09-30", 0.03)]);
     expect(out[0]).toEqual(row("2010-05-31", 0.01));
     expect(out[1]).toEqual({ teo: "2010-06-30", portfolio_gross_return: null, portfolio_market_return: null, weight_sum: null, withheld: true });
-    expect(out[2]).toEqual(row("2010-07-31", null)); // had no return to withhold
+    expect(out[2]).toEqual({ ...out[1], teo: "2010-07-31" }); // no return, but it had holdings statistics
     expect(out[3]).toEqual(row("2010-09-30", 0.03));
   });
 
@@ -106,6 +109,11 @@ describe("latest rows", () => {
     expect(withholdRegistry({ ...fund, latest_report_date: "2026-04-30" }).latest_n_holdings).toBe(40);
   });
 
+  it("keeps the return that ended on the withheld book's own date", () => {
+    const out = withholdLatest({ ...base, report_date: "2010-05-31", portfolio_gross_return: -0.07 } as FundLatestRow);
+    expect([out.portfolio_gross_return, out.effective_n, out.total_adj_mv]).toEqual([-0.07, null, null]);
+  });
+
   it("returns an unaffected fund's row unchanged", () => {
     const row = { ...base, bw_fund_id: "BW-FUND-OTHER" };
     expect(withholdLatest(row)).toBe(row);
@@ -113,13 +121,17 @@ describe("latest rows", () => {
 });
 
 describe("charts", () => {
-  it("withholds a chart by the dates it covers", () => {
-    expect(isFundRenderHeld("cumulative_return_strip", ID, "2015-07-31")).toBe(true); // 61 months back is 2010-06
-    expect(isFundRenderHeld("cumulative_return_strip", ID, "2015-10-31")).toBe(false);
-    expect(isFundRenderHeld("top_holdings", ID, "2015-07-31")).toBe(false);
-    expect(isFundRenderHeld("top_holdings", ID, "2010-06-30")).toBe(true);
-    expect(isFundRenderHeld("top_holdings", ID, "latest")).toBe(true); // no date to judge by
-    expect(isFundRenderHeld("top_holdings", "BW-FUND-OTHER", "latest")).toBe(false);
+  it("withholds a chart by the dates it covers", async () => {
+    expect(await isFundRenderHeld("cumulative_return_strip", ID, "2015-07-31")).toBe(true); // 61 months back is 2010-06
+    expect(await isFundRenderHeld("cumulative_return_strip", ID, "2015-10-31")).toBe(false);
+    expect(await isFundRenderHeld("top_holdings", ID, "2015-07-31")).toBe(false);
+    expect(await isFundRenderHeld("top_holdings", ID, "2010-06-30")).toBe(true);
+    expect(await isFundRenderHeld("top_holdings", ID, "latest")).toBe(true); // no date to judge by
+    expect(await isFundRenderHeld("top_holdings", "BW-FUND-OTHER", "latest")).toBe(false);
+    // quarterly months only: the last 60 reach back 15 years
+    chartMonths.rows = Array.from({ length: 80 }, (_, i) => ({ teo: `${2000 + Math.floor(i / 4)}-${["03", "06", "09", "12"][i % 4]}-30`, weight_sum: 1 }));
+    expect(await isFundRenderHeld("cumulative_return_strip", ID, "2019-12-31")).toBe(true);
+    chartMonths.rows = [];
   });
 
   it("answers 404 in place of the chart", async () => {
@@ -128,6 +140,14 @@ describe("charts", () => {
     const res = await renderArtifact({ slug: "cumulative_return_strip", subject_id: ID, as_of: "2010-06-30" });
     expect(res).toMatchObject({ ok: false, status: 404, detail: { code: "data_withheld" } });
     expect((await renderArtifact({ slug: "cumulative_return_strip", subject_id: "BW-FUND-OTHER", as_of: "2010-06-30" })).ok).toBe(true);
+  });
+});
+
+describe("chat billing", () => {
+  it("recognises a withheld result from either tool", () => {
+    expect(isDataWithheld({ error: "x", code: "data_withheld" })).toBe(true);
+    expect(isDataWithheld({ error: "artifact_render_failed", detail: { code: "data_withheld" } })).toBe(true);
+    expect([isDataWithheld({ holdings: [] }), isDataWithheld(null), isDataWithheld({ detail: "text" })]).toEqual([false, false, false]);
   });
 });
 
