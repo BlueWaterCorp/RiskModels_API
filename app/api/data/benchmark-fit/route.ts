@@ -9,6 +9,7 @@ import {
 import { etfCurrentHoldings, noCurrentHoldingsBody } from "@/lib/dal/etf-universe";
 import { isBenchLive } from "@/lib/benchmark-registry";
 import { isValidStyleSlug } from "@/lib/funds/style-slug";
+import { dataWithheldBody, FundDataWithheldError } from "@/lib/funds/history-holds";
 
 export const dynamic = "force-dynamic";
 
@@ -84,9 +85,19 @@ async function noFitBody(subject: string, asOf: string | undefined, generic: str
   return { error: generic };
 }
 
+/** 404 `data_withheld` when either side of the comparison is being rebuilt. */
+async function withheldAs404(run: () => Promise<NextResponse>): Promise<NextResponse> {
+  try {
+    return await run();
+  } catch (err) {
+    if (!(err instanceof FundDataWithheldError)) throw err;
+    return NextResponse.json(dataWithheldBody(err), { status: 404 });
+  }
+}
+
 /** Billed handler for the custom benches (ff_own / cell_<slug> / all). */
 const customBenchGET = withBilling(
-  async (request: NextRequest, _context: BillingContext) => {
+  async (request: NextRequest, _context: BillingContext) => withheldAs404(async () => {
     const parsed = parseFitParams(request);
     if (parsed instanceof NextResponse) return parsed;
     const { subject, benchmark, asOf, topN } = parsed;
@@ -115,7 +126,7 @@ const customBenchGET = withBilling(
     headers.set("X-Data-As-Of", fit.subject_teo);
     headers.set("X-Benchmark-As-Of", fit.benchmark_teo);
     return NextResponse.json(fit, { headers });
-  },
+  }),
   { capabilityId: "bench-active-custom" },
 );
 
@@ -128,6 +139,10 @@ function benchUnderDevelopment(id: string): NextResponse {
 }
 
 export async function GET(request: NextRequest) {
+  return withheldAs404(() => fitGET(request));
+}
+
+async function fitGET(request: NextRequest): Promise<NextResponse> {
   const benchmarkRaw =
     new URL(request.url).searchParams.get("benchmark")?.trim() ?? "";
   const benchLow = benchmarkRaw.toLowerCase();

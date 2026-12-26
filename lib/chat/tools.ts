@@ -14,6 +14,7 @@ import {
   readFundHoldingsTopN,
   readFilerHoldingsTopN,
 } from "@/lib/dal/funds-zarr-reader";
+import { dataWithheldBody, FundDataWithheldError } from "@/lib/funds/history-holds";
 import { fetchMacroFactorSeriesRows } from "@/lib/dal/macro-factors";
 import { fundamentalsTitle, getResolvedFundamentals } from "@/lib/dal/fundamentals-subject";
 import { isShareClassSibling, resolutionDisclosure } from "@/lib/dal/resolution-disclosure";
@@ -925,10 +926,16 @@ async function execRenderArtifact(args: z.infer<typeof renderArtifactArgs>) {
 }
 
 async function execGetFundHoldings(args: z.infer<typeof getFundHoldingsArgs>) {
+  let withheld: FundDataWithheldError | null = null;
   const [fund, holdings] = await Promise.all([
     fetchFund(args.bw_fund_id),
-    readFundHoldingsTopN(args.bw_fund_id, args.limit),
+    readFundHoldingsTopN(args.bw_fund_id, args.limit).catch((err: unknown) => {
+      if (!(err instanceof FundDataWithheldError)) throw err;
+      withheld = err;
+      return null;
+    }),
   ]);
+  if (withheld) return { ...dataWithheldBody(withheld), bw_fund_id: args.bw_fund_id };
   if (!fund) {
     return {
       bw_fund_id: args.bw_fund_id,

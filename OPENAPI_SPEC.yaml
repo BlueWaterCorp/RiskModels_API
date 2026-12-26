@@ -4383,6 +4383,7 @@ components:
         teo: { type: string, format: date, example: "2026-04-30" }
         ew: { $ref: "#/components/schemas/StyleCohortReturnsBlock" }
         mv: { $ref: "#/components/schemas/StyleCohortReturnsBlock" }
+        mv_withheld: { type: boolean, enum: [true], description: Present when the `mv` figures of the month are withheld (null) while they are being rebuilt. }
 
     CohortPortfolioHistoryResponse:
       type: object
@@ -4394,6 +4395,7 @@ components:
         equity_style_9box: { type: string }
         slug: { type: string }
         n_periods: { type: integer }
+        n_months_withheld: { type: integer, description: Months whose `mv` figures are withheld. }
         start_teo: { type: string, format: date }
         end_teo: { type: string, format: date }
         rows:
@@ -4767,6 +4769,7 @@ components:
       required: [teo]
       properties:
         teo: { type: string, format: date, example: "2026-04-30" }
+        withheld: { type: boolean, enum: [true], description: Present on a month whose figures are withheld (all null) while they are being rebuilt. }
         portfolio_gross_return: { type: number, format: float, nullable: true }
         portfolio_market_return: { type: number, format: float, nullable: true }
         portfolio_sector_return: { type: number, format: float, nullable: true }
@@ -4806,7 +4809,8 @@ components:
         start_date: { type: string, format: date }
         end_date: { type: string, format: date }
         n_periods: { type: integer }
-        n_gap_periods: { type: integer, description: Sessions in the window outside the coverage rule (null legs). }
+        n_gap_periods: { type: integer, description: Sessions in the window with null legs, whether outside the coverage rule or withheld. }
+        n_withheld_periods: { type: integer, description: "Funds only: how many of those sessions are withheld while being rebuilt." }
         return_identity:
           type: string
           enum:
@@ -13122,6 +13126,7 @@ paths:
         shares of the holdings we cover, which can be a small part of the fund. `coverage_pct` on
         `/data/etf/{ticker}` gives that share for the book of `coverage_as_of`; it applies here only when that is `subject_teo`.
         When `subject_teo` is before 2017, a few ETF books can still contain a wrong company.
+        A comparison that rests on a fund book or style box being rebuilt answers 404 with code `data_withheld`.
 
 
         `BenchmarkFit` (the comparison facet — CANONICAL_INTELLIGENCE_OBJECTS.md
@@ -13591,7 +13596,9 @@ paths:
         Time series of cohort portfolio metrics from Slice 6's per-cell
         `ds_portfolio.zarr` on GCS. Each row carries both EW and MV
         blocks side-by-side. Optional inclusive `start_date` / `end_date`
-        params trim the panel.
+        params trim the panel. The `mv` figures of some months before 2017 are
+        withheld while they are being rebuilt: they are null and the row has
+        `mv_withheld: true`. The `ew` figures are not affected.
       operationId: getStyleCohortPortfolioHistory
       tags: [Funds]
       x-pricing:
@@ -13916,7 +13923,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/InsufficientBalance"
         "404":
-          description: Fund not found, or no hedge ratio panel.
+          description: Fund not found, no hedge ratio panel, or hedge ratios resting on a book being rebuilt (code `data_withheld`).
           content:
             application/json:
               schema:
@@ -13942,7 +13949,8 @@ paths:
         can go straight into `POST /portfolio/exposure`. A fund with no
         holdings panel falls back to its 25 largest longs (`source:
         top_25_longs`) only when `as_of` is omitted. A dated request never
-        falls forward to that latest-only table.
+        falls forward to that latest-only table. A book that is being rebuilt
+        answers 404 with code `data_withheld`; this applies to some books before 2020.
 
 
         **Known issue (2026-12-22):** some recent holdings are incomplete. Issuers whose security identifier recently changed can
@@ -14022,7 +14030,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/InsufficientBalance"
         "404":
-          description: Fund not found, no holdings panel, or no eligible filing at or before as_of.
+          description: Fund not found, no holdings panel, no eligible filing at or before as_of, or a book being rebuilt (code `data_withheld`).
           content:
             application/json:
               schema:
@@ -14044,8 +14052,14 @@ paths:
         params trim the panel.
 
 
+        Some months before 2020 are withheld for some funds while they are being
+        rebuilt: their figures are null, the row has `withheld: true`, and
+        `n_months_withheld` counts them. Such a fund's full-history variance
+        shares and NAV correlation are null on the other fund endpoints.
+
+
         Bitemporal: `X-Data-As-Of` reflects the latest teo in the
-        returned slice; `X-Data-Filing-Date` carries the registry's
+        returned slice that is not withheld; `X-Data-Filing-Date` carries the registry's
         `latest_filing_date`.
       operationId: getFundPortfolioHistory
       tags: [Funds]
@@ -14126,7 +14140,9 @@ paths:
         series starts at `first_reliable_date`, the first session whose book
         has at least 50% of its weight covered; later sessions below 10%
         coverage carry null legs until coverage is back to 50%
-        (`first_reliable_rule`). `coverage` is reported per session.
+        (`first_reliable_rule`). `coverage` is reported per session. Some sessions
+        before 2020 are withheld for some funds while they are being rebuilt: they
+        are null and counted in `n_withheld_periods`.
       operationId: getFundAttributionHistory
       tags: [Funds]
       x-pricing:

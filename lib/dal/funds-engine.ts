@@ -15,6 +15,7 @@
  */
 
 import { createAdminClient } from "@/lib/supabase/admin";
+import { withholdLatest, withholdRegistry } from "@/lib/funds/history-holds";
 import {
   FUND_LIFECYCLE_COLUMNS,
   activeFilterIsNoop,
@@ -232,7 +233,7 @@ export async function fetchFundLatest(
       );
       return null;
     }
-    return (data as FundLatestRow | null) ?? null;
+    return data ? withholdLatest(data as FundLatestRow) : null;
   } catch (error) {
     console.error(
       `[Funds DAL] Error fetching funds_latest ${bwFundId}:`,
@@ -250,7 +251,7 @@ export async function resolveFundById(
     fetchFundLatest(bwFundId),
   ]);
   if (!fund) return null;
-  return { fund: mergeFundRegistryWithLatest(fund, latest), latest };
+  return { fund: withholdRegistry(mergeFundRegistryWithLatest(fund, latest)), latest };
 }
 
 export async function resolveFundsByIds(
@@ -279,7 +280,7 @@ export async function resolveFundsByIds(
     const latestById = new Map<string, FundLatestRow>();
     if (!latestRes.error) {
       for (const row of (latestRes.data ?? []) as FundLatestRow[]) {
-        latestById.set(row.bw_fund_id, row);
+        latestById.set(row.bw_fund_id, withholdLatest(row));
       }
     } else {
       console.error("[Funds DAL] Batch funds_latest error:", latestRes.error);
@@ -288,7 +289,7 @@ export async function resolveFundsByIds(
     for (const fund of (fundsRes.data ?? []) as unknown as FundRow[]) {
       const latest = latestById.get(fund.bw_fund_id) ?? null;
       result.set(fund.bw_fund_id, {
-        fund: mergeFundRegistryWithLatest(fund, latest),
+        fund: withholdRegistry(mergeFundRegistryWithLatest(fund, latest)),
         latest,
       });
     }
@@ -353,14 +354,14 @@ export async function searchFunds(
       .in("bw_fund_id", ids);
     if (latestErr) {
       console.error("[Funds DAL] searchFunds funds_latest batch error:", latestErr);
-      return rows;
+      return rows.map(withholdRegistry);
     }
     const latestById = new Map<string, FundLatestRow>();
     for (const row of (latestData ?? []) as FundLatestRow[]) {
       latestById.set(row.bw_fund_id, row);
     }
     return rows.map((fund) =>
-      mergeFundRegistryWithLatest(fund, latestById.get(fund.bw_fund_id)),
+      withholdRegistry(mergeFundRegistryWithLatest(fund, latestById.get(fund.bw_fund_id))),
     );
   } catch (error) {
     console.error("[Funds DAL] searchFunds error:", error);

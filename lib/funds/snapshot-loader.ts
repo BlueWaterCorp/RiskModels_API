@@ -24,6 +24,7 @@ import {
   type FundSnapshot,
 } from "@/lib/funds/snapshot-composer";
 import { enrichFundHoldingsWithL3 } from "@/lib/funds/enrich-fund-holdings";
+import { FundDataWithheldError, isAnyReturnHeld, isBookHeld } from "@/lib/funds/history-holds";
 import {
   classifyFundBook,
   LONG_SHORT_UNAVAILABLE_CODE,
@@ -88,6 +89,18 @@ export async function checkLongShortGuard(
 export async function loadFundSnapshot(
   bwFundId: string,
 ): Promise<LoadFundSnapshotResult> {
+  try {
+    return await loadServableFundSnapshot(bwFundId);
+  } catch (err) {
+    // Only a fund that stopped reporting years ago has withheld history in its latest 12 months.
+    if (err instanceof FundDataWithheldError) return { ok: false, status: 404, error: err.message, code: err.code };
+    throw err;
+  }
+}
+
+async function loadServableFundSnapshot(
+  bwFundId: string,
+): Promise<LoadFundSnapshotResult> {
   const resolved = await resolveFundById(bwFundId);
   if (!resolved) {
     return { ok: false, status: 404, error: "Fund not found" };
@@ -99,8 +112,6 @@ export async function loadFundSnapshot(
       error: "No funds_latest row for this fund",
     };
   }
-  const refused = await checkLongShortGuard(bwFundId);
-  if (refused) return refused;
   const { fund, latest } = resolved;
 
   const reportDate = new Date(`${latest.report_date}T12:00:00Z`);
@@ -109,6 +120,12 @@ export async function loadFundSnapshot(
     startWindow.getUTCMonth() - FUND_LOOKBACK_MONTHS - 1,
   );
   const startDate = startWindow.toISOString().slice(0, 10);
+
+  if (isBookHeld(bwFundId, latest.report_date) || isAnyReturnHeld(bwFundId, startDate, latest.report_date)) {
+    throw new FundDataWithheldError();
+  }
+  const refused = await checkLongShortGuard(bwFundId);
+  if (refused) return refused;
 
   const dataQualityFlags: string[] = [];
   const cohortMetricsP = fund.equity_style_9box

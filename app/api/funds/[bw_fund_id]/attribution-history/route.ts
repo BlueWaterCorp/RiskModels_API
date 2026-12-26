@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { withBilling, type BillingContext } from "@/lib/agent/billing-middleware";
 import { fetchFund, fetchFundLatest } from "@/lib/dal/funds-engine";
 import { readDailyReturnsCube } from "@/lib/dal/funds-zarr-reader";
+import { dataWithheldBody, FundDataWithheldError } from "@/lib/funds/history-holds";
 import { buildActualHistory, parseActualHistoryWindow, parseLagBasis } from "@/lib/portfolio/actual-history";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +17,8 @@ export const dynamic = "force-dynamic";
  * (`time_basis: "filing_available"`, from the first trading day after filing). The series starts at
  * `first_reliable_date`, set by the coverage rule in `first_reliable_rule`;
  * sessions outside the rule after that date carry null legs. `coverage` is the
- * priced share of the book each session.
+ * priced share of the book each session. Sessions being rebuilt are null and
+ * counted in `n_withheld_periods`.
  */
 export const GET = withBilling(
   async (request: NextRequest, _context: BillingContext) => {
@@ -39,6 +41,13 @@ export const GET = withBilling(
     ]);
     const modelVersion = latest?.model_version ?? null;
     const history = cube ? buildActualHistory("fund", cube, parsed.window, basis.lagBasis) : null;
+    const { startDate = "", endDate = "9999-12-31" } = parsed.window;
+    if (!history && cube?.withheld?.some((w, i) => w && cube.teo[i]! >= startDate && cube.teo[i]! <= endDate)) {
+      return NextResponse.json(
+        dataWithheldBody(new FundDataWithheldError(), { lag_basis: basis.lagBasis, bw_fund_id: bwFundId }),
+        { status: 404 },
+      );
+    }
     if (!history) {
       return NextResponse.json(
         {

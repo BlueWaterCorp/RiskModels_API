@@ -13,7 +13,8 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
  * Per-cell cohort portfolio time series from Slice 6's
  * `portfolio_style/{Cell_Name}/ds_portfolio.zarr` on GCS. Each row carries
  * both `ew` and `mv` blocks side-by-side for the same teo. Optional inclusive
- * date params trim the panel; default = full history.
+ * date params trim the panel; default = full history. Months whose `mv` block
+ * is being rebuilt have null `mv` figures and `mv_withheld: true`.
  */
 export const GET = withBilling(
   async (request: NextRequest, _context: BillingContext) => {
@@ -72,6 +73,7 @@ export const GET = withBilling(
         equity_style_9box: cellName,
         slug,
         n_periods: rows.length,
+        n_months_withheld: rows.filter((r) => r.mv_withheld).length,
         start_teo: rows[0]!.teo,
         end_teo: rows[rows.length - 1]!.teo,
         rows,

@@ -4,6 +4,7 @@
  */
 
 import { authorizationHeaderForCloudRun } from "@/lib/artifacts/gcp-id-token";
+import { FundDataWithheldError, hasHeldHistory, isAnyReturnHeld, isBookHeld, monthsBefore } from "@/lib/funds/history-holds";
 
 /**
  * ``figure`` returns a Plotly figure spec (``fig.to_json()``) for
@@ -827,6 +828,18 @@ function parseJsonBody(text: string): unknown {
   }
 }
 
+/** Months of returns a fund chart can cover, with one spare for the anchor date. */
+const FUND_CHART_MONTHS = 61;
+
+/** A fund chart rests on withheld history: the holdings at its date or, for a return chart, any month it covers. */
+export function isFundRenderHeld(slug: string, subjectId: string, resolvedAsOf: string): boolean {
+  if (!hasHeldHistory(subjectId)) return false;
+  // Without a date there is no way to tell, so an affected fund is not served.
+  if (!/^\d{4}-\d{2}-\d{2}/.test(resolvedAsOf)) return true;
+  if (isBookHeld(subjectId, resolvedAsOf)) return true;
+  return slug.startsWith("cumulative_return") && isAnyReturnHeld(subjectId, monthsBefore(resolvedAsOf, FUND_CHART_MONTHS), resolvedAsOf);
+}
+
 /**
  * Render a registry artifact via render-svc. JSON responses are parsed;
  * binary formats return base64 in the result object for tool payloads.
@@ -923,6 +936,11 @@ export async function renderArtifact(
       error: appendPrerenderHint(errMsg, params.slug, subject_id, as_of),
       detail,
     };
+  }
+
+  if (subject_id.startsWith("BW-FUND-") && isFundRenderHeld(params.slug, subject_id, resolvedAsOf)) {
+    const err = new FundDataWithheldError();
+    return { ok: false, status: 404, error: err.message, detail: { code: err.code } };
   }
 
   // Figure specs are JSON too — parse rather than base64-wrapping them, so a

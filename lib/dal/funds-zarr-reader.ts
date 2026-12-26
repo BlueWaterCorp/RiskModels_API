@@ -73,6 +73,15 @@ import {
 } from "@/lib/funds/style-slug";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
+  FundDataWithheldError,
+  hasHeldHistory,
+  isBookHeld,
+  isReturnHeld,
+  isStyleYearHeld,
+  withholdFundRows,
+  withholdStyleRows,
+} from "@/lib/funds/history-holds";
+import {
   latestFiledColumn,
   totalBookColumn,
   type FundBookShape,
@@ -548,6 +557,8 @@ async function readFloatSlice1d(
 /** One row of the per-fund portfolio time series — keys mirror the zarr data_vars. */
 export interface FundPortfolioRow {
   teo: string;
+  /** The month's figures are withheld (null) while they are being rebuilt. */
+  withheld?: true;
   portfolio_gross_return: number | null;
   portfolio_market_return: number | null;
   portfolio_sector_return: number | null;
@@ -606,11 +617,12 @@ export async function readFundPortfolioSeries(
   dataset = "ds_portfolio.zarr",
 ): Promise<FundPortfolioRow[]> {
   const ck = cacheKeyForFundPortfolioSeries(bwFundId, options, dataset);
-  return withZarrCache(
+  const rows = await withZarrCache(
     ck,
     () => computeFundPortfolioSeries(bwFundId, options, dataset),
     { emptyValue: [] },
   );
+  return withholdFundRows(bwFundId, rows);
 }
 
 async function computeFundPortfolioSeries(
@@ -737,7 +749,25 @@ export async function readDailyReturnsCube(
   lagBasis: ActualHistoryLagBasis = "report_date",
 ): Promise<DailyReturnsCube | null> {
   const ck = generateCacheKey("funds_zarr", `daily_returns_cube_v2:${lagBasis}`, { subject, id });
-  return withZarrCache(ck, () => computeDailyReturnsCube(subject, id, lagBasis), { emptyValue: null });
+  const cube = await withZarrCache(ck, () => computeDailyReturnsCube(subject, id, lagBasis), { emptyValue: null });
+  return cube && subject === "fund" && hasHeldHistory(id) ? withholdCube(id, cube, lagBasis) : cube;
+}
+
+/** Null the legs and coverage of a fund's withheld sessions; `withheld` marks those that had a return. */
+function withholdCube(id: string, cube: DailyReturnsCube, lagBasis: ActualHistoryLagBasis): DailyReturnsCube {
+  const held = cube.teo.map((t) => isReturnHeld(id, t, lagBasis));
+  const mask = (v: (number | null)[]) => v.map((x, i) => (held[i] ? null : x));
+  return {
+    ...cube,
+    gross_return: mask(cube.gross_return),
+    l1_market: mask(cube.l1_market),
+    l2_sector: mask(cube.l2_sector),
+    l3_subsector: mask(cube.l3_subsector),
+    l3_residual: mask(cube.l3_residual),
+    style_return: cube.style_return && mask(cube.style_return),
+    weight_coverage: cube.weight_coverage && mask(cube.weight_coverage),
+    withheld: held.map((h, i) => h && cube.gross_return[i] != null),
+  };
 }
 
 function attrString(a: Record<string, unknown>, key: string): string | null {
@@ -1172,6 +1202,7 @@ export async function readFundHoldingsTopN(
     { emptyValue: null, cacheable: () => !torn },
   );
   if (!snapshot) return null;
+  if (isBookHeld(bwFundId, snapshot.teo)) throw new FundDataWithheldError();
   // Scrub outside the cache boundary: a transiently degraded scrub (Supabase
   // blip → BW-RESTRICTED fallback) then affects one response, not the cached
   // copy, and newly resolved ids propagate on the next request.
@@ -1466,6 +1497,7 @@ export async function readFundHoldingsBook(
     { emptyValue: null, cacheable: () => !labelsFailed },
   );
   if (!full) return null;
+  if (isBookHeld(bwFundId, full.teo)) throw new FundDataWithheldError();
 
   // Scrub outside the cache boundary (see readFundHoldingsTopN).
   const top = await applyScrubToHoldings(full.holdings.slice(0, Math.max(1, n)));
@@ -1592,9 +1624,11 @@ export async function readFundHedgeLatest(
   bwFundId: string,
 ): Promise<FundHedgeSnapshot | null> {
   const ck = generateCacheKey("funds_zarr", "fund_hedge_latest_v2", { fund: bwFundId });
-  return withZarrCache(ck, () => computeFundHedgeLatest(bwFundId), {
+  const hedge = await withZarrCache(ck, () => computeFundHedgeLatest(bwFundId), {
     emptyValue: null,
   });
+  if (hedge && isBookHeld(bwFundId, hedge.holdings_teo ?? hedge.teo)) throw new FundDataWithheldError();
+  return hedge;
 }
 
 async function computeFundHedgeLatest(
@@ -1751,6 +1785,8 @@ export interface CohortPortfolioRow {
   teo: string;
   ew: CohortPortfolioRowPerWeighting | null;
   mv: CohortPortfolioRowPerWeighting | null;
+  /** The `mv` figures are withheld (null) while they are being rebuilt. */
+  mv_withheld?: true;
 }
 
 export interface CohortPortfolioOptions {
@@ -1771,11 +1807,12 @@ export async function readStyleCohortPortfolioSeries(
     start: options.startDate ?? "",
     end: options.endDate ?? "",
   });
-  return withZarrCache(
+  const rows = await withZarrCache(
     ck,
     () => computeStyleCohortPortfolioSeries(pathComponent, options),
     { emptyValue: [] },
   );
+  return withholdStyleRows(pathComponent.replace(/_/g, "-"), rows);
 }
 
 async function computeStyleCohortPortfolioSeries(
@@ -3792,11 +3829,20 @@ export async function computeBenchmarkFit(
     topN,
     v: BENCHMARK_FIT_SCHEMA_VERSION,
   });
-  return withZarrCache(
+  const fit = await withZarrCache(
     ck,
     () => computeBenchmarkFitUncached(resolvedSubject, bwBenchId, topN, opts),
     { emptyValue: null, ttl: FUNDS_ZARR_DAILY_SURFACE_TTL },
   );
+  return fit && servableFit(fit);
+}
+
+/** Throws when either side of a fit rests on withheld holdings. */
+function servableFit(fit: BenchmarkFitResult): BenchmarkFitResult {
+  if (isBookHeld(fit.subject_id, fit.subject_teo)) throw new FundDataWithheldError();
+  const p = fit.benchmark_provenance;
+  if (p?.cell_slug && p.cell_teo && isStyleYearHeld(p.cell_slug, p.cell_teo)) throw new FundDataWithheldError("style");
+  return fit;
 }
 
 async function computeBenchmarkFitUncached(
@@ -4374,11 +4420,12 @@ export async function computeBenchActiveFit(
     topN,
     v: BENCH_ACTIVE_SCHEMA_VERSION,
   });
-  return withZarrCache(
+  const fit = await withZarrCache(
     ck,
     () => computeBenchActiveFitUncached(resolvedSubject, ref, topN, opts),
     { emptyValue: null, ttl: FUNDS_ZARR_DAILY_SURFACE_TTL },
   );
+  return fit && servableFit(fit);
 }
 
 async function computeBenchActiveFitUncached(
@@ -4504,10 +4551,17 @@ export async function computeBenchActiveFitAll(
   const omitted = [...plan.omitted];
 
   for (const item of plan.live) {
-    const fit =
-      item.kind === "static"
-        ? await computeBenchmarkFit(resolvedSubject, item.input, opts)
-        : await computeBenchActiveFit(resolvedSubject, item.input, opts);
+    let fit: BenchmarkFitResult | null;
+    try {
+      fit =
+        item.kind === "static"
+          ? await computeBenchmarkFit(resolvedSubject, item.input, opts)
+          : await computeBenchActiveFit(resolvedSubject, item.input, opts);
+    } catch (err) {
+      if (!(err instanceof FundDataWithheldError) || err.scope !== "style") throw err;
+      omitted.push({ benchmark: item.label, reason: err.code });
+      continue;
+    }
     if (fit) {
       fits.push(fit);
     } else {

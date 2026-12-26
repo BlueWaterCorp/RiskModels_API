@@ -7,6 +7,7 @@ import {
   readFundHoldingsTopN,
   type FundHoldingsTimeBasis,
 } from "@/lib/dal/funds-zarr-reader";
+import { dataWithheldBody, FundDataWithheldError } from "@/lib/funds/history-holds";
 
 export const dynamic = "force-dynamic";
 
@@ -128,12 +129,19 @@ export const GET = withBilling(
       return NextResponse.json({ error: "Fund not found" }, { status: 404 });
     }
 
-    const book = asOf
-      ? await readFundHoldingsBook(bwFundId, limit, asOf, timeBasis)
-      : await readFundHoldingsBook(bwFundId, limit);
-    // The fallback table is latest-only. It remains part of the undated route,
-    // but cannot answer a point-in-time request without risking a fall-forward.
-    const snapshot = book ?? (asOf ? null : await readFundHoldingsTopN(bwFundId, limit));
+    let book: Awaited<ReturnType<typeof readFundHoldingsBook>>;
+    let snapshot: typeof book | Awaited<ReturnType<typeof readFundHoldingsTopN>>;
+    try {
+      book = asOf
+        ? await readFundHoldingsBook(bwFundId, limit, asOf, timeBasis)
+        : await readFundHoldingsBook(bwFundId, limit);
+      // The fallback table is latest-only. It remains part of the undated route,
+      // but cannot answer a point-in-time request without risking a fall-forward.
+      snapshot = book ?? (asOf ? null : await readFundHoldingsTopN(bwFundId, limit));
+    } catch (err) {
+      if (!(err instanceof FundDataWithheldError)) throw err;
+      return NextResponse.json(dataWithheldBody(err, { bw_fund_id: bwFundId }), { status: 404 });
+    }
     if (!snapshot) {
       return NextResponse.json(
         {
