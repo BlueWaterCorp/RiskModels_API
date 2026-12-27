@@ -93,6 +93,27 @@ it("treats a degraded resolution as unknown in chat metrics", async () => {
   expect(stubs.fetchMetrics).toHaveBeenCalledTimes(2);
 });
 
+it("compares stocks without a closing price or market cap, and keeps both for one stock", async () => {
+  const served = { vol_23d: 0.3, l3_mkt_hr: -1, price_close: 100, market_cap: 5e11 };
+  stubs.fetchMetrics.mockResolvedValue({ teo: "2026-12-24", metrics: served });
+  const out = (await TOOL_MAP.compare_tickers.executor({ tickers: ["AAPL", "NVDA"] })) as {
+    comparison: { metrics: Record<string, unknown> }[];
+    shared_axis: string[];
+  };
+  expect(out.comparison).toHaveLength(2);
+  for (const r of out.comparison) {
+    expect(Object.keys(r.metrics)).toEqual(out.shared_axis);
+    expect(r.metrics).toMatchObject({ vol_23d: 0.3, l3_mkt_hr: -1 });
+  }
+  expect(JSON.stringify(out)).not.toMatch(/price_close|market_cap/);
+  await expect(TOOL_MAP.get_risk_metrics.executor({ ticker: "AAPL" })).resolves.toMatchObject({
+    metrics: { price_close: 100, market_cap: 5e11, vol_23d: 0.3 },
+  });
+  // Both tools ask for the same keys, so both answer as of the same date.
+  const asked = stubs.fetchMetrics.mock.calls.map((c: unknown[]) => c[1]);
+  expect(asked.every((keys: unknown) => JSON.stringify(keys) === JSON.stringify(asked[0]))).toBe(true);
+});
+
 it("passes the confirmed holder refusal through batch Lstar", async () => {
   const response = await fetchBatchLstar({ tickers: ["LB"] });
   expect(response.results.LB).toMatchObject({ status: "not_found", reason: "ticker_reassigned", refusal: stubs.refusal });
