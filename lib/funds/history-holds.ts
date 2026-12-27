@@ -25,6 +25,11 @@ export interface FundHistoryHolds {
   funds: Record<string, { b: DateRange[]; a: DateRange[] }>;
   /** Style-box slug → calendar years whose value-weighted figures are withheld. */
   styles: Record<string, number[]>;
+  /**
+   * Limits on the filing-availability clock only; no other figure of the fund is affected. `lastServed`: returns dated
+   * after it are withheld for every fund. `funds`: ranges per fund, with the meaning of `a` above.
+   */
+  filingClock?: { lastServed?: string; funds?: Record<string, DateRange[]> };
 }
 
 export const DATA_WITHHELD_CODE = "data_withheld";
@@ -101,7 +106,14 @@ export function isBookHeld(fundId: string, date: string | null | undefined): boo
 export function isReturnHeld(fundId: string, date: string, clock: "report_date" | "available_at" = "report_date"): boolean {
   const d = day(date);
   const h = fundHolds(fundId);
-  return (clock === "available_at" ? h?.a : h?.b)?.some(([from, to]) => from < d && d <= to) ?? false;
+  const inRange = (r?: DateRange[]) => r?.some(([from, to]) => from < d && d <= to) ?? false;
+  if (clock === "report_date") return inRange(h?.b);
+  const limit = holds().filingClock;
+  return (
+    (limit?.lastServed !== undefined && d > limit.lastServed) ||
+    inRange(h?.a) ||
+    inRange(limit?.funds?.[fundId.trim().toUpperCase()])
+  );
 }
 
 /** Some return dated from `start` to `end` (inclusive) is withheld. */

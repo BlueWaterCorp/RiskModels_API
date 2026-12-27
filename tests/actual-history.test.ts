@@ -89,6 +89,20 @@ describe("buildActualHistory — fund", () => {
   });
 });
 
+describe("buildActualHistory — withheld sessions at the end", () => {
+  const c = cube(4, { gross_return: [0.01, 0.01, null, null], withheld: [false, false, true, true] });
+
+  it("shows and counts them on the filing clock", () => {
+    const h = buildActualHistory("fund", c, {}, "available_at")!;
+    expect(h).toMatchObject({ end_date: c.teo[3], n_periods: 4, n_withheld_periods: 2 });
+    expect(h.series.gross.slice(1)).toEqual([0.01, null, null]);
+  });
+
+  it("leaves the default clock as it was", () => {
+    expect(buildActualHistory("fund", c)).toMatchObject({ end_date: c.teo[1], n_periods: 2, n_withheld_periods: 0 });
+  });
+});
+
 describe("buildActualHistory — fund, available_at clock", () => {
   // AGTHX (BW-FUND-S000009228) available_at column, ds_fund_returns_daily.zarr schema 4.1, 2026-12-10:
   // 2022-05-02 last session of the 2021-11-30 book, 2022-05-03 no book in force, 2022-05-20 the 2022-02-28 book.

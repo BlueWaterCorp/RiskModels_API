@@ -74,7 +74,6 @@ import {
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   FundDataWithheldError,
-  hasHeldHistory,
   isBookHeld,
   isReturnHeld,
   isStyleYearHeld,
@@ -750,12 +749,13 @@ export async function readDailyReturnsCube(
 ): Promise<DailyReturnsCube | null> {
   const ck = generateCacheKey("funds_zarr", `daily_returns_cube_v2:${lagBasis}`, { subject, id });
   const cube = await withZarrCache(ck, () => computeDailyReturnsCube(subject, id, lagBasis), { emptyValue: null });
-  return cube && subject === "fund" && hasHeldHistory(id) ? withholdCube(id, cube, lagBasis) : cube;
+  return cube && subject === "fund" ? withholdCube(id, cube, lagBasis) : cube;
 }
 
 /** Null the legs and coverage of a fund's withheld sessions; `withheld` marks those that had a return. */
 function withholdCube(id: string, cube: DailyReturnsCube, lagBasis: ActualHistoryLagBasis): DailyReturnsCube {
   const held = cube.teo.map((t) => isReturnHeld(id, t, lagBasis));
+  if (!held.includes(true)) return cube;
   const mask = (v: (number | null)[]) => v.map((x, i) => (held[i] ? null : x));
   return {
     ...cube,
