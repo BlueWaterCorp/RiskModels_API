@@ -24,7 +24,7 @@ import {
   type FundSnapshot,
 } from "@/lib/funds/snapshot-composer";
 import { enrichFundHoldingsWithL3 } from "@/lib/funds/enrich-fund-holdings";
-import { FundDataWithheldError, isAnyReturnHeld, isBookHeld } from "@/lib/funds/history-holds";
+import { FundDataWithheldError, fundWithheldError, isAnyReturnHeld, isBookHeld } from "@/lib/funds/history-holds";
 import {
   classifyFundBook,
   LONG_SHORT_UNAVAILABLE_CODE,
@@ -121,11 +121,11 @@ async function loadServableFundSnapshot(
   );
   const startDate = startWindow.toISOString().slice(0, 10);
 
-  if (isBookHeld(bwFundId, latest.report_date) || isAnyReturnHeld(bwFundId, startDate, latest.report_date)) {
-    throw new FundDataWithheldError();
-  }
   const refused = await checkLongShortGuard(bwFundId);
   if (refused) return refused;
+  if (isBookHeld(bwFundId, latest.report_date) || isAnyReturnHeld(bwFundId, startDate, latest.report_date)) {
+    throw fundWithheldError(bwFundId);
+  }
 
   const dataQualityFlags: string[] = [];
   const cohortMetricsP = fund.equity_style_9box

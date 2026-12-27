@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { withBilling, type BillingContext } from "@/lib/agent/billing-middleware";
 import { fetchFund, fetchFundLatest } from "@/lib/dal/funds-engine";
 import { readDailyReturnsCube } from "@/lib/dal/funds-zarr-reader";
-import { dataWithheldBody, FundDataWithheldError } from "@/lib/funds/history-holds";
+import { dataWithheldBody, fundWithheldError } from "@/lib/funds/history-holds";
 import { buildActualHistory, parseActualHistoryWindow, parseLagBasis } from "@/lib/portfolio/actual-history";
 
 export const dynamic = "force-dynamic";
@@ -45,7 +45,7 @@ export const GET = withBilling(
     const noReturns = !history || history.series.gross.every((x) => x == null);
     if (noReturns && cube?.withheld?.some((w, i) => w && cube.teo[i]! >= startDate && cube.teo[i]! <= endDate)) {
       return NextResponse.json(
-        dataWithheldBody(new FundDataWithheldError(), { lag_basis: basis.lagBasis, bw_fund_id: bwFundId }),
+        dataWithheldBody(fundWithheldError(bwFundId), { lag_basis: basis.lagBasis, bw_fund_id: bwFundId }),
         { status: 404 },
       );
     }

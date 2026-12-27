@@ -74,7 +74,10 @@ import {
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   FundDataWithheldError,
+  fundWithheldError,
   isBookHeld,
+  isHedgeHeld,
+  isNetWeightHeld,
   isReturnHeld,
   isStyleYearHeld,
   withholdFundRows,
@@ -621,7 +624,7 @@ export async function readFundPortfolioSeries(
     () => computeFundPortfolioSeries(bwFundId, options, dataset),
     { emptyValue: [] },
   );
-  return withholdFundRows(bwFundId, rows);
+  return withholdFundRows(bwFundId, rows, dataset === "ds_portfolio.zarr");
 }
 
 async function computeFundPortfolioSeries(
@@ -1627,7 +1630,7 @@ export async function readFundHedgeLatest(
   const hedge = await withZarrCache(ck, () => computeFundHedgeLatest(bwFundId), {
     emptyValue: null,
   });
-  if (hedge && isBookHeld(bwFundId, hedge.holdings_teo ?? hedge.teo)) throw new FundDataWithheldError();
+  if (hedge && (isHedgeHeld(bwFundId) || isBookHeld(bwFundId, hedge.holdings_teo ?? hedge.teo))) throw fundWithheldError(bwFundId);
   return hedge;
 }
 
@@ -3839,7 +3842,9 @@ export async function computeBenchmarkFit(
 
 /** Throws when either side of a fit rests on withheld holdings. */
 function servableFit(fit: BenchmarkFitResult): BenchmarkFitResult {
-  if (isBookHeld(fit.subject_id, fit.subject_teo)) throw new FundDataWithheldError();
+  if (isBookHeld(fit.subject_id, fit.subject_teo) || isNetWeightHeld(fit.subject_id, fit.subject_teo)) {
+    throw fundWithheldError(fit.subject_id);
+  }
   const p = fit.benchmark_provenance;
   if (p?.cell_slug && p.cell_teo && isStyleYearHeld(p.cell_slug, p.cell_teo)) throw new FundDataWithheldError("style");
   return fit;

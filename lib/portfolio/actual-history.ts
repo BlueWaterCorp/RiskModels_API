@@ -217,7 +217,7 @@ export function buildActualHistory(
   }
   if (first < 0) return null;
   // Withheld sessions at the end stay in the series as nulls, so the answer shows and counts them.
-  if (lagBasis === "available_at") last = Math.max(last, cube.withheld?.lastIndexOf(true) ?? -1);
+  last = Math.max(last, cube.withheld?.lastIndexOf(true) ?? -1);
 
   let t0 = first;
   let t1 = last + 1;

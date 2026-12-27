@@ -4,7 +4,7 @@
  */
 
 import { authorizationHeaderForCloudRun } from "@/lib/artifacts/gcp-id-token";
-import { FundDataWithheldError, hasHeldHistory, isAnyReturnHeld, isBookHeld } from "@/lib/funds/history-holds";
+import { fundWithheldError, hasHeldHistory, isAnyReturnHeld, isBookHeld, isNetWeightHeld } from "@/lib/funds/history-holds";
 
 /**
  * ``figure`` returns a Plotly figure spec (``fig.to_json()``) for
@@ -839,7 +839,7 @@ export async function isFundRenderHeld(slug: string, subjectId: string, resolved
   if (!hasHeldHistory(subjectId)) return false;
   // Without a date there is no way to tell, so an affected fund is not served.
   if (!/^\d{4}-\d{2}-\d{2}/.test(resolvedAsOf)) return true;
-  if (isBookHeld(subjectId, resolvedAsOf)) return true;
+  if (isBookHeld(subjectId, resolvedAsOf) || isNetWeightHeld(subjectId, resolvedAsOf)) return true;
   if (!slug.startsWith("cumulative_return")) return false;
   // The returns run to the date asked for, which can be later than the holdings' date. The chart takes the last 60
   // months that have holdings, so with gaps in the history it reaches back further than 60 calendar months.
@@ -951,7 +951,7 @@ export async function renderArtifact(
   }
 
   if (subject_id.startsWith("BW-FUND-") && (await isFundRenderHeld(params.slug, subject_id, resolvedAsOf, as_of))) {
-    const err = new FundDataWithheldError();
+    const err = fundWithheldError(subject_id);
     return { ok: false, status: 404, error: err.message, detail: { code: err.code } };
   }
 

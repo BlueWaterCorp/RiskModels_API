@@ -15,7 +15,7 @@
  */
 
 import { createAdminClient } from "@/lib/supabase/admin";
-import { withholdLatest, withholdRegistry } from "@/lib/funds/history-holds";
+import { withholdLatest, withholdRanks, withholdRegistry } from "@/lib/funds/history-holds";
 import {
   FUND_LIFECYCLE_COLUMNS,
   activeFilterIsNoop,
@@ -475,7 +475,7 @@ export async function fetchFundCohortRanks(
       console.error("[Funds DAL] fetchFundCohortRanks error:", error);
       return [];
     }
-    return (data ?? []) as StyleRankingRow[];
+    return withholdRanks((data ?? []) as StyleRankingRow[]);
   } catch (error) {
     console.error("[Funds DAL] fetchFundCohortRanks error:", error);
     return [];
@@ -528,14 +528,14 @@ export async function fetchStyleRankings(
         .eq("weighting", effectiveWeighting)
         .not(rankCol, "is", null)
         .order(rankCol, { ascending: true })
-        .limit(safeLimit);
+        .limit(50);
       const ranked = activeRankErr
         ? []
         : ((activeRankData ?? []) as unknown as Array<StyleRankingRow & Record<string, unknown>>).filter(
             (r) => typeof r[rankCol] === "number",
           );
       if (ranked.length > 0) {
-        return ranked.map((r) => {
+        return withholdRanks(ranked).slice(0, safeLimit).map((r) => {
           const { [rankCol]: activeRank, [sizeCol]: activeSize, ...rest } = r;
           return {
             ...(rest as unknown as StyleRankingRow),
@@ -561,12 +561,12 @@ export async function fetchStyleRankings(
       .eq("period_window", periodWindow)
       .eq("weighting", effectiveWeighting)
       .order("rank", { ascending: true })
-      .limit(filterFunds ? 50 : safeLimit);
+      .limit(cohortType === "fund" ? 50 : safeLimit);
     if (error) {
       console.error("[Funds DAL] fetchStyleRankings error:", error);
       return [];
     }
-    const rows = (data ?? []) as StyleRankingRow[];
+    const rows = withholdRanks((data ?? []) as StyleRankingRow[]);
     if (!filterFunds || rows.length === 0) return rows.slice(0, safeLimit);
 
     const ids = [...new Set(rows.map((r) => r.entity_id))];

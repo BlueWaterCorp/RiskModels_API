@@ -4769,7 +4769,7 @@ components:
       required: [teo]
       properties:
         teo: { type: string, format: date, example: "2026-04-30" }
-        withheld: { type: boolean, enum: [true], description: Present on a month whose figures are withheld (all null) while they are being rebuilt. }
+        withheld: { type: boolean, enum: [true], description: Present on a month whose figures are withheld (all null). }
         portfolio_gross_return: { type: number, format: float, nullable: true }
         portfolio_market_return: { type: number, format: float, nullable: true }
         portfolio_sector_return: { type: number, format: float, nullable: true }
@@ -4810,7 +4810,7 @@ components:
         end_date: { type: string, format: date }
         n_periods: { type: integer }
         n_gap_periods: { type: integer, description: Sessions in the window with null legs, whether outside the coverage rule or withheld. }
-        n_withheld_periods: { type: integer, description: "Funds only: how many of those sessions are withheld while being rebuilt." }
+        n_withheld_periods: { type: integer, description: "Funds only: how many of those sessions are withheld." }
         return_identity:
           type: string
           enum:
@@ -13129,6 +13129,7 @@ paths:
         `/data/etf/{ticker}` gives that share for the book of `coverage_as_of`; it applies here only when that is `subject_teo`.
         When `subject_teo` is before 2017, a few ETF books can still contain a wrong company.
         A comparison that rests on a fund book or style box being rebuilt answers 404 with code `data_withheld`.
+        For some long-short funds a comparison is not available and answers 404 with code `long_short_unavailable`.
 
 
         `BenchmarkFit` (the comparison facet — CANONICAL_INTELLIGENCE_OBJECTS.md
@@ -13794,6 +13795,8 @@ paths:
         For `cohort_type=fund`, the `weighting` parameter is ignored
         (writer stores `'ew'` placeholder since fund returns are
         scalar). Top-N is capped at 50 — the data ceiling per Slice 9.
+        Some long-short funds are left out of the fund ranks on returns and concentration, so rank
+        numbers can have gaps. `cohort_size`, the ranks of other funds and the style-box averages still include them.
       operationId: getStyleCohortRankings
       tags: [Funds]
       x-pricing:
@@ -13925,7 +13928,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/InsufficientBalance"
         "404":
-          description: Fund not found, no hedge ratio panel, or hedge ratios resting on a book being rebuilt (code `data_withheld`).
+          description: Fund not found, no hedge ratio panel, or hedge ratios resting on a book being rebuilt (code `data_withheld`), or a long-short fund whose hedge ratios are not available (code `long_short_unavailable`).
           content:
             application/json:
               schema:
@@ -14057,7 +14060,10 @@ paths:
         Some months before 2020 are withheld for some funds while they are being
         rebuilt: their figures are null, the row has `withheld: true`, and
         `n_months_withheld` counts them. Such a fund's full-history variance
-        shares and NAV correlation are null on the other fund endpoints.
+        shares and NAV correlation are null on the other fund endpoints. The same
+        applies to some months, or all, of some long-short funds; when every
+        month asked for is withheld the code is `long_short_unavailable`. Their
+        filed holdings are served by `/funds/{bw_fund_id}/holdings`.
 
 
         Bitemporal: `X-Data-As-Of` reflects the latest teo in the
@@ -14115,7 +14121,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/InsufficientBalance"
         "404":
-          description: Fund not found, zarr returned no rows for the date window, or every month in it is being rebuilt (code `data_withheld`).
+          description: Fund not found, zarr returned no rows for the date window, or every month in it is withheld (code `data_withheld` or `long_short_unavailable`).
           content:
             application/json:
               schema:
@@ -14146,7 +14152,8 @@ paths:
         before 2020 are withheld for some funds while they are being rebuilt, and
         with `available_at` the most recent sessions are withheld for every fund: they
         are null and counted in `n_withheld_periods`. A window with only withheld
-        sessions returns 404 with code `data_withheld` and is not billed.
+        sessions returns 404 with code `data_withheld` and is not billed. Sessions of
+        some long-short funds are withheld in the same way, with code `long_short_unavailable`.
       operationId: getFundAttributionHistory
       tags: [Funds]
       x-pricing:

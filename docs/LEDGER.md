@@ -11,6 +11,7 @@ appending a line here and cutting the row, rather than marking it ✅ in place.
 Process: `BWMACRO/docs/architecture/BACKLOG_LEDGER_CHECKLIST_PROCESS.md`.
 
 ## 2026-12
+- 2026-12-26 · RMAPI-77 · Part shipped: returns, figures built on them and hedge ratios of some long-short funds are withheld (404 `long_short_unavailable`, or null); filed holdings are served (Conrad 2026-12-26). · feat/long-short-returns [merged]
 - 2026-12-26 · RMAPI-76 · Part shipped: with `lag_basis=available_at`, the most recent fund sessions are withheld until the next data refresh (null, counted in `n_withheld_periods`); the default clock is unchanged (Conrad 2026-12-26). · feat/filing-clock-limit [merged]
 - 2026-12-26 · RMAPI-75 · CLOSED: the chat comparison of several stocks (`compare_tickers`) returns risk figures only; closing price and market cap stay on the single-stock tool (Conrad 2026-12-26). · feat/compare-no-price [merged]
 - 2026-12-26 · RMAPI-74 · CLOSED: `price_close` is served for single-stock requests only; `/portfolio/risk-index`, `/portfolio/risk-snapshot` (JSON, PDF, PNG) and the chat portfolio tool return `price_close: null` with `price_withheld: true` when more than one ticker is submitted, and the reports drop the price column. Risk figures and share-count input are unchanged (Conrad 2026-12-26). · feat/portfolio-no-price [merged]
