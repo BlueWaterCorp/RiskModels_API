@@ -51,7 +51,7 @@ import { authenticateRequest } from "@/lib/supabase/auth-helper";
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 import { isUpstashRedisConfigured } from "@/lib/upstash-redis-config";
-import { checkFreeTierLimit, incrementFreeTierUsage } from "./free-tier";
+import { checkFreeTierLimit, incrementFreeTierUsage, type FreeTierStatus } from "./free-tier";
 import { PROVISION_AUTH_HINT } from "./provision-hints";
 import { checkMemoryRateLimit } from "@/lib/ratelimit/memory-fallback";
 import { rateLimitKeyId } from "./rate-limiter";
@@ -853,7 +853,7 @@ export function withBilling(
       }
 
       // 3. Check free tier limits (if tier is free)
-      let freeTierCheck: any = null;
+      let freeTierCheck: FreeTierStatus | null = null;
       if (costUsd > 0 && !skipCharge) {
         freeTierCheck = await checkFreeTierLimit(userId);
 
@@ -866,9 +866,8 @@ export function withBilling(
                 action: "upgrade",
                 upgrade_url: "/settings",
                 current_usage: freeTierCheck.queries_today,
-                daily_limit: freeTierCheck.limits.queries_per_day,
-                reset_at:
-                  freeTierCheck.remaining_today === 0 ? "tomorrow" : null,
+                daily_limit: freeTierCheck.daily_limit,
+                reset_at: freeTierCheck.reset_at,
               },
             },
             { status: 429 }, // Too Many Requests

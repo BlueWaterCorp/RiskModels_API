@@ -11,6 +11,7 @@ appending a line here and cutting the row, rather than marking it ✅ in place.
 Process: `BWMACRO/docs/architecture/BACKLOG_LEDGER_CHECKLIST_PROCESS.md`.
 
 ## 2026-12
+- 2026-12-26 · RMAPI-73 · CLOSED: the free tier limit of 100 queries applies per UTC day. The stored count was never reset, so it ran over the life of the account, and a caller at the limit got a server error; the answer is now 429 with `daily_limit` and `reset_at` as a timestamp, and `/auth/free-tier-status` reports the same counts. No account had reached the limit. · fix/free-daily-limit [merged]
 - 2026-12-26 · RMAPI-72 · Part shipped: some fund months, books and style-box years before 2020 are withheld while they are rebuilt (null with a `withheld` mark, or 404 `data_withheld`); recent data is unchanged (Conrad 2026-12-26). · feat/fund-history-holds [merged]
 - 2026-12-25 · RMAPI-52 · KWT, UAE and THD removed from the ETF list, having no usable holdings (Conrad 2026-12-25); Funds removes their stores. · data/etf-list-remove-three [merged]
 - 2026-12-25 · RMAPI-52 · Partly closed: ETF return history blanks months resting on 3 or fewer covered holdings, `X-Data-As-Of` is the last month with a return, and 37 more ETFs (JEPI, JEPQ, FDN, CGDV and others) are in the ETF list (Conrad 2026-12-25). · feat/etf-thin-months [merged]

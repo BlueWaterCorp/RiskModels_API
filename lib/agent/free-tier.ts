@@ -26,6 +26,45 @@ export interface FreeTierStatus {
   rate_limit_per_minute: number;
   can_proceed: boolean;
   reason?: string;
+  /** Daily limit the check applied (free tier only). */
+  daily_limit?: number;
+  /** When the daily count next returns to zero (free tier only). */
+  reset_at?: string;
+}
+
+export interface FreeTierUsageRow {
+  queries_today: number | null;
+  queries_this_month: number | null;
+  reset_date: string | null;
+  last_query_at: string | null;
+}
+
+/** The next 00:00 UTC after `now`. */
+export function nextUtcMidnight(now: Date = new Date()): string {
+  return new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1),
+  ).toISOString();
+}
+
+/**
+ * The counts in force at `now`. Nothing resets the stored row on a schedule, so a row
+ * whose reset time has passed counts as zero for today, and a row last used in an
+ * earlier UTC month counts as zero for this month.
+ */
+export function currentFreeTierUsage(
+  row: FreeTierUsageRow | null | undefined,
+  now: Date = new Date(),
+): { queriesToday: number; queriesThisMonth: number; resetAt: string } {
+  const resetMs = row?.reset_date ? Date.parse(row.reset_date) : NaN;
+  const dayOpen = resetMs > now.getTime();
+  const sameMonth =
+    !!row?.last_query_at &&
+    new Date(row.last_query_at).toISOString().slice(0, 7) === now.toISOString().slice(0, 7);
+  return {
+    queriesToday: dayOpen ? row?.queries_today || 0 : 0, // allow-default: counter - no stored count means no queries recorded
+    queriesThisMonth: sameMonth ? row?.queries_this_month || 0 : 0, // allow-default: counter - no stored count means no queries recorded
+    resetAt: dayOpen ? new Date(resetMs).toISOString() : nextUtcMidnight(now),
+  };
 }
 
 /**
@@ -95,20 +134,19 @@ export async function checkFreeTierLimit(
     // Get or create usage record
     const { data: usage, error } = await supabase
       .from("free_tier_usage")
-      .select("queries_today, queries_this_month, reset_date")
+      .select("queries_today, queries_this_month, reset_date, last_query_at")
       .eq("user_id", userId)
       .single();
 
     if (error || !usage) {
       // No usage record exists, create one
-      const resetDate = new Date();
-      resetDate.setHours(24, 0, 0, 0); // Next midnight UTC
+      const resetDate = nextUtcMidnight();
 
       await supabase.from("free_tier_usage").insert({
         user_id: userId,
         queries_today: 0,
         queries_this_month: 0,
-        reset_date: resetDate.toISOString(),
+        reset_date: resetDate,
       });
 
       return {
@@ -119,11 +157,13 @@ export async function checkFreeTierLimit(
         remaining_today: limits.queries_per_day,
         rate_limit_per_minute: rateLimit,
         can_proceed: true,
+        daily_limit: limits.queries_per_day,
+        reset_at: resetDate,
       };
     }
 
     // Check if daily limit reached
-    const queriesToday = usage.queries_today || 0;
+    const { queriesToday, queriesThisMonth, resetAt } = currentFreeTierUsage(usage);
     const remaining = limits.queries_per_day - queriesToday;
 
     if (remaining <= 0) {
@@ -131,11 +171,13 @@ export async function checkFreeTierLimit(
         user_id: userId,
         tier: "free",
         queries_today: queriesToday,
-        queries_this_month: usage.queries_this_month || 0,
+        queries_this_month: queriesThisMonth,
         remaining_today: 0,
         rate_limit_per_minute: rateLimit,
         can_proceed: false,
-        reason: `Daily limit reached: ${queriesToday}/${limits.queries_per_day} queries used. Limit resets at ${usage.reset_date}.`,
+        daily_limit: limits.queries_per_day,
+        reset_at: resetAt,
+        reason: `Daily limit reached: ${queriesToday}/${limits.queries_per_day} queries used. Limit resets at ${resetAt}.`,
       };
     }
 
@@ -143,10 +185,12 @@ export async function checkFreeTierLimit(
       user_id: userId,
       tier: "free",
       queries_today: queriesToday,
-      queries_this_month: usage.queries_this_month || 0,
+      queries_this_month: queriesThisMonth,
       remaining_today: remaining,
       rate_limit_per_minute: rateLimit,
       can_proceed: true,
+      daily_limit: limits.queries_per_day,
+      reset_at: resetAt,
     };
   } catch (error) {
     console.error("[FreeTier] Error checking limits:", error);
@@ -165,35 +209,10 @@ export async function checkFreeTierLimit(
 }
 
 /**
- * Increment free tier usage counters
+ * Count one query against the free tier, starting a new day or month when the stored
+ * one has ended.
  */
 export async function incrementFreeTierUsage(
-  userId: string,
-): Promise<{ success: boolean; error?: string }> {
-  try {
-    // Use raw SQL to atomically increment or create the record
-    const { error } = await createAdminClient().rpc("increment_free_tier_usage", {
-      p_user_id: userId,
-    });
-
-    if (error) {
-      console.error("[FreeTier] Error incrementing usage:", error);
-      // Try fallback if RPC doesn't exist
-      return incrementFreeTierUsageFallback(userId);
-    }
-
-    return { success: true };
-  } catch (error) {
-    console.error("[FreeTier] Error in incrementFreeTierUsage:", error);
-    // Try fallback
-    return incrementFreeTierUsageFallback(userId);
-  }
-}
-
-/**
- * Fallback method that works without RPC
- */
-async function incrementFreeTierUsageFallback(
   userId: string,
 ): Promise<{ success: boolean; error?: string }> {
   try {
@@ -202,13 +221,12 @@ async function incrementFreeTierUsageFallback(
     // Check if record exists
     const { data: existing, error: selectError } = await supabase
       .from("free_tier_usage")
-      .select("queries_today, queries_this_month, reset_date")
+      .select("queries_today, queries_this_month, reset_date, last_query_at")
       .eq("user_id", userId)
       .single();
 
-    const now = new Date().toISOString();
-    const today = new Date();
-    today.setHours(24, 0, 0, 0);
+    const nowDate = new Date();
+    const now = nowDate.toISOString();
 
     if (!existing || selectError) {
       // Create new record
@@ -219,7 +237,7 @@ async function incrementFreeTierUsageFallback(
           queries_today: 1,
           queries_this_month: 1,
           last_query_at: now,
-          reset_date: today.toISOString(),
+          reset_date: nextUtcMidnight(nowDate),
         });
 
       if (insertError) {
@@ -231,23 +249,15 @@ async function incrementFreeTierUsageFallback(
     }
 
     // Update existing record
-    const queriesToday = (existing.queries_today || 0) + 1;
-    const queriesThisMonth = (existing.queries_this_month || 0) + 1;
-
-    // Check if reset date is in the past
-    const resetDate = new Date(existing.reset_date);
-    let newResetDate = existing.reset_date;
-    if (resetDate <= new Date()) {
-      newResetDate = today.toISOString();
-    }
+    const current = currentFreeTierUsage(existing, nowDate);
 
     const { error: updateError } = await supabase
       .from("free_tier_usage")
       .update({
-        queries_today: queriesToday,
-        queries_this_month: queriesThisMonth,
+        queries_today: current.queriesToday + 1,
+        queries_this_month: current.queriesThisMonth + 1,
         last_query_at: now,
-        reset_date: newResetDate,
+        reset_date: current.resetAt,
       })
       .eq("user_id", userId);
 
@@ -258,7 +268,7 @@ async function incrementFreeTierUsageFallback(
 
     return { success: true };
   } catch (error) {
-    console.error("[FreeTier] Error in fallback increment:", error);
+    console.error("[FreeTier] Error counting usage:", error);
     // Fail silently - don't block request if tracking fails
     return {
       success: true,
@@ -266,38 +276,3 @@ async function incrementFreeTierUsageFallback(
     };
   }
 }
-
-/**
- * Create RPC function to atomically increment usage
- */
-export const CREATE_INCREMENT_RPC = `
-CREATE OR REPLACE FUNCTION increment_free_tier_usage(p_user_id TEXT)
-RETURNS VOID AS $$
-BEGIN
-  INSERT INTO free_tier_usage (
-    user_id,
-    queries_today,
-    queries_this_month,
-    last_query_at,
-    reset_date
-  )
-  VALUES (
-    p_user_id,
-    1,
-    1,
-    NOW(),
-    (CURRENT_DATE + INTERVAL '1 day')::timestamptz
-  )
-  ON CONFLICT (user_id) DO UPDATE
-  SET
-    queries_today = free_tier_usage.queries_today + 1,
-    queries_this_month = free_tier_usage.queries_this_month + 1,
-    last_query_at = NOW(),
-    reset_date = CASE
-      WHEN free_tier_usage.reset_date <= NOW()
-      THEN (CURRENT_DATE + INTERVAL '1 day')::timestamptz
-      ELSE free_tier_usage.reset_date
-    END;
-END;
-$$ LANGUAGE plpgsql;
-`;
