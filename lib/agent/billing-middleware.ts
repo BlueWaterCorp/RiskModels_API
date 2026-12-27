@@ -858,6 +858,7 @@ export function withBilling(
         freeTierCheck = await checkFreeTierLimit(userId);
 
         if (freeTierCheck.tier === "free" && !freeTierCheck.can_proceed) {
+          const resetAt = freeTierCheck.reset_at ?? nextUtcMidnight();
           return NextResponse.json(
             {
               error: "Free tier limit exceeded",
@@ -867,14 +868,14 @@ export function withBilling(
                 upgrade_url: "/settings",
                 current_usage: freeTierCheck.queries_today,
                 daily_limit: freeTierCheck.daily_limit,
-                reset_at: freeTierCheck.reset_at,
+                reset_at: resetAt,
               },
             },
             {
               status: 429, // Too Many Requests
               headers: {
                 "Retry-After": String(
-                  Math.max(1, Math.ceil((Date.parse(nextUtcMidnight()) - Date.now()) / 1000)),
+                  Math.max(1, Math.ceil((Date.parse(resetAt) - Date.now()) / 1000)),
                 ),
               },
             },
