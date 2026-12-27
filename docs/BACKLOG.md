@@ -1,6 +1,6 @@
 # RiskModels_API Backlog — OPEN items only
 
-**Id prefix:** `RMAPI` · **Next id:** `RMAPI-76`
+**Id prefix:** `RMAPI` · **Next id:** `RMAPI-77`
 
 **If it is in this file, it is open.** Closed work moves to `LEDGER.md` in the PR that closes it — the PR body says
 `Backlog: closes RMAPI-n` (or `Backlog: none`), and the same diff cuts the item and appends
@@ -382,6 +382,13 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
 1. `sdk/riskmodels/client.py` says `$0.005` on the fund, filer and style-cohort readers; the registry charges $0.02 (`docs/PRICING_REPRICE_2026-08.md`).
    `capabilities.py` gives ticker returns as about $0.005. The custom benchmark-fit price is corrected. Take prices from the registry, or drop them.
 
+## RMAPI-76 · Serve recent fund sessions on the filing clock again (2026-12-26)
+
+**Impact:** MATERIAL · the most recent sessions on the filing clock are not served.
+**Needs:** the next fund data refresh from Funds (FDAG-178)
+
+`attribution-history` with `lag_basis=available_at` withholds the most recent sessions of every fund (`filingClock` in the sealed list; null and counted in `n_withheld_periods`). The default clock is unchanged. When the refreshed fund data is published and checked live, reseal the list without `filingClock` and remove the sentence from `OPENAPI_SPEC.yaml`.
+
 ## RMAPI-72 · Serve the withheld fund history again (2026-12-26)
 
 **Impact:** MATERIAL · some fund months, books and style-box years before 2020 are not served.
@@ -390,6 +397,6 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
 Some fund months, books and style-box years before 2020 are withheld while Funds rebuilds them (FDAG-170). The sealed
 list is `lib/funds/history-holds.sealed.ts`, applied by `lib/funds/history-holds.ts`.
 
-- [ ] When the rebuilt stores are live and checked: `node scripts/seal-fund-history-holds.mjs --empty`, merge, then
+- [ ] When the rebuilt stores are live and checked: `node scripts/seal-fund-history-holds.mjs --empty` (this also ends RMAPI-76; keep `filingClock` if that is still open), merge, then
   check a fund, a closed fund and a style box live. A partial rebuild: seal a shorter list.
 - [ ] Then remove the sentences on withheld history from `OPENAPI_SPEC.yaml`, and `FUND_HISTORY_HOLDS_KEY` from Doppler.

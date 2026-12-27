@@ -56,6 +56,21 @@ describe("date rules", () => {
     ]);
   });
 
+  it("limits the filing clock for every fund without touching any other figure", () => {
+    const OTHER = "BW-FUND-OTHER";
+    setFundHistoryHoldsForTest({ ...HOLDS, filingClock: { lastServed: "2026-06-30", funds: { [OTHER]: [["2020-05-28", "2020-08-27"]] } } });
+    const at = (id: string, d: string) => [isReturnHeld(id, d, "available_at"), isReturnHeld(id, d)];
+    expect(at(OTHER, "2026-06-30")).toEqual([false, false]);
+    expect(at(OTHER, "2026-07-01")).toEqual([true, false]);
+    expect(["2020-05-28", "2020-05-29", "2020-08-27", "2020-08-28"].map((d) => at(OTHER, d))).toEqual([
+      [false, false], [true, false], [true, false], [false, false],
+    ]);
+    expect(at(ID, "2010-08-02")).toEqual([true, true]);
+    expect(hasHeldHistory(OTHER)).toBe(false);
+    const latest = { ...latestRow, bw_fund_id: OTHER } as unknown as FundLatestRow;
+    expect(withholdLatest(latest)).toBe(latest);
+  });
+
   it("finds a window that touches withheld returns", () => {
     expect(isAnyReturnHeld(ID, "2010-08-31", "2012-01-31")).toBe(true);
     expect(isAnyReturnHeld(ID, "2010-09-01", "2012-01-31")).toBe(false);
