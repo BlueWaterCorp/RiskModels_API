@@ -383,15 +383,14 @@ export function shapeFundamentalsToolResult(params: {
 }
 
 /**
- * One metric list for both the single-ticker snapshot and the comparison —
+ * One risk metric list for both the single-ticker snapshot and the comparison —
  * the two tools must report the same numbers for the same name, or a user
  * who asks about NVDA alone and then compares NVDA to AMD sees a drift the
- * product cannot explain.
+ * product cannot explain. The closing price and market cap are served for one
+ * stock only (as in runPortfolioRiskComputation), so the comparison omits them.
  */
-const RISK_METRIC_KEYS = [
+const COMPARISON_METRIC_KEYS = [
   "vol_23d",
-  "price_close",
-  "market_cap",
   "l3_mkt_hr",
   "l3_sec_hr",
   "l3_sub_hr",
@@ -400,6 +399,7 @@ const RISK_METRIC_KEYS = [
   "l3_sub_er",
   "l3_res_er",
 ] as const;
+const RISK_METRIC_KEYS = [...COMPARISON_METRIC_KEYS, "price_close", "market_cap"] as const;
 
 async function execGetRiskMetrics(args: z.infer<typeof getRiskMetricsArgs>) {
   const { ticker } = args;
@@ -488,7 +488,7 @@ export function shapeTickerComparison(
   const aligned = teos.length <= 1 && rows.every((r) => r.teo != null);
   return {
     comparison: rows,
-    shared_axis: [...RISK_METRIC_KEYS],
+    shared_axis: [...COMPARISON_METRIC_KEYS],
     vintage: {
       aligned,
       teos: Object.fromEntries(rows.map((r) => [r.ticker, r.teo])),
@@ -515,7 +515,7 @@ async function execCompareTickers(args: z.infer<typeof compareTickersArgs>) {
         }
         const latestData = await fetchLatestMetrics(
           symbolRecord.symbol,
-          [...RISK_METRIC_KEYS],
+          [...COMPARISON_METRIC_KEYS],
           "daily",
         );
         if (!latestData) {
@@ -527,7 +527,7 @@ async function execCompareTickers(args: z.infer<typeof compareTickersArgs>) {
           symbol: symbolRecord.symbol,
           teo: latestData.teo ?? null,
           metrics: Object.fromEntries(
-            RISK_METRIC_KEYS.map((key) => [key, latestData.metrics[key] ?? null]),
+            COMPARISON_METRIC_KEYS.map((key) => [key, latestData.metrics[key] ?? null]),
           ),
         });
       } catch (error) {
@@ -1139,7 +1139,7 @@ export const CHAT_TOOLS_REGISTRY: ChatToolDef[] = [
     name: "compare_tickers",
     openaiTool: fnTool(
       "compare_tickers",
-      "Side-by-side risk comparison of 2-8 US equity tickers on one shared axis. Call this whenever the user asks to compare names ('compare BAC to IBM', 'NVDA vs AMD') instead of calling get_risk_metrics once per ticker — one call returns every ticker's hedge ratios (L3), explained risk, volatility, and price as aligned rows, and bills once. Lead your answer with the comparison itself (the doctrine's collapse-details rule does not apply to an explicitly requested comparison). Check vintage.aligned first: when false, the rows are not on one date — say so and give each ticker its as-of date. Any names listed in unresolved could not be compared; name them rather than silently omitting them.",
+      "Side-by-side risk comparison of 2-8 US equity tickers on one shared axis. Call this whenever the user asks to compare names ('compare BAC to IBM', 'NVDA vs AMD') instead of calling get_risk_metrics once per ticker — one call returns every ticker's hedge ratios (L3), explained risk and volatility as aligned rows, and bills once. It carries no closing price or market cap; get_risk_metrics has them for a single stock. Lead your answer with the comparison itself (the doctrine's collapse-details rule does not apply to an explicitly requested comparison). Check vintage.aligned first: when false, the rows are not on one date — say so and give each ticker its as-of date. Any names listed in unresolved could not be compared; name them rather than silently omitting them.",
       {
         tickers: {
           type: "array",
