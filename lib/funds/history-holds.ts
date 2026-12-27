@@ -48,7 +48,7 @@ const WITHHELD_CODES: unknown[] = [DATA_WITHHELD_CODE, LONG_SHORT_WITHHELD_CODE]
 const WITHHELD_MESSAGES = {
   fund: "Fund data for this date is withheld while it is being rebuilt",
   style: "Value-weighted style-box data for this date is withheld while it is being rebuilt",
-  long_short: "Return, risk and hedge figures of this long-short fund are not available for this date; its filed holdings are",
+  long_short: "Holdings-based return, risk and hedge figures of this long-short fund are not available for this date",
 };
 
 export class FundDataWithheldError extends Error {
@@ -153,9 +153,9 @@ export function isReturnHeld(fundId: string, date: string, clock: "report_date" 
   );
 }
 
-/** Some return dated from `start` to `end` (inclusive) is withheld. */
+/** Some return dated from `start` to `end` (inclusive) is withheld; for a long-short fund, from the start of that month. */
 export function isAnyReturnHeld(fundId: string, start: string, end: string): boolean {
-  return returnWithin(fundHolds(fundId)?.b, day(start), day(end)) || returnWithin(longShortHolds(fundId)?.b, day(start), day(end));
+  return returnWithin(fundHolds(fundId)?.b, day(start), day(end)) || returnWithin(longShortHolds(fundId)?.b, monthsBefore(start, 0), day(end));
 }
 
 /** The return of the month ending on `teo` is withheld, in whole or for some of its days. */
@@ -198,6 +198,7 @@ const RETURN_FIELDS = [
 ] as const;
 const BOOK_FIELDS = ["weight_sum", "n_holdings_active", "effective_n", "top10_weight_sum"] as const;
 const SERIES_FIELDS = [...RETURN_FIELDS, ...BOOK_FIELDS];
+const NET_WEIGHT_FIELDS = BOOK_FIELDS.filter((f) => f !== "n_holdings_active");
 
 function blank<T extends object>(row: T, fields: readonly string[] = SERIES_FIELDS): T {
   const out = { ...row } as Record<string, unknown>;
@@ -209,13 +210,13 @@ const hasFigures = (row: object) => SERIES_FIELDS.some((f) => (row as Record<str
 
 /** Some rows are withheld and none of the others has a figure, so there is nothing to serve. */
 export function isAllWithheld(rows: { teo: string; withheld?: true }[]): boolean {
-  return rows.some((r) => r.withheld) && !rows.some(hasFigures);
+  return rows.some((r) => r.withheld) && !rows.some((r) => !r.withheld && hasFigures(r));
 }
 
 /**
  * Null a fund's withheld rows and mark them `withheld: true`. A month with no return can still carry statistics of the
  * holdings, which follow the same dates; a row that had nothing at all is left as it is. `monthly`: each row stands for
- * a month, withheld when any day in it is.
+ * a month, withheld when any day in it is. A long-short fund keeps its number of holdings.
  */
 export function withholdFundRows<T extends { teo: string; portfolio_gross_return: number | null; withheld?: true }>(
   fundId: string,
@@ -224,7 +225,11 @@ export function withholdFundRows<T extends { teo: string; portfolio_gross_return
 ): T[] {
   if (!hasHeldHistory(fundId)) return rows;
   const held = monthly ? isMonthHeld : isReturnHeld;
-  return rows.map((r) => (held(fundId, r.teo) && hasFigures(r) ? { ...blank(r), withheld: true as const } : r));
+  return rows.map((r) => {
+    if (!held(fundId, r.teo) || !hasFigures(r)) return r;
+    const bookWithheld = returnOn(fundHolds(fundId)?.b, day(r.teo));
+    return { ...blank(r, bookWithheld ? SERIES_FIELDS : [...RETURN_FIELDS, ...NET_WEIGHT_FIELDS]), withheld: true as const };
+  });
 }
 
 /** Null the value-weighted block of a style box's withheld years and mark the row `mv_withheld: true`. */
@@ -247,7 +252,10 @@ export function withholdLatest<T extends FundLatestRow>(row: T): T {
   if (isAnyReturnHeld(id, monthsBefore(row.report_date, 60), row.report_date)) out.fit_erm3_multifactor_r2 = null;
   const bookHeld = isBookHeld(id, row.report_date);
   const returnHeld = isMonthHeld(id, row.report_date);
-  if (!bookHeld && !returnHeld) return isNetWeightHeld(id, row.report_date) ? blank(out, BOOK_FIELDS) : out;
+  if (!bookHeld && !returnOn(fundHolds(id)?.b, day(row.report_date))) {
+    if (returnHeld) return blank(out, [...RETURN_FIELDS, ...NET_WEIGHT_FIELDS]);
+    return isNetWeightHeld(id, row.report_date) ? blank(out, NET_WEIGHT_FIELDS) : out;
+  }
   // The return ending on the book's own date was earned by the book before it.
   const blanked = blank(out, returnHeld ? SERIES_FIELDS : BOOK_FIELDS);
   return bookHeld ? { ...blanked, total_adj_mv: null, aum_erm3: null, coverage_in_erm3: null } : blanked;

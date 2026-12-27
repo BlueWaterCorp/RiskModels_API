@@ -186,7 +186,7 @@ describe("long-short funds", () => {
     }),
   );
   const row = (teo: string): { teo: string; portfolio_gross_return: number | null; weight_sum: number; withheld?: true } => ({ teo, portfolio_gross_return: 0.01, weight_sum: 0.5 });
-  const latest = (o: object) => ({ ...latestRow, bw_fund_id: LS, variance_shares_full: { market: 1 }, fit_nav_correlation: 0.5, total_adj_mv: 5, effective_n: 7, ...o }) as unknown as FundLatestRow;
+  const latest = (o: object) => ({ ...latestRow, bw_fund_id: LS, variance_shares_full: { market: 1 }, fit_nav_correlation: 0.5, total_adj_mv: 5, effective_n: 7, n_holdings_active: 40, ...o }) as unknown as FundLatestRow;
 
   it("withholds returns per clock and never the holdings", () => {
     expect(["2020-03-31", "2020-04-01", "2020-08-14", "2020-08-17"].map((d) => isReturnHeld(LS, d))).toEqual([false, true, true, false]);
@@ -203,12 +203,16 @@ describe("long-short funds", () => {
   it("withholds a whole month when some of its days are, and single days in a daily series", () => {
     const months = ["2020-03-31", "2020-04-30", "2020-08-31", "2020-09-30"].map(row);
     expect(withholdFundRows(LS, months).map((r) => r.withheld ?? false)).toEqual([false, true, true, false]);
+    const [held] = withholdFundRows(LS, [{ ...row("2020-04-30"), n_holdings_active: 40 }]);
+    expect(held).toMatchObject({ portfolio_gross_return: null, weight_sum: null, n_holdings_active: 40 });
+    expect(isAllWithheld([held!])).toBe(true);
+    expect(isAnyReturnHeld(LS, "2020-08-31", "2021-07-31")).toBe(true); // that month's return is withheld
     expect(withholdFundRows(LS, ["2020-08-14", "2020-08-17"].map(row), false).map((r) => r.withheld ?? false)).toEqual([true, false]);
   });
 
   it("nulls full-history figures always, and those at the report date only when its month is withheld", () => {
     expect(withholdLatest(latest({ report_date: "2025-12-31" }))).toMatchObject({ variance_shares_full: null, fit_nav_correlation: null, effective_n: 7, total_adj_mv: 5 });
-    expect(withholdLatest(latest({ report_date: "2026-06-30" }))).toMatchObject({ portfolio_gross_return: null, weight_sum: null, effective_n: null, total_adj_mv: 5 });
+    expect(withholdLatest(latest({ report_date: "2026-06-30" }))).toMatchObject({ portfolio_gross_return: null, weight_sum: null, effective_n: null, total_adj_mv: 5, n_holdings_active: 40 });
     const fund = { ...(fundRow as unknown as FundRow), bw_fund_id: LS, latest_report_date: "2026-06-30", latest_n_holdings: 40, latest_effective_n: 9 } as FundRow;
     expect(withholdRegistry(fund)).toMatchObject({ latest_n_holdings: 40, latest_effective_n: null });
   });

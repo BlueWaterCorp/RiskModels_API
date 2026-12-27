@@ -6560,7 +6560,7 @@
             "enum": [
               true
             ],
-            "description": "Present on a month whose figures are withheld (all null)."
+            "description": "Present on a month whose figures are withheld (null). For a long-short fund `n_holdings_active` is still given."
           },
           "portfolio_gross_return": {
             "type": "number",

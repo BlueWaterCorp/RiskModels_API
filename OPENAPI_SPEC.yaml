@@ -4769,7 +4769,7 @@ components:
       required: [teo]
       properties:
         teo: { type: string, format: date, example: "2026-04-30" }
-        withheld: { type: boolean, enum: [true], description: Present on a month whose figures are withheld (all null). }
+        withheld: { type: boolean, enum: [true], description: "Present on a month whose figures are withheld (null). For a long-short fund `n_holdings_active` is still given." }
         portfolio_gross_return: { type: number, format: float, nullable: true }
         portfolio_market_return: { type: number, format: float, nullable: true }
         portfolio_sector_return: { type: number, format: float, nullable: true }
