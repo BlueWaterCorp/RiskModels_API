@@ -513,9 +513,11 @@ async function execCompareTickers(args: z.infer<typeof compareTickersArgs>) {
           unresolved.push({ ticker, reason: "symbol not found" });
           return;
         }
+        // The date is the newest one every requested key has, so ask for the same
+        // keys as get_risk_metrics to land on the same date.
         const latestData = await fetchLatestMetrics(
           symbolRecord.symbol,
-          [...COMPARISON_METRIC_KEYS],
+          [...RISK_METRIC_KEYS],
           "daily",
         );
         if (!latestData) {

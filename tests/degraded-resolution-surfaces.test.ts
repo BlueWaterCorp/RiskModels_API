@@ -109,6 +109,9 @@ it("compares stocks without a closing price or market cap, and keeps both for on
   await expect(TOOL_MAP.get_risk_metrics.executor({ ticker: "AAPL" })).resolves.toMatchObject({
     metrics: { price_close: 100, market_cap: 5e11, vol_23d: 0.3 },
   });
+  // Both tools ask for the same keys, so both answer as of the same date.
+  const asked = stubs.fetchMetrics.mock.calls.map((c: unknown[]) => c[1]);
+  expect(asked.every((keys: unknown) => JSON.stringify(keys) === JSON.stringify(asked[0]))).toBe(true);
 });
 
 it("passes the confirmed holder refusal through batch Lstar", async () => {
