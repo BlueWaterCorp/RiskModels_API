@@ -11,6 +11,7 @@ appending a line here and cutting the row, rather than marking it ✅ in place.
 Process: `BWMACRO/docs/architecture/BACKLOG_LEDGER_CHECKLIST_PROCESS.md`.
 
 ## 2026-12
+- 2026-12-26 · RMAPI-76 · Part shipped: with `lag_basis=available_at`, the most recent fund sessions are withheld until the next data refresh (null, counted in `n_withheld_periods`); the default clock is unchanged (Conrad 2026-12-26). · feat/filing-clock-limit [merged]
 - 2026-12-26 · RMAPI-75 · CLOSED: the chat comparison of several stocks (`compare_tickers`) returns risk figures only; closing price and market cap stay on the single-stock tool (Conrad 2026-12-26). · feat/compare-no-price [merged]
 - 2026-12-26 · RMAPI-74 · CLOSED: `price_close` is served for single-stock requests only; `/portfolio/risk-index`, `/portfolio/risk-snapshot` (JSON, PDF, PNG) and the chat portfolio tool return `price_close: null` with `price_withheld: true` when more than one ticker is submitted, and the reports drop the price column. Risk figures and share-count input are unchanged (Conrad 2026-12-26). · feat/portfolio-no-price [merged]
 - 2026-12-26 · RMAPI-73 · CLOSED: the free tier limit of 100 queries applies per UTC day. The stored count was never reset, so it ran over the life of the account, and a caller at the limit got a server error; the answer is now 429 with `daily_limit` and `reset_at` as a timestamp, and `/auth/free-tier-status` reports the same counts. No account had reached the limit. · fix/free-daily-limit [merged]
