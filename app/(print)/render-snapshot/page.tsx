@@ -101,7 +101,8 @@ function VarianceBarChart({
 
 function PositionsTable({ rows }: { rows: SnapshotTickerRow[] }) {
   const sorted = [...rows].sort((a, b) => b.weight - a.weight);
-  const showPrice = rows.length === 1; // the close is shown for a single stock only
+  // The close is shown for a single stock only, and only when it is served.
+  const showPrice = rows.length === 1 && rows[0].price_close != null;
 
   const th: React.CSSProperties = {
     padding: "6px 10px",

@@ -91,6 +91,11 @@ describe("runPortfolioRiskComputation with two share classes on one model symbol
     expect(single.GOOG.price_withheld).toBeUndefined();
     const lots = await one([{ ticker: "GOOG", weight: 0.3 }, { ticker: "GOOG", weight: 0.7 }]);
     expect(lots.GOOG.price_close).toBe(100);
+    vi.mocked(resolveSymbolsByTickers).mockResolvedValue(
+      new Map([["BRK.B", registryRow("BRK.B", false)], ["BRK-B", registryRow("BRK-B", false)]]),
+    );
+    const spellings = await one([{ ticker: "BRK.B", weight: 0.5 }, { ticker: "BRK-B", weight: 0.5 }]);
+    expect(spellings["BRK-B"].price_close).toBe(100);
   });
 
   it("withholds the sibling's close on the projected class's row", async () => {

@@ -10259,8 +10259,9 @@ paths:
         One bundled report for a weighted portfolio: L3 explained-risk decomposition, per-name hedge ratios,
         and volatility. Weights are shares of the whole submitted book, missing positions included.
         Uses internal data access only (no separate charges for underlying metrics calls).
-        `format=json` returns structured data; `format=pdf` returns `application/pdf`. `format=png` is not
-        implemented yet (501). Identical requests are cached 24 hours per user; cache hits return `X-Cache: HIT`
+        `format=json` returns structured data; `format=pdf` returns `application/pdf`; `format=png` returns
+        an image where rendering is enabled, else 501. A closing price is included for a single-stock
+        request only. Identical requests are cached 24 hours per user; cache hits return `X-Cache: HIT`
         and `X-API-Cost-USD: 0`.
 
         **Billing:** $1.25 per successful response (not charged on cache hit).

@@ -310,14 +310,15 @@ export async function buildRiskSnapshotPdfBytes(params: {
     { h: "Sec HR", x: M + 405, w: 55, align: "r", cell: (_, r) => num(r.l3_sec_hr) },
     { h: "Sub HR", x: M + 461, w: 55, align: "r", cell: (_, r) => num(r.l3_sub_hr) },
   ];
-  // The close is shown for a single stock only.
+  // The close is shown for a single stock only, and only when it is served.
+  const showClose = isSingle && headRow.price_close != null;
   const cols: Col[] = [
     { h: "Ticker", x: M, w: 70, align: "l", cell: (t) => t },
     { h: "Weight", x: M + 90, w: 60, align: "r", cell: (_, r) => pctOrDash(r.weight) },
-    ...(isSingle
+    ...(showClose
       ? [{ h: "Last", x: M + 170, w: 70, align: "r" as const, cell: (_: string, r: Record<string, unknown>) => usd(r.price_close) }]
       : []),
-    { h: "Vol 23d", x: isSingle ? M + 250 : M + 210, w: 60, align: "r", cell: (_, r) => pctOrDash(r.vol_23d) },
+    { h: "Vol 23d", x: showClose ? M + 250 : M + 210, w: 60, align: "r", cell: (_, r) => pctOrDash(r.vol_23d) },
     ...hrCols,
   ];
   page.drawRectangle({ x: M, y: y - 4, width: CW, height: 16, color: COL.fig });

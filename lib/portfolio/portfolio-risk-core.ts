@@ -3,6 +3,7 @@
  * Calls DAL directly — no internal HTTP — so callers are not double-billed.
  */
 
+import { normalizeTickerNotation } from "@/lib/ticker-aliases";
 import { type TickerRefusal } from "@/lib/identity/ticker-policy";
 import { isRestrictedSourceSymbol } from "@/lib/data-license";
 import {
@@ -398,8 +399,8 @@ export async function runPortfolioRiskComputation(
     /**
      * Whether this caller may receive each holding's `price_close`
      * (`rawFieldsServedTo(context.rawFieldsPermitted)`). Required, so every
-     * caller decides. A close is served only for a single-stock request: when more
-     * than one ticker is submitted, resolved or not, no row carries one. Per-holding
+     * caller decides. A close is served only for a single-stock request: when the
+     * book names more than one stock, resolved or not, no row carries one. Per-holding
      * rules still apply: a class modelled through a sibling and a derived-only source
      * symbol never carry a close.
      */
@@ -482,7 +483,10 @@ export async function runPortfolioRiskComputation(
   const portfolioVolatility = computePortfolioVolatility(tickerMetrics, weightMap);
   const portfolioVol = errors.length ? null : portfolioVolatility.value;
 
-  const singleStock = new Set([...netted, ...droppedPositions].map((p) => p.ticker)).size === 1;
+  // BRK.B and BRK-B are one stock; two share classes are two.
+  const singleStock =
+    new Set([...netted, ...droppedPositions].map((p) => normalizeTickerNotation(p.ticker.trim().toUpperCase())))
+      .size === 1;
   const perTicker: PortfolioRiskComputationOk["perTicker"] = {};
   for (const ticker of resolvedTickers) {
     const m = tickerMetrics.get(ticker);
