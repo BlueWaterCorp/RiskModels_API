@@ -16,23 +16,35 @@ vi.mock("@/lib/supabase/admin", () => ({
     from: (table: string) => {
       const read = async () => {
         if (table === "agent_accounts") return { data: { tier: h.tier, rate_limit_per_minute: 10 }, error: null };
-        if (table === "free_tier_usage") {
-          return h.usage ? { data: h.usage, error: null } : { data: null, error: { message: "no rows" } };
-        }
+        if (table === "free_tier_usage") return { data: h.usage && { ...h.usage }, error: null };
         return { data: null, error: null };
       };
       const chain = { select: () => chain, eq: () => chain, single: read, maybeSingle: read };
       return {
         ...chain,
         insert: async (row: Row) => {
+          if (h.usage) return { error: { code: "23505", message: "duplicate key" } };
           h.writes.push({ op: "insert", row });
           h.usage = { ...row };
           return { error: null };
         },
+        // Applies only when every filter still matches the stored row, as the database does.
         update: (row: Row) => {
-          h.writes.push({ op: "update", row });
-          h.usage = { ...h.usage, ...row };
-          return { eq: async () => ({ error: null }) };
+          const filters: Array<[string, unknown]> = [];
+          const write = {
+            eq: (column: string, value: unknown) => {
+              if (column !== "user_id") filters.push([column, value]);
+              return write;
+            },
+            is: (column: string, value: unknown) => write.eq(column, value),
+            select: async () => {
+              if (!h.usage || filters.some(([c, v]) => h.usage![c] !== v)) return { data: [], error: null };
+              h.writes.push({ op: "update", row });
+              h.usage = { ...h.usage, ...row };
+              return { data: [{ user_id: "user-free" }], error: null };
+            },
+          };
+          return write;
         },
       };
     },
@@ -178,6 +190,22 @@ describe("the usage row", () => {
       ["insert", 0, MIDNIGHT],
       ["update", 1, MIDNIGHT],
     ]);
+  });
+
+  it("counts every one of several queries that finish together", async () => {
+    h.usage = row(95, 95, MIDNIGHT, "2026-12-26T14:00:00.000Z");
+    const done = await Promise.all(Array.from({ length: 5 }, () => incrementFreeTierUsage("user-free")));
+    expect(done.every((d) => d.success)).toBe(true);
+    expect(h.usage).toMatchObject({ queries_today: 100, queries_this_month: 100 });
+  });
+
+  it("counts together across a new day and when no row exists yet", async () => {
+    h.usage = row(1, 1, "2026-12-26T00:00:00Z", "2026-12-25T10:00:00Z");
+    await Promise.all([incrementFreeTierUsage("user-free"), incrementFreeTierUsage("user-free")]);
+    expect(h.usage).toMatchObject({ queries_today: 2, queries_this_month: 3 });
+    h.usage = null;
+    await Promise.all([incrementFreeTierUsage("user-free"), incrementFreeTierUsage("user-free")]);
+    expect(h.usage).toMatchObject({ queries_today: 2, queries_this_month: 2 });
   });
 
   it("is not read for a paid account", async () => {

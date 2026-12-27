@@ -206,68 +206,74 @@ export async function checkFreeTierLimit(
   }
 }
 
+/** Attempts before giving up when other requests keep changing the same row. */
+const INCREMENT_ATTEMPTS = 8;
+
 /**
  * Count one query against the free tier, starting a new day or month when the stored
- * one has ended.
+ * one has ended. The write applies only to the row as it was read; when another request
+ * changed it in between, read again, so concurrent queries are each counted.
  */
 export async function incrementFreeTierUsage(
   userId: string,
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const supabase = createAdminClient();
+    let lastError = "row kept changing";
 
-    // Check if record exists
-    const { data: existing, error: selectError } = await supabase
-      .from("free_tier_usage")
-      .select("queries_today, queries_this_month, last_query_at")
-      .eq("user_id", userId)
-      .single();
-
-    const nowDate = new Date();
-    const now = nowDate.toISOString();
-
-    if (!existing || selectError) {
-      // Create new record
-      const { error: insertError } = await supabase
+    for (let attempt = 0; attempt < INCREMENT_ATTEMPTS; attempt++) {
+      const { data: existing, error: selectError } = await supabase
         .from("free_tier_usage")
-        .insert({
-          user_id: userId,
-          queries_today: 1,
-          queries_this_month: 1,
-          last_query_at: now,
-          reset_date: nextUtcMidnight(nowDate),
-        });
-
-      if (insertError) {
-        console.error("[FreeTier] Error creating usage record:", insertError);
-        return { success: false, error: insertError.message };
+        .select("queries_today, queries_this_month, last_query_at")
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (selectError) {
+        lastError = selectError.message;
+        break;
       }
 
-      return { success: true };
-    }
-
-    // Update existing record
-    const current = currentFreeTierUsage(existing, nowDate);
-
-    const { error: updateError } = await supabase
-      .from("free_tier_usage")
-      .update({
+      const now = new Date();
+      const current = currentFreeTierUsage(existing, now);
+      const next = {
         queries_today: current.queriesToday + 1,
         queries_this_month: current.queriesThisMonth + 1,
-        last_query_at: now,
+        last_query_at: now.toISOString(),
         reset_date: current.resetAt,
-      })
-      .eq("user_id", userId);
+      };
 
-    if (updateError) {
-      console.error("[FreeTier] Error updating usage record:", updateError);
-      return { success: false, error: updateError.message };
+      if (!existing) {
+        const { error } = await supabase
+          .from("free_tier_usage")
+          .insert({ user_id: userId, ...next });
+        if (!error) return { success: true };
+        // Another request created the row first: read it and count on top of it.
+        lastError = error.message;
+        if (error.code === "23505") continue;
+        break;
+      }
+
+      let write = supabase.from("free_tier_usage").update(next).eq("user_id", userId);
+      write =
+        existing.queries_today === null
+          ? write.is("queries_today", null)
+          : write.eq("queries_today", existing.queries_today);
+      write =
+        existing.last_query_at === null
+          ? write.is("last_query_at", null)
+          : write.eq("last_query_at", existing.last_query_at);
+      const { data: written, error } = await write.select("user_id");
+      if (error) {
+        lastError = error.message;
+        break;
+      }
+      if (written && written.length > 0) return { success: true };
     }
 
-    return { success: true };
+    console.error("[FreeTier] Query not counted:", lastError);
+    return { success: false, error: lastError };
   } catch (error) {
     console.error("[FreeTier] Error counting usage:", error);
-    // Fail silently - don't block request if tracking fails
+    // Do not fail the request when counting fails.
     return {
       success: true,
       error: "Failed to track usage (request still allowed)",
