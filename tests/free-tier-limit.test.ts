@@ -193,8 +193,8 @@ describe("the usage row", () => {
   });
 
   it("counts every one of several queries that finish together", async () => {
-    h.usage = row(95, 95, MIDNIGHT, "2026-12-26T14:00:00.000Z");
-    const done = await Promise.all(Array.from({ length: 5 }, () => incrementFreeTierUsage("user-free")));
+    h.usage = row(80, 80, MIDNIGHT, "2026-12-26T14:00:00.000Z");
+    const done = await Promise.all(Array.from({ length: 20 }, () => incrementFreeTierUsage("user-free")));
     expect(done.every((d) => d.success)).toBe(true);
     expect(h.usage).toMatchObject({ queries_today: 100, queries_this_month: 100 });
   });

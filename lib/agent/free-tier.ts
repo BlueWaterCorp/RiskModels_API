@@ -206,8 +206,11 @@ export async function checkFreeTierLimit(
   }
 }
 
-/** Attempts before giving up when other requests keep changing the same row. */
-const INCREMENT_ATTEMPTS = 8;
+/**
+ * Attempts before giving up when other requests keep changing the same row. Each round of
+ * simultaneous writes lets one through, so this exceeds the largest burst a free key can send.
+ */
+const INCREMENT_ATTEMPTS = 25;
 
 /**
  * Count one query against the free tier, starting a new day or month when the stored
