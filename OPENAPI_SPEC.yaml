@@ -10189,9 +10189,10 @@ paths:
                     type: object
                     additionalProperties: true
                     description: >
-                      One row per resolved holding. `price_close` follows the same rules as
-                      `GET /metrics/{ticker}`: when it is not served the row has `price_close: null`
-                      and `price_withheld: true`; derived fields are unaffected.
+                      One row per resolved holding. `price_close` is served when the request holds a
+                      single stock, under the same rules as `GET /metrics/{ticker}`. With more than one
+                      ticker, every row has `price_close: null` and `price_withheld: true`; use
+                      `GET /metrics/{ticker}` for a stock's close. Derived fields are unaffected.
                   summary:
                     type: object
                     properties:

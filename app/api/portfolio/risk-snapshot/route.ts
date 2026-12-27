@@ -31,7 +31,7 @@ export const dynamic = "force-dynamic";
 
 const CAPABILITY_ID = "portfolio-risk-snapshot";
 
-const CACHE_NS = "risk_snapshot_rmapi63";
+const CACHE_NS = "risk_snapshot_rmapi74";
 
 type CachePayload = PortfolioRiskSnapshotCache;
 

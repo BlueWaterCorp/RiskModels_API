@@ -73,16 +73,39 @@ describe("runPortfolioRiskComputation with two share classes on one model symbol
     }
   });
 
+  const one = async (positions: { ticker: string; weight: number }[], dropped?: { ticker: string; weight: number }[]) => {
+    const r = await runPortfolioRiskComputation(positions, {
+      timeSeries: false,
+      years: 1,
+      includeHedgeRatios: false,
+      rawPriceServed: true,
+      droppedPositions: dropped?.map((p) => ({ ...p, reason: "dropped", error: "removed" })) as never,
+    });
+    if (r.status !== "ok") throw new Error(r.status);
+    return r.perTicker;
+  };
+
+  it("serves the close for one stock, also when it is submitted in several lots", async () => {
+    const single = await one([{ ticker: "GOOG", weight: 1 }]);
+    expect(single.GOOG.price_close).toBe(100);
+    expect(single.GOOG.price_withheld).toBeUndefined();
+    const lots = await one([{ ticker: "GOOG", weight: 0.3 }, { ticker: "GOOG", weight: 0.7 }]);
+    expect(lots.GOOG.price_close).toBe(100);
+  });
+
   it("withholds the sibling's close on the projected class's row", async () => {
-    const r = await runPortfolioRiskComputation(
-      [{ ticker: "GOOG", weight: 0.5 }, { ticker: "GOOGL", weight: 0.5 }],
-      { timeSeries: false, years: 1, includeHedgeRatios: false, rawPriceServed: true },
-    );
-    expect(r.status).toBe("ok");
-    if (r.status !== "ok") return;
-    expect(r.perTicker.GOOG.price_close).toBe(100);
-    expect(r.perTicker.GOOG.price_withheld).toBeUndefined();
-    expect(r.perTicker.GOOGL).toMatchObject({ price_close: null, price_withheld: true, modelled_ticker: "GOOG" });
+    const rows = await one([{ ticker: "GOOGL", weight: 1 }]);
+    expect(rows.GOOGL).toMatchObject({ price_close: null, price_withheld: true, modelled_ticker: "GOOG" });
+  });
+
+  it("serves no close when more than one ticker is submitted, and leaves the risk figures", async () => {
+    const both = await one([{ ticker: "GOOG", weight: 0.5 }, { ticker: "GOOGL", weight: 0.5 }]);
+    expect(both.GOOG).toMatchObject({ price_close: null, price_withheld: true, l3_mkt_er: 0.5, vol_23d: 0.3 });
+    // One of the two cannot be resolved, or was removed by the dated-book step.
+    const unresolved = await one([{ ticker: "GOOG", weight: 0.5 }, { ticker: "NOSUCH", weight: 0.5 }]);
+    expect(unresolved.GOOG).toMatchObject({ price_close: null, price_withheld: true });
+    const dropped = await one([{ ticker: "GOOG", weight: 0.5 }], [{ ticker: "OLDCO", weight: 0.5 }]);
+    expect(dropped.GOOG).toMatchObject({ price_close: null, price_withheld: true });
   });
 
   it("withholds every close when the caller is not served raw prices", async () => {
