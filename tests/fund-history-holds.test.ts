@@ -10,11 +10,14 @@ import { isFundRenderHeld, renderArtifact } from "@/lib/artifacts/render-client"
 import type { FundLatestRow, FundRow } from "@/lib/dal/funds-engine";
 import {
   type FundHistoryHolds,
+  fundWithheldError,
   hasHeldHistory,
   isAllWithheld,
   isAnyReturnHeld,
   isDataWithheld,
   isBookHeld,
+  isHedgeHeld,
+  isNetWeightHeld,
   isReturnHeld,
   isStyleYearHeld,
   monthsBefore,
@@ -22,6 +25,7 @@ import {
   setFundHistoryHoldsForTest,
   withholdFundRows,
   withholdLatest,
+  withholdRanks,
   withholdRegistry,
   withholdStyleRows,
 } from "@/lib/funds/history-holds";
@@ -166,6 +170,75 @@ describe("charts", () => {
     const res = await renderArtifact({ slug: "cumulative_return_strip", subject_id: ID, as_of: "2010-06-30" });
     expect(res).toMatchObject({ ok: false, status: 404, detail: { code: "data_withheld" } });
     expect((await renderArtifact({ slug: "cumulative_return_strip", subject_id: "BW-FUND-OTHER", as_of: "2010-06-30" })).ok).toBe(true);
+  });
+});
+
+describe("long-short funds", () => {
+  const LS = "BW-FUND-LS";
+  beforeEach(() =>
+    setFundHistoryHoldsForTest({
+      ...HOLDS,
+      longShort: {
+        [LS]: { b: [["2020-03-31", "2020-08-14"], ["2026-03-31", "9999-12-31"]], a: [["2020-05-29", "2020-10-15"]], books: ["2019-12-31"] },
+        "BW-FUND-A-ONLY": { b: [], a: [["2020-05-29", "2020-10-15"]] },
+      },
+      hedge: ["BW-FUND-HEDGE"],
+    }),
+  );
+  const row = (teo: string): { teo: string; portfolio_gross_return: number | null; weight_sum: number; withheld?: true } => ({ teo, portfolio_gross_return: 0.01, weight_sum: 0.5 });
+  const latest = (o: object) => ({ ...latestRow, bw_fund_id: LS, variance_shares_full: { market: 1 }, fit_nav_correlation: 0.5, total_adj_mv: 5, effective_n: 7, n_holdings_active: 40, ...o }) as unknown as FundLatestRow;
+
+  it("withholds returns per clock and never the holdings", () => {
+    expect(["2020-03-31", "2020-04-01", "2020-08-14", "2020-08-17"].map((d) => isReturnHeld(LS, d))).toEqual([false, true, true, false]);
+    expect([isReturnHeld(LS, "2020-04-01", "available_at"), isReturnHeld(LS, "2020-10-15", "available_at")]).toEqual([false, true]);
+    expect(isReturnHeld(LS, "2031-01-02")).toBe(true); // open-ended
+    expect(isBookHeld(LS, "2020-06-30")).toBe(false);
+  });
+
+  it("withholds net-value figures for the books behind those returns", () => {
+    expect(["2019-12-31", "2020-02-29", "2020-03-31", "2020-08-14", "2027-01-31"].map((d) => isNetWeightHeld(LS, d))).toEqual([true, false, true, false, true]);
+    expect(isNetWeightHeld("BW-FUND-OTHER", "2020-03-31")).toBe(false);
+  });
+
+  it("withholds a whole month when some of its days are, and single days in a daily series", () => {
+    const months = ["2020-03-31", "2020-04-30", "2020-08-31", "2020-09-30"].map(row);
+    expect(withholdFundRows(LS, months).map((r) => r.withheld ?? false)).toEqual([false, true, true, false]);
+    const [held] = withholdFundRows(LS, [{ ...row("2020-04-30"), n_holdings_active: 40 }]);
+    expect(held).toMatchObject({ portfolio_gross_return: null, weight_sum: null, n_holdings_active: 40 });
+    expect(isAllWithheld([held!])).toBe(true);
+    expect(isAnyReturnHeld(LS, "2020-08-31", "2021-07-31")).toBe(true); // that month's return is withheld
+    expect(withholdFundRows(LS, ["2020-08-14", "2020-08-17"].map(row), false).map((r) => r.withheld ?? false)).toEqual([true, false]);
+  });
+
+  it("nulls full-history figures always, and those at the report date only when its month is withheld", () => {
+    expect(withholdLatest(latest({ report_date: "2025-12-31" }))).toMatchObject({ variance_shares_full: null, fit_nav_correlation: null, effective_n: 7, total_adj_mv: 5 });
+    expect(withholdLatest(latest({ report_date: "2026-06-30" }))).toMatchObject({ portfolio_gross_return: null, weight_sum: null, effective_n: null, total_adj_mv: 5, n_holdings_active: 40 });
+    const fund = { ...(fundRow as unknown as FundRow), bw_fund_id: LS, latest_report_date: "2026-06-30", latest_n_holdings: 40, latest_effective_n: 9 } as FundRow;
+    expect(withholdRegistry(fund)).toMatchObject({ latest_n_holdings: 40, latest_effective_n: null });
+  });
+
+  it("leaves the default clock alone for a fund listed on the filing clock only", () => {
+    expect(hasHeldHistory("BW-FUND-A-ONLY")).toBe(false);
+    expect(isReturnHeld("BW-FUND-A-ONLY", "2020-07-01", "available_at")).toBe(true);
+  });
+
+  it("drops only ranks whose window holds withheld returns", () => {
+    const rank = (metric: string, period_window: string, report_date: string, entity_id = LS) => ({ entity_id, metric, period_window, report_date });
+    const kept = [
+      rank("portfolio_gross_return", "3m", "2020-12-31"),
+      rank("total_adj_mv", "1m", "2026-06-30"),
+      rank("portfolio_gross_return", "12m", "2026-06-30", "BW-FUND-OTHER"),
+    ];
+    const dropped = [rank("portfolio_gross_return", "12m", "2020-12-31"), rank("portfolio_gross_return", "1m", "2026-06-30"), rank("weight_sum", "1m", "2026-06-30")];
+    expect(withholdRanks([...kept, ...dropped])).toEqual(kept);
+  });
+
+  it("has its own message and code, and is not billed", async () => {
+    expect([LS, "BW-FUND-HEDGE", ID].map((id) => fundWithheldError(id).code)).toEqual(["long_short_unavailable", "long_short_unavailable", "data_withheld"]);
+    expect([LS, "BW-FUND-HEDGE"].map(isHedgeHeld)).toEqual([false, true]);
+    expect(isDataWithheld({ code: "long_short_unavailable" })).toBe(true);
+    expect(await isFundRenderHeld("top_holdings", LS, "2026-06-30")).toBe(true);
+    expect(await isFundRenderHeld("top_holdings", LS, "2025-12-31")).toBe(false);
   });
 });
 

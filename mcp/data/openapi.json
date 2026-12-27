@@ -6560,7 +6560,7 @@
             "enum": [
               true
             ],
-            "description": "Present on a month whose figures are withheld (all null) while they are being rebuilt."
+            "description": "Present on a month whose figures are withheld (null). For a long-short fund `n_holdings_active` is still given."
           },
           "portfolio_gross_return": {
             "type": "number",
@@ -6707,7 +6707,7 @@
           },
           "n_withheld_periods": {
             "type": "integer",
-            "description": "Funds only: how many of those sessions are withheld while being rebuilt."
+            "description": "Funds only: how many of those sessions are withheld."
           },
           "return_identity": {
             "type": "string",
@@ -19402,7 +19402,7 @@
     "/data/benchmark-fit": {
       "get": {
         "summary": "BenchmarkFit — fit a portfolio surface to a benchmark",
-        "description": "**Known issue (2026-12-22):** a stock missing from a fund's or 13F filer's holdings (see `/funds/{bw_fund_id}/holdings` and `/13f/filers/{bw_filer_id}/holdings`) counts as a zero weight here, so it can appear as an underweight that the portfolio does not have. Exxon and CRH are examples in both, and Linde in some fund books. For an ETF, weights are shares of the holdings we cover, which can be a small part of the fund. `coverage_pct` on `/data/etf/{ticker}` gives that share for the book of `coverage_as_of`; it applies here only when that is `subject_teo`. When `subject_teo` is before 2017, a few ETF books can still contain a wrong company. A comparison that rests on a fund book or style box being rebuilt answers 404 with code `data_withheld`.\n\n`BenchmarkFit` (the comparison facet — CANONICAL_INTELLIGENCE_OBJECTS.md §9): fit a subject portfolio's weight vector against a benchmark surface at a common teo (the subject's latest teo ≤ `as_of`; the benchmark then at its latest teo ≤ the subject's teo — never peeking ahead). Returns active share, an active-weight RMS (a coarse tracking-error *proxy* — factor-based TE is a follow-on), overlap, and the top over/underweights. `subject` = a `BW-*` portfolio id (`BW-FUND-…`, `BW-FILER-…`, `BW-ETF-…`, `BW-BENCH-…`) or an ETF ticker (→ `BW-ETF-{TICKER}`); `benchmark` = a `bw_bench_id` or an alias (`SPY`, `70/30`, …) — the static benches, free on the gateway plane — or a custom bench (billed $0.02/call, capability `bench-active-custom`): `ff_own` (free-float-cap weight of the subject's OWN holdings — conviction vs what market cap alone implies; held symbols without a valid cap are dropped and counted in `benchmark_provenance`, never synthesized), `cell_<9-box slug>` (e.g. `cell_large-growth` — the style cell's MV weight surface at the latest teo ≤ the subject's teo), or `all` (fan-out: SPY + ff_own + the subject's declared style cell when resolvable, one call, response `{ fits: [...], omitted: [...] }`). Readiness gate: benchmarks under development (hollow trailing teos, shallow history, unverifiable stores) are blocked with `409` before billing; on `all` they are listed in `omitted[]` with reason `under_development`.\n",
+        "description": "**Known issue (2026-12-22):** a stock missing from a fund's or 13F filer's holdings (see `/funds/{bw_fund_id}/holdings` and `/13f/filers/{bw_filer_id}/holdings`) counts as a zero weight here, so it can appear as an underweight that the portfolio does not have. Exxon and CRH are examples in both, and Linde in some fund books. For an ETF, weights are shares of the holdings we cover, which can be a small part of the fund. `coverage_pct` on `/data/etf/{ticker}` gives that share for the book of `coverage_as_of`; it applies here only when that is `subject_teo`. When `subject_teo` is before 2017, a few ETF books can still contain a wrong company. A comparison that rests on a fund book or style box being rebuilt answers 404 with code `data_withheld`. For some long-short funds a comparison is not available and answers 404 with code `long_short_unavailable`.\n\n`BenchmarkFit` (the comparison facet — CANONICAL_INTELLIGENCE_OBJECTS.md §9): fit a subject portfolio's weight vector against a benchmark surface at a common teo (the subject's latest teo ≤ `as_of`; the benchmark then at its latest teo ≤ the subject's teo — never peeking ahead). Returns active share, an active-weight RMS (a coarse tracking-error *proxy* — factor-based TE is a follow-on), overlap, and the top over/underweights. `subject` = a `BW-*` portfolio id (`BW-FUND-…`, `BW-FILER-…`, `BW-ETF-…`, `BW-BENCH-…`) or an ETF ticker (→ `BW-ETF-{TICKER}`); `benchmark` = a `bw_bench_id` or an alias (`SPY`, `70/30`, …) — the static benches, free on the gateway plane — or a custom bench (billed $0.02/call, capability `bench-active-custom`): `ff_own` (free-float-cap weight of the subject's OWN holdings — conviction vs what market cap alone implies; held symbols without a valid cap are dropped and counted in `benchmark_provenance`, never synthesized), `cell_<9-box slug>` (e.g. `cell_large-growth` — the style cell's MV weight surface at the latest teo ≤ the subject's teo), or `all` (fan-out: SPY + ff_own + the subject's declared style cell when resolvable, one call, response `{ fits: [...], omitted: [...] }`). Readiness gate: benchmarks under development (hollow trailing teos, shallow history, unverifiable stores) are blocked with `409` before billing; on `all` they are listed in `omitted[]` with reason `under_development`.\n",
         "operationId": "getBenchmarkFit",
         "tags": [
           "Funds Data Plane"
@@ -20543,7 +20543,7 @@
     "/funds/style/{slug}/rankings/{cohort_type}": {
       "get": {
         "summary": "Top-N rankings within a 9-box style cell",
-        "description": "Top-N rankings within a 9-box style cell × cohort_type × metric × period_window × weighting. `cohort_type` selects what gets ranked: symbols (holdings), sector codes, or funds.\n\nFor `cohort_type=fund`, the `weighting` parameter is ignored (writer stores `'ew'` placeholder since fund returns are scalar). Top-N is capped at 50 — the data ceiling per Slice 9.\n",
+        "description": "Top-N rankings within a 9-box style cell × cohort_type × metric × period_window × weighting. `cohort_type` selects what gets ranked: symbols (holdings), sector codes, or funds.\n\nFor `cohort_type=fund`, the `weighting` parameter is ignored (writer stores `'ew'` placeholder since fund returns are scalar). Top-N is capped at 50 — the data ceiling per Slice 9. Some long-short funds are left out of the fund ranks on returns and concentration, so rank numbers can have gaps. `cohort_size`, the ranks of other funds and the style-box averages still include them.\n",
         "operationId": "getStyleCohortRankings",
         "tags": [
           "Funds"
@@ -20791,7 +20791,7 @@
             }
           },
           "404": {
-            "description": "Fund not found, no hedge ratio panel, or hedge ratios resting on a book being rebuilt (code `data_withheld`).",
+            "description": "Fund not found, no hedge ratio panel, or hedge ratios resting on a book being rebuilt (code `data_withheld`), or a long-short fund whose hedge ratios are not available (code `long_short_unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -20951,7 +20951,7 @@
     "/funds/{bw_fund_id}/portfolio": {
       "get": {
         "summary": "Per-fund portfolio time series",
-        "description": "Time series of portfolio-level return components and diagnostics from Slice 8's per-fund `ds_portfolio.zarr` on GCS. One row per teo (month-end). Optional inclusive `start_date` / `end_date` params trim the panel.\n\nSome months before 2020 are withheld for some funds while they are being rebuilt: their figures are null, the row has `withheld: true`, and `n_months_withheld` counts them. Such a fund's full-history variance shares and NAV correlation are null on the other fund endpoints.\n\nBitemporal: `X-Data-As-Of` reflects the latest teo in the returned slice that is not withheld; `X-Data-Filing-Date` carries the registry's `latest_filing_date`.\n",
+        "description": "Time series of portfolio-level return components and diagnostics from Slice 8's per-fund `ds_portfolio.zarr` on GCS. One row per teo (month-end). Optional inclusive `start_date` / `end_date` params trim the panel.\n\nSome months before 2020 are withheld for some funds while they are being rebuilt: their figures are null, the row has `withheld: true`, and `n_months_withheld` counts them. Such a fund's full-history variance shares and NAV correlation are null on the other fund endpoints. The same applies to some months, or all, of some long-short funds; when every month asked for is withheld the code is `long_short_unavailable`. Their filed holdings are served by `/funds/{bw_fund_id}/holdings`.\n\nBitemporal: `X-Data-As-Of` reflects the latest teo in the returned slice that is not withheld; `X-Data-Filing-Date` carries the registry's `latest_filing_date`.\n",
         "operationId": "getFundPortfolioHistory",
         "tags": [
           "Funds"
@@ -21046,7 +21046,7 @@
             }
           },
           "404": {
-            "description": "Fund not found, zarr returned no rows for the date window, or every month in it is being rebuilt (code `data_withheld`).",
+            "description": "Fund not found, zarr returned no rows for the date window, or every month in it is withheld (code `data_withheld` or `long_short_unavailable`).",
             "content": {
               "application/json": {
                 "schema": {
@@ -21071,7 +21071,7 @@
     "/funds/{bw_fund_id}/attribution-history": {
       "get": {
         "summary": "Fund attribution history (actual reported books)",
-        "description": "Daily return attribution of the fund's reported books (market, sector, subsector, residual), weights changing at each report date. `history_kind` is `actual`. `lag_basis` picks the clock: `report_date` (default, `time_basis` `period_of_report`, a book is held from the first close after its report date) or `available_at` (`time_basis` `filing_available`, from the first trading day after it was first filed). Fund series split residual into `style` and `stock_specific`; `model` gives the store's provenance. The series starts at `first_reliable_date`, the first session whose book has at least 50% of its weight covered; later sessions below 10% coverage carry null legs until coverage is back to 50% (`first_reliable_rule`). `coverage` is reported per session. Some sessions before 2020 are withheld for some funds while they are being rebuilt, and with `available_at` the most recent sessions are withheld for every fund: they are null and counted in `n_withheld_periods`. A window with only withheld sessions returns 404 with code `data_withheld` and is not billed.\n",
+        "description": "Daily return attribution of the fund's reported books (market, sector, subsector, residual), weights changing at each report date. `history_kind` is `actual`. `lag_basis` picks the clock: `report_date` (default, `time_basis` `period_of_report`, a book is held from the first close after its report date) or `available_at` (`time_basis` `filing_available`, from the first trading day after it was first filed). Fund series split residual into `style` and `stock_specific`; `model` gives the store's provenance. The series starts at `first_reliable_date`, the first session whose book has at least 50% of its weight covered; later sessions below 10% coverage carry null legs until coverage is back to 50% (`first_reliable_rule`). `coverage` is reported per session. Some sessions before 2020 are withheld for some funds while they are being rebuilt, and with `available_at` the most recent sessions are withheld for every fund: they are null and counted in `n_withheld_periods`. A window with only withheld sessions returns 404 with code `data_withheld` and is not billed. Sessions of some long-short funds are withheld in the same way, with code `long_short_unavailable`.\n",
         "operationId": "getFundAttributionHistory",
         "tags": [
           "Funds"

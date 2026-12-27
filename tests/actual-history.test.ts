@@ -92,14 +92,10 @@ describe("buildActualHistory — fund", () => {
 describe("buildActualHistory — withheld sessions at the end", () => {
   const c = cube(4, { gross_return: [0.01, 0.01, null, null], withheld: [false, false, true, true] });
 
-  it("shows and counts them on the filing clock", () => {
-    const h = buildActualHistory("fund", c, {}, "available_at")!;
+  it.each(["available_at", "report_date"] as const)("shows and counts them on the %s clock", (clock) => {
+    const h = buildActualHistory("fund", c, {}, clock)!;
     expect(h).toMatchObject({ end_date: c.teo[3], n_periods: 4, n_withheld_periods: 2 });
     expect(h.series.gross.slice(1)).toEqual([0.01, null, null]);
-  });
-
-  it("leaves the default clock as it was", () => {
-    expect(buildActualHistory("fund", c)).toMatchObject({ end_date: c.teo[1], n_periods: 2, n_withheld_periods: 0 });
   });
 });
 
