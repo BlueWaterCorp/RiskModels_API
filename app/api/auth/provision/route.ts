@@ -27,6 +27,7 @@
  *   - Rate limited per IP, shared with provision-free, failing closed.
  */
 
+import { nextUtcMidnight } from "@/lib/agent/free-tier";
 import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -291,7 +292,7 @@ export async function POST(request: NextRequest) {
       queries_today: 0,
       queries_this_month: 0,
       last_query_at: null,
-      reset_date: new Date(new Date().setHours(24, 0, 0, 0)).toISOString(),
+      reset_date: nextUtcMidnight(),
     });
     if (usageError) console.error("[Provision] Usage tracking error:", usageError.message);
 

@@ -65,6 +65,7 @@ vi.mock("@/lib/agent/licensed-billing", async (importOriginal) => {
 vi.mock("@/lib/agent/free-tier", () => ({
   checkFreeTierLimit: vi.fn(async () => ({ tier: "paid", can_proceed: true })),
   incrementFreeTierUsage: vi.fn(async () => undefined),
+  nextUtcMidnight: () => "2099-01-01T00:00:00.000Z",
 }));
 
 vi.mock("@/lib/agent/telemetry", () => ({

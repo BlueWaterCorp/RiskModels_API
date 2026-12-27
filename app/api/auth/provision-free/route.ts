@@ -13,6 +13,7 @@
  * Body: { agent_name: string, purpose?: string, referral_code?: string }
  */
 
+import { nextUtcMidnight } from "@/lib/agent/free-tier";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { syntheticAgentEmail } from "@/lib/agent/provision-claim";
@@ -209,7 +210,7 @@ export async function POST(request: NextRequest) {
       queries_today: 0,
       queries_this_month: 0,
       last_query_at: null,
-      reset_date: new Date(new Date().setHours(24, 0, 0, 0)).toISOString(),
+      reset_date: nextUtcMidnight(),
     });
 
     if (usageError) {

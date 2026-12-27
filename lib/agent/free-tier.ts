@@ -35,7 +35,6 @@ export interface FreeTierStatus {
 export interface FreeTierUsageRow {
   queries_today: number | null;
   queries_this_month: number | null;
-  reset_date: string | null;
   last_query_at: string | null;
 }
 
@@ -47,23 +46,22 @@ export function nextUtcMidnight(now: Date = new Date()): string {
 }
 
 /**
- * The counts in force at `now`. Nothing resets the stored row on a schedule, so a row
- * whose reset time has passed counts as zero for today, and a row last used in an
- * earlier UTC month counts as zero for this month.
+ * The counts in force at `now`. Nothing resets the stored row on a schedule, so the UTC
+ * date of the last counted query says which day and month the stored counts belong to.
  */
 export function currentFreeTierUsage(
   row: FreeTierUsageRow | null | undefined,
   now: Date = new Date(),
 ): { queriesToday: number; queriesThisMonth: number; resetAt: string } {
-  const resetMs = row?.reset_date ? Date.parse(row.reset_date) : NaN;
-  const dayOpen = resetMs > now.getTime();
-  const sameMonth =
-    !!row?.last_query_at &&
-    new Date(row.last_query_at).toISOString().slice(0, 7) === now.toISOString().slice(0, 7);
+  const lastMs = row?.last_query_at ? Date.parse(row.last_query_at) : NaN;
+  const last = Number.isNaN(lastMs) ? "" : new Date(lastMs).toISOString();
+  const today = now.toISOString();
+  const sameDay = last.slice(0, 10) === today.slice(0, 10);
+  const sameMonth = last.slice(0, 7) === today.slice(0, 7);
   return {
-    queriesToday: dayOpen ? row?.queries_today || 0 : 0, // allow-default: counter - no stored count means no queries recorded
+    queriesToday: sameDay ? row?.queries_today || 0 : 0, // allow-default: counter - no stored count means no queries recorded
     queriesThisMonth: sameMonth ? row?.queries_this_month || 0 : 0, // allow-default: counter - no stored count means no queries recorded
-    resetAt: dayOpen ? new Date(resetMs).toISOString() : nextUtcMidnight(now),
+    resetAt: nextUtcMidnight(now),
   };
 }
 
@@ -134,7 +132,7 @@ export async function checkFreeTierLimit(
     // Get or create usage record
     const { data: usage, error } = await supabase
       .from("free_tier_usage")
-      .select("queries_today, queries_this_month, reset_date, last_query_at")
+      .select("queries_today, queries_this_month, last_query_at")
       .eq("user_id", userId)
       .single();
 
@@ -221,7 +219,7 @@ export async function incrementFreeTierUsage(
     // Check if record exists
     const { data: existing, error: selectError } = await supabase
       .from("free_tier_usage")
-      .select("queries_today, queries_this_month, reset_date, last_query_at")
+      .select("queries_today, queries_this_month, last_query_at")
       .eq("user_id", userId)
       .single();
 

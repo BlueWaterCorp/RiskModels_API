@@ -51,7 +51,7 @@ import { authenticateRequest } from "@/lib/supabase/auth-helper";
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 import { isUpstashRedisConfigured } from "@/lib/upstash-redis-config";
-import { checkFreeTierLimit, incrementFreeTierUsage, type FreeTierStatus } from "./free-tier";
+import { checkFreeTierLimit, incrementFreeTierUsage, nextUtcMidnight, type FreeTierStatus } from "./free-tier";
 import { PROVISION_AUTH_HINT } from "./provision-hints";
 import { checkMemoryRateLimit } from "@/lib/ratelimit/memory-fallback";
 import { rateLimitKeyId } from "./rate-limiter";
@@ -870,7 +870,14 @@ export function withBilling(
                 reset_at: freeTierCheck.reset_at,
               },
             },
-            { status: 429 }, // Too Many Requests
+            {
+              status: 429, // Too Many Requests
+              headers: {
+                "Retry-After": String(
+                  Math.max(1, Math.ceil((Date.parse(nextUtcMidnight()) - Date.now()) / 1000)),
+                ),
+              },
+            },
           );
         }
       }

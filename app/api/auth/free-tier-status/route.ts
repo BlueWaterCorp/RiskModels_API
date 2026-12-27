@@ -7,7 +7,7 @@
  * Headers: Authorization: Bearer <api_key>
  */
 
-import { currentFreeTierUsage } from "@/lib/agent/free-tier";
+import { currentFreeTierUsage, nextUtcMidnight } from "@/lib/agent/free-tier";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { validateApiKey } from "@/lib/agent/api-keys";
@@ -107,7 +107,7 @@ export async function GET(request: NextRequest) {
     // Get free tier usage
     const { data: usage, error: usageError } = await supabase
       .from("free_tier_usage")
-      .select("queries_today, queries_this_month, reset_date, last_query_at")
+      .select("queries_today, queries_this_month, last_query_at")
       .eq("user_id", userId)
       .maybeSingle();
 
@@ -127,7 +127,7 @@ export async function GET(request: NextRequest) {
             queries_per_day: 100,
             queries_per_minute: 10,
           },
-          reset_date: new Date(new Date().setHours(24, 0, 0, 0)).toISOString(),
+          reset_date: nextUtcMidnight(),
           message:
             "Usage row unavailable; showing defaults until storage is reachable.",
           _agent: {
@@ -154,7 +154,7 @@ export async function GET(request: NextRequest) {
             queries_per_day: 100,
             queries_per_minute: 10,
           },
-          reset_date: new Date(new Date().setHours(24, 0, 0, 0)).toISOString(),
+          reset_date: nextUtcMidnight(),
           _agent: { latency_ms: Date.now() - startTime },
         },
         { status: 200 },

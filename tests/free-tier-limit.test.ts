@@ -26,10 +26,12 @@ vi.mock("@/lib/supabase/admin", () => ({
         ...chain,
         insert: async (row: Row) => {
           h.writes.push({ op: "insert", row });
+          h.usage = { ...row };
           return { error: null };
         },
         update: (row: Row) => {
           h.writes.push({ op: "update", row });
+          h.usage = { ...h.usage, ...row };
           return { eq: async () => ({ error: null }) };
         },
       };
@@ -100,7 +102,7 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("the counts in force", () => {
-  it("keeps today's count and starts again once the reset time has passed", () => {
+  it("keeps today's count and starts again on the next UTC day", () => {
     expect(currentFreeTierUsage(row(40, 60, MIDNIGHT, TODAY))).toEqual({
       queriesToday: 40,
       queriesThisMonth: 60,
@@ -117,8 +119,17 @@ describe("the counts in force", () => {
     expect(currentFreeTierUsage(row(28, 28, "2026-10-15T00:00:00Z", "2026-10-14T12:00:00Z")).queriesThisMonth).toBe(0);
   });
 
-  it("treats an unreadable or missing reset time as a finished day", () => {
-    expect(currentFreeTierUsage({ ...row(100, 100, MIDNIGHT, TODAY), reset_date: null }).queriesToday).toBe(0);
+  it("ignores a stored reset time later than the next UTC midnight", () => {
+    expect(currentFreeTierUsage(row(100, 100, "2026-12-26T18:00:00Z", "2026-12-25T23:00:00+00:00")).queriesToday).toBe(0);
+  });
+
+  it("counts from zero when the last query time is missing or unreadable", () => {
+    for (const last_query_at of [null, "infinity"]) {
+      expect(currentFreeTierUsage({ ...row(100, 100, MIDNIGHT, TODAY), last_query_at })).toMatchObject({
+        queriesToday: 0,
+        queriesThisMonth: 0,
+      });
+    }
     expect(currentFreeTierUsage(null)).toEqual({ queriesToday: 0, queriesThisMonth: 0, resetAt: MIDNIGHT });
   });
 });
@@ -131,6 +142,7 @@ describe("a request on a free key", () => {
     const body = await res.json();
     expect(body._agent).toMatchObject({ current_usage: 100, daily_limit: 100, reset_at: MIDNIGHT });
     expect(body.message).toContain(MIDNIGHT);
+    expect(res.headers.get("Retry-After")).toBe(String(9 * 3600));
     expect(handler).not.toHaveBeenCalled();
     expect(h.writes).toEqual([]);
   });
@@ -164,7 +176,7 @@ describe("the usage row", () => {
     await incrementFreeTierUsage("user-free");
     expect(h.writes.map((w) => [w.op, w.row.queries_today, w.row.reset_date])).toEqual([
       ["insert", 0, MIDNIGHT],
-      ["insert", 1, MIDNIGHT],
+      ["update", 1, MIDNIGHT],
     ]);
   });
 
