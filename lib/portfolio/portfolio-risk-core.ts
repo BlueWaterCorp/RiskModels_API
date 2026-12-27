@@ -3,6 +3,7 @@
  * Calls DAL directly — no internal HTTP — so callers are not double-billed.
  */
 
+import { normalizeTickerNotation } from "@/lib/ticker-aliases";
 import { type TickerRefusal } from "@/lib/identity/ticker-policy";
 import { isRestrictedSourceSymbol } from "@/lib/data-license";
 import {
@@ -398,8 +399,10 @@ export async function runPortfolioRiskComputation(
     /**
      * Whether this caller may receive each holding's `price_close`
      * (`rawFieldsServedTo(context.rawFieldsPermitted)`). Required, so every
-     * caller decides. Per-holding rules still apply: a class modelled through a
-     * sibling and a derived-only source symbol never carry a close.
+     * caller decides. A close is served only for a single-stock request: when the
+     * book names more than one stock, resolved or not, no row carries one. Per-holding
+     * rules still apply: a class modelled through a sibling and a derived-only source
+     * symbol never carry a close.
      */
     rawPriceServed: boolean;
   },
@@ -480,12 +483,19 @@ export async function runPortfolioRiskComputation(
   const portfolioVolatility = computePortfolioVolatility(tickerMetrics, weightMap);
   const portfolioVol = errors.length ? null : portfolioVolatility.value;
 
+  // BRK.B and BRK-B are one stock; two share classes are two.
+  const singleStock =
+    new Set([...netted, ...droppedPositions].map((p) => normalizeTickerNotation(p.ticker.trim().toUpperCase())))
+      .size === 1;
   const perTicker: PortfolioRiskComputationOk["perTicker"] = {};
   for (const ticker of resolvedTickers) {
     const m = tickerMetrics.get(ticker);
     const sym = symbolMap.get(ticker)!;
     const priceServed =
-      options.rawPriceServed && sym.is_modelled_class !== false && !isRestrictedSourceSymbol(sym.symbol);
+      singleStock &&
+      options.rawPriceServed &&
+      sym.is_modelled_class !== false &&
+      !isRestrictedSourceSymbol(sym.symbol);
     const row: PortfolioRiskComputationOk["perTicker"][string] = {
       weight: weightMap.get(ticker)!,
       symbol: sym.symbol,
@@ -497,7 +507,7 @@ export async function runPortfolioRiskComputation(
       l3_sub_er: m?.l3_sub_er ?? null,
       l3_res_er: m?.l3_res_er ?? null,
       vol_23d: m?.vol_23d ?? null,
-      // Same price rules as /metrics/{ticker}. A class modelled through a
+      // Same price rules as /metrics/{ticker}, for one stock only. A class modelled through a
       // sibling (BRK-A through BRK-B) has no close of its own here; the
       // sibling's would be the wrong price.
       price_close: priceServed ? m?.price_close ?? null : null,

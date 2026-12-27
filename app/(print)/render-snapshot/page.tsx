@@ -101,6 +101,8 @@ function VarianceBarChart({
 
 function PositionsTable({ rows }: { rows: SnapshotTickerRow[] }) {
   const sorted = [...rows].sort((a, b) => b.weight - a.weight);
+  // The close is shown for a single stock only, and only when it is served.
+  const showPrice = rows.length === 1 && rows[0].price_close != null;
 
   const th: React.CSSProperties = {
     padding: "6px 10px",
@@ -128,7 +130,7 @@ function PositionsTable({ rows }: { rows: SnapshotTickerRow[] }) {
           <th style={{ ...th, textAlign: "left" }}>Ticker</th>
           <th style={th}>Weight</th>
           <th style={th}>Vol (23d)</th>
-          <th style={th}>Price</th>
+          {showPrice && <th style={th}>Price</th>}
           <th style={{ ...th, color: FACTOR_COLORS.market }}>Mkt HR</th>
           <th style={{ ...th, color: FACTOR_COLORS.sector }}>Sec HR</th>
           <th style={{ ...th, color: FACTOR_COLORS.subsector }}>Sub HR</th>
@@ -144,7 +146,9 @@ function PositionsTable({ rows }: { rows: SnapshotTickerRow[] }) {
             <td style={{ ...td, textAlign: "left", fontWeight: 600 }}>{r.ticker}</td>
             <td style={td}>{(r.weight * 100).toFixed(1)}%</td>
             <td style={td}>{r.vol_23d != null ? `${(r.vol_23d * 100).toFixed(1)}%` : "\u2014"}</td>
-            <td style={td}>{r.price_close != null ? `$${r.price_close.toFixed(2)}` : "\u2014"}</td>
+            {showPrice && (
+              <td style={td}>{r.price_close != null ? `$${r.price_close.toFixed(2)}` : "\u2014"}</td>
+            )}
             <td style={td}>{fmtNum(r.l3_mkt_hr)}</td>
             <td style={td}>{fmtNum(r.l3_sec_hr)}</td>
             <td style={td}>{fmtNum(r.l3_sub_hr)}</td>

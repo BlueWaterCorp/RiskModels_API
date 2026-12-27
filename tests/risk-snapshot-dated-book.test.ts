@@ -257,6 +257,13 @@ describe("POST /api/portfolio/risk-snapshot: price_close follows the caller's pe
     expect(cacheWrites).toEqual(cacheReads);
   });
 
+  it("two stocks get no close in the response", async () => {
+    const { status, body } = await cached({ positions: [{ ticker: "AAPL", weight: 0.5 }, { ticker: "MSFT", weight: 0.5 }] });
+    expect(status).toBe(200);
+    expect(body.per_ticker.AAPL).toMatchObject({ price_close: null, price_withheld: true, l3_mkt_er: 0.4 });
+    expect(JSON.stringify(body)).not.toContain('"price_close":100');
+  });
+
   it("a caller not served closes gets none, under a different cache key", async () => {
     await cached({ positions: [{ ticker: "AAPL", weight: 1 }] });
     const permittedKey = cacheWrites[0];

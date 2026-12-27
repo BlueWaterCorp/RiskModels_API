@@ -304,14 +304,22 @@ export async function buildRiskSnapshotPdfBytes(params: {
   // ---- Positions table -----------------------------------------------------
   text(`Positions (${tickers.length})`, M, y, 12, serifBold, COL.ink);
   y -= 16;
-  const cols = [
-    { h: "Ticker", x: M, w: 70, align: "l" as const },
-    { h: "Weight", x: M + 90, w: 60, align: "r" as const },
-    { h: "Last", x: M + 170, w: 70, align: "r" as const },
-    { h: "Vol 23d", x: M + 250, w: 60, align: "r" as const },
-    { h: "Mkt HR", x: M + 330, w: 55, align: "r" as const },
-    { h: "Sec HR", x: M + 405, w: 55, align: "r" as const },
-    { h: "Sub HR", x: M + 461, w: 55, align: "r" as const },
+  type Col = { h: string; x: number; w: number; align: "l" | "r"; cell: (t: string, r: Record<string, unknown>) => string };
+  const hrCols: Col[] = [
+    { h: "Mkt HR", x: M + 330, w: 55, align: "r", cell: (_, r) => num(r.l3_mkt_hr) },
+    { h: "Sec HR", x: M + 405, w: 55, align: "r", cell: (_, r) => num(r.l3_sec_hr) },
+    { h: "Sub HR", x: M + 461, w: 55, align: "r", cell: (_, r) => num(r.l3_sub_hr) },
+  ];
+  // The close is shown for a single stock only, and only when it is served.
+  const showClose = isSingle && headRow.price_close != null;
+  const cols: Col[] = [
+    { h: "Ticker", x: M, w: 70, align: "l", cell: (t) => t },
+    { h: "Weight", x: M + 90, w: 60, align: "r", cell: (_, r) => pctOrDash(r.weight) },
+    ...(showClose
+      ? [{ h: "Last", x: M + 170, w: 70, align: "r" as const, cell: (_: string, r: Record<string, unknown>) => usd(r.price_close) }]
+      : []),
+    { h: "Vol 23d", x: showClose ? M + 250 : M + 210, w: 60, align: "r", cell: (_, r) => pctOrDash(r.vol_23d) },
+    ...hrCols,
   ];
   page.drawRectangle({ x: M, y: y - 4, width: CW, height: 16, color: COL.fig });
   cols.forEach((c) => {
@@ -325,19 +333,10 @@ export async function buildRiskSnapshotPdfBytes(params: {
       break;
     }
     const r = data.perTicker[t] as Record<string, unknown>;
-    const cells: [string, (typeof cols)[number], boolean][] = [
-      [t, cols[0], false],
-      [pctOrDash(r.weight), cols[1], true],
-      [usd(r.price_close), cols[2], true],
-      [pctOrDash(r.vol_23d), cols[3], true],
-      [num(r.l3_mkt_hr), cols[4], true],
-      [num(r.l3_sec_hr), cols[5], true],
-      [num(r.l3_sub_hr), cols[6], true],
-    ];
-    cells.forEach(([v, c, isNum]) => {
-      const font = isNum ? mono : sans;
-      if (c.align === "r") right(v, c.x + c.w, y, 9, font, COL.ink);
-      else text(v, c.x, y, 9, font, COL.ink);
+    cols.forEach((c) => {
+      const v = c.cell(t, r);
+      if (c.align === "r") right(v, c.x + c.w, y, 9, mono, COL.ink);
+      else text(v, c.x, y, 9, sans, COL.ink);
     });
     page.drawLine({ start: { x: M, y: y - 5 }, end: { x: width - M, y: y - 5 }, thickness: 0.4, color: COL.fig });
     y -= 16;
