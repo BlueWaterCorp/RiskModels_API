@@ -208,9 +208,9 @@ function blank<T extends object>(row: T, fields: readonly string[] = SERIES_FIEL
 
 const hasFigures = (row: object) => SERIES_FIELDS.some((f) => (row as Record<string, unknown>)[f] != null);
 
-/** Some rows are withheld and none of the others has a figure, so there is nothing to serve. */
-export function isAllWithheld(rows: { teo: string; withheld?: true }[]): boolean {
-  return rows.some((r) => r.withheld) && !rows.some((r) => !r.withheld && hasFigures(r));
+/** Some rows are withheld and none of the others has a return, so there is no return history to serve. */
+export function isAllWithheld(rows: { teo: string; portfolio_gross_return: number | null; withheld?: true }[]): boolean {
+  return rows.some((r) => r.withheld) && !rows.some((r) => !r.withheld && r.portfolio_gross_return != null);
 }
 
 /**

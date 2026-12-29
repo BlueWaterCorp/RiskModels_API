@@ -161,6 +161,7 @@ export function dropDetail(d: DroppedPosition, snapshotTeo: string | null): stri
   if (d.refusal) return d.refusal.message;
   switch (d.reason) {
     case "ticker_reassigned":
+    case "not_covered":
     case "not_common_class":
     case "registry_label_wrong":
       return "The requested ticker could not be safely modelled.";

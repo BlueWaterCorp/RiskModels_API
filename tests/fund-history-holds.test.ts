@@ -107,6 +107,8 @@ describe("rows", () => {
     expect(isAllWithheld(held)).toBe(true);
     expect(isAllWithheld([...held, row("2010-09-30", 0.03)])).toBe(false);
     expect(isAllWithheld([empty])).toBe(false); // nothing was withheld
+    // Months before the first book carry zero statistics and no return.
+    expect(isAllWithheld([{ ...row("2009-12-31", null), weight_sum: 0 }, ...held])).toBe(true);
   });
 
   it("nulls only the value-weighted block of a style box, in its years", () => {

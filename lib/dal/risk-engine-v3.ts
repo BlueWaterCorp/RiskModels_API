@@ -602,7 +602,8 @@ function withHolderFlags(row: SymbolRegistryRow, delisted: boolean): SymbolRegis
  * 2. A live holder answers from its own live registry row or from daily-store
  *    coverage. If the daily store is unreadable, the previous row is degraded.
  *    A confirmed unmodelled live holder keeps a reviewed same-company answer
- *    with `ticker_reassigned`; otherwise the ticker gets a refusal and null.
+ *    with `ticker_reassigned`; otherwise the ticker gets a refusal and null
+ *    (`not_covered` when there was no previous answer).
  * 3. With no live holder, keep the previous row if available. Otherwise the
  *    ranked former holder needs a registry row or confirmed daily-store history.
  *
@@ -689,22 +690,24 @@ async function resolveMostRecentHolderRows(
         out.set(t, { ...kept, ticker_reassigned: true, current_holder });
         continue;
       }
+      if (!kept) {
+        // We never answered this ticker for another company, so nothing says it changed hands.
+        const name = current_holder.name && current_holder.name.toUpperCase() !== t ? ` (listed under ${current_holder.name})` : "";
+        options.refusals?.set(t, { code: "not_covered", message: `We do not cover ${t}${name}.`, current_holder });
+        out.set(t, null);
+        continue;
+      }
       const current_ticker = prior && !prior.dead && prior.registryTicker?.toUpperCase() !== t
         ? prior.registryTicker ?? null : null;
       const ended_on = current_ticker ? null : former?.ended_on ?? null;
-      const formerName = kept?.name ?? "The previous security";
+      const formerName = kept.name ?? "The previous security";
       const nextStep = current_ticker ? ` ${formerName} now trades as ${current_ticker}.`
         : ended_on ? ` ${formerName} ended on ${ended_on}.` : "";
       options.refusals?.set(t, {
         code: "ticker_reassigned",
         message: `${t} now belongs to ${current_holder.name ?? current_holder.symbol}, which we do not cover.${nextStep}`,
         current_holder,
-        ...(kept ? {
-          former_holder: {
-            symbol: kept.symbol, name: kept.name, current_ticker,
-            ended_on,
-          },
-        } : {}),
+        former_holder: { symbol: kept.symbol, name: kept.name, current_ticker, ended_on },
       });
       out.set(t, null);
       continue;

@@ -11,6 +11,8 @@ appending a line here and cutting the row, rather than marking it ✅ in place.
 Process: `BWMACRO/docs/architecture/BACKLOG_LEDGER_CHECKLIST_PROCESS.md`.
 
 ## 2026-12
+- 2026-12-29 · RMAPI-77 · Part shipped: a fund's monthly history with no return left to serve answers 404 (not billed) instead of 200 with empty months. · fix/withheld-empty-and-removed-etf [merged]
+- 2026-12-29 · RMAPI-59 · Part shipped: a listed ticker we never answered for another company is refused as `not_covered`, no longer as `ticker_reassigned` (seen on KWT, UAE and THD). · fix/withheld-empty-and-removed-etf [merged]
 - 2026-12-26 · RMAPI-77 · Part shipped: returns, figures built on them and hedge ratios of some long-short funds are withheld (404 `long_short_unavailable`, or null); filed holdings are served (Conrad 2026-12-26). · feat/long-short-returns [merged]
 - 2026-12-26 · RMAPI-76 · Part shipped: with `lag_basis=available_at`, the most recent fund sessions are withheld until the next data refresh (null, counted in `n_withheld_periods`); the default clock is unchanged (Conrad 2026-12-26). · feat/filing-clock-limit [merged]
 - 2026-12-26 · RMAPI-75 · CLOSED: the chat comparison of several stocks (`compare_tickers`) returns risk figures only; closing price and market cap stay on the single-stock tool (Conrad 2026-12-26). · feat/compare-no-price [merged]

@@ -4514,9 +4514,11 @@
         "type": "string",
         "enum": [
           "ticker_reassigned",
+          "not_covered",
           "not_common_class",
           "registry_label_wrong"
-        ]
+        ],
+        "description": "`ticker_reassigned`: the ticker moved to another company, which is not covered. `not_covered`: the ticker is a listed security that is not covered. `not_common_class`: the ticker is another class with no modelled series. `registry_label_wrong`: the ticker record points to the wrong security."
       },
       "TickerRefusal": {
         "type": "object",
@@ -13678,6 +13680,7 @@
                               "etf_without_covariance",
                               "window_target_not_found",
                               "ticker_reassigned",
+                              "not_covered",
                               "not_common_class",
                               "registry_label_wrong",
                               "resolution_degraded"
@@ -14313,6 +14316,7 @@
                                   "insufficient_history",
                                   "etf_no_return_history_in_window",
                                   "ticker_reassigned",
+                                  "not_covered",
                                   "not_common_class",
                                   "registry_label_wrong",
                                   "resolution_degraded",
