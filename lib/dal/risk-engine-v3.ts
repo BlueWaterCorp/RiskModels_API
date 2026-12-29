@@ -44,6 +44,8 @@ import {
 
 /** Calendar lookback for Zarr-backed `fetchLatestMetrics` (avoids scanning full teo axis). */
 const ZARR_LATEST_METRICS_LOOKBACK_DAYS = 400;
+/** A `security_history_latest` row older than the data date by more than this many days is checked against Zarr. */
+const LATEST_ROW_STALE_AFTER_DAYS = 7;
 
 // V3 Metric Dictionary (ground truth from V3_DATA_CONTRACT.md)
 export type V3MetricKey =
@@ -1599,12 +1601,49 @@ export async function fetchLatestMetricsWithHistoryStart(
   }
 }
 
+/**
+ * The newer Zarr figures for a symbol whose `security_history_latest` row is no longer refreshed (an ETF row can stop
+ * while its Zarr series continues), or null to keep the row. The row stays when Zarr is not newer, or lacks a figure
+ * that the row has: a security whose listing ended keeps its last figures.
+ */
+async function newerThanStaleRow(
+  symbol: string,
+  row: { teo: string; metrics: Record<string, number | null> },
+  zarrKeys: V3MetricKey[],
+  periodicity: V3Periodicity,
+): Promise<Awaited<ReturnType<typeof fetchLatestMetrics>>> {
+  if (periodicity !== "daily" || zarrKeys.length === 0) return null;
+  const { data_as_of } = await getRiskMetadata();
+  const isStale = (teo: string) => !((Date.parse(data_as_of) - Date.parse(teo)) / 86_400_000 <= LATEST_ROW_STALE_AFTER_DAYS);
+  if (!isStale(row.teo)) return null;
+  const known = zarrKeys.filter((k) => row.metrics[k] != null);
+  if (known.length === 0) return null;
+  // A figure missing on the newest session is taken with the session before it, within the same few days.
+  let asOf: string | undefined;
+  for (;;) {
+    const zarr = await fetchLatestMetrics(symbol, zarrKeys, periodicity, asOf);
+    if (!zarr || zarr.teo <= row.teo || isStale(zarr.teo)) return null;
+    if (known.every((k) => zarr.metrics[k] != null)) return zarr;
+    asOf = new Date(Date.parse(zarr.teo) - 86_400_000).toISOString().slice(0, 10);
+  }
+}
+
 export async function fetchLatestMetricsWithFallback(
   symbol: string,
   keys: V3MetricKey[],
   periodicity: V3Periodicity = "daily",
 ): Promise<{ teo: string; metrics: Record<string, number | null> } | null> {
   const fromLatest = await fetchLatestSummary(symbol, periodicity);
+  // Ask zarr only for keys it carries: one Supabase-only key (e.g. l2_sec_beta)
+  // makes the whole zarr read return empty, which silently nulled every overlay
+  // key requested beside it.
+  const zarrKeys = keys.filter((k) => isZarrHistoryPath([k], periodicity));
+
+  const newer = fromLatest && (await newerThanStaleRow(symbol, fromLatest, zarrKeys, periodicity));
+  if (newer) {
+    // One date for every figure: nothing is carried over from the old row.
+    return { teo: newer.teo, metrics: Object.fromEntries(keys.map((k) => [k, newer.metrics[k] ?? null])) };
+  }
 
   const requestedHrOverlay = keys.some((k) => HEDGE_RATIO_ZARR_OVERLAY_KEYS.has(k));
   const requestedLstarOverlay = keys.some((k) => LSTAR_ZARR_OVERLAY_KEYS.has(k));
@@ -1630,10 +1669,6 @@ export async function fetchLatestMetricsWithFallback(
           return fromLatest.metrics[k] == null;
         })));
 
-  // Ask zarr only for keys it carries: one Supabase-only key (e.g. l2_sec_beta)
-  // makes the whole zarr read return empty, which silently nulled every overlay
-  // key requested beside it.
-  const zarrKeys = keys.filter((k) => isZarrHistoryPath([k], periodicity));
   let fromZarr: Awaited<ReturnType<typeof fetchLatestMetrics>> = null;
   if ((fromLatest == null || needZarrOverlay) && zarrKeys.length > 0) {
     fromZarr = await fetchLatestMetrics(symbol, zarrKeys, periodicity);

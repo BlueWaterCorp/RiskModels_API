@@ -11,6 +11,7 @@ appending a line here and cutting the row, rather than marking it ✅ in place.
 Process: `BWMACRO/docs/architecture/BACKLOG_LEDGER_CHECKLIST_PROCESS.md`.
 
 ## 2026-12
+- 2026-12-29 · RMAPI-78 · CLOSED: 94 ETFs (SPY and the sector funds among them) answered latest metrics, and valued share-count portfolios, from a stored row that stopped on 2026-04-08. A stored row more than 7 days behind the data date now gives way to the newer daily-store figures. Replay over all 211 old rows: 94 ETFs move to 2026-12-28 and three stocks to their last complete session (2026-12-21 or 22), losing no figure; 114 rows of ended listings are unchanged. · fix/stale-etf-latest-row [merged]
 - 2026-12-29 · RMAPI-77 · Part shipped: a fund's monthly history with no return left to serve answers 404 (not billed) instead of 200 with empty months. · fix/withheld-empty-and-removed-etf [merged]
 - 2026-12-29 · RMAPI-59 · Part shipped: a listed ticker we never answered for another company is refused as `not_covered`, no longer as `ticker_reassigned` (seen on KWT, UAE and THD). · fix/withheld-empty-and-removed-etf [merged]
 - 2026-12-26 · RMAPI-77 · Part shipped: returns, figures built on them and hedge ratios of some long-short funds are withheld (404 `long_short_unavailable`, or null); filed holdings are served (Conrad 2026-12-26). · feat/long-short-returns [merged]
