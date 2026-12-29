@@ -14066,8 +14066,8 @@ paths:
         rebuilt: their figures are null, the row has `withheld: true`, and
         `n_months_withheld` counts them. Such a fund's full-history variance
         shares and NAV correlation are null on the other fund endpoints. The same
-        applies to some months, or all, of some long-short funds; when every
-        month asked for is withheld the code is `long_short_unavailable`. Their
+        applies to some months, or all, of some long-short funds; when that
+        leaves no month with a return the answer is 404 `long_short_unavailable`. Their
         filed holdings are served by `/funds/{bw_fund_id}/holdings`.
 
 
@@ -14126,7 +14126,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/InsufficientBalance"
         "404":
-          description: Fund not found, zarr returned no rows for the date window, or every month in it is withheld (code `data_withheld` or `long_short_unavailable`).
+          description: Fund not found, zarr returned no rows for the date window, or months in it are withheld and no other month has a return (code `data_withheld` or `long_short_unavailable`).
           content:
             application/json:
               schema:
