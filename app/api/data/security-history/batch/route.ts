@@ -5,6 +5,7 @@ import {
   type V3MetricKey,
   type V3Periodicity,
 } from "@/lib/dal/risk-engine-v3";
+import { isEtfStoreSymbol } from "@/lib/dal/zarr-reader";
 import { getRiskMetadata } from "@/lib/dal/risk-metadata";
 import { buildMetadataBody } from "@/lib/dal/response-headers";
 import {
@@ -93,6 +94,7 @@ export async function POST(request: NextRequest) {
     const results: Record<string, unknown> = {};
     for (const row of allRows) {
       const r = row as Record<string, unknown> & { symbol: string };
+      if (await isEtfStoreSymbol(r.symbol)) continue; // a leftover row that nothing refreshes
       // GATE 2: CRSP derived-only symbols also lose returns_gross, not just
       // the Exhibit-B fields.
       results[r.symbol] = isRestrictedSourceSymbol(r.symbol)

@@ -23,6 +23,7 @@ import {
 import { resolveTicker, type TickerResolution } from "@/lib/ticker-aliases";
 import type { ResolvedVia } from "@/lib/dal/resolution-disclosure";
 import {
+  isEtfStoreSymbol,
   readHistorySlice,
   readLatestRankSnapshot,
   readRankingsCrossSection,
@@ -1381,11 +1382,13 @@ export async function fetchBatchHistory(
 // security_history_latest (fast path)
 // ---------------------------------------------------------------------------
 
+// The table holds stocks only: an ETF row in it is a leftover that nothing refreshes. Its readers below skip ETFs.
 export async function fetchLatestSummary(
   symbol: string,
   periodicity: V3Periodicity = "daily",
 ): Promise<{ teo: string; metrics: Record<string, number | null> } | null> {
   try {
+    if (await isEtfStoreSymbol(symbol)) return null;
     const admin = createAdminClient();
     const { data, error } = await admin
       .from("security_history_latest")
@@ -1465,6 +1468,7 @@ export async function fetchBatchLatestSummary(
 
     const result = new Map<string, { teo: string; metrics: Record<string, number | null> }>();
     for (const row of (data ?? []) as LatestSummaryRow[]) {
+      if (await isEtfStoreSymbol(row.symbol)) continue;
       result.set(row.symbol, {
         teo: row.teo,
         metrics: {
@@ -1601,31 +1605,49 @@ export async function fetchLatestMetricsWithHistoryStart(
   }
 }
 
+/** `teo` is more than a week before the data date: figures dated then are not current. */
+export function isBehindDataDate(teo: string, dataAsOf: string): boolean {
+  return !((Date.parse(dataAsOf) - Date.parse(teo)) / 86_400_000 <= LATEST_ROW_STALE_AFTER_DAYS);
+}
+
+/** The newest Zarr session with every `required` figure, stepping back within a week of the data date; else null. */
+async function newestSessionWith(
+  symbol: string,
+  required: V3MetricKey[],
+  zarrKeys: V3MetricKey[],
+  dataAsOf: string,
+): Promise<Awaited<ReturnType<typeof fetchLatestMetrics>>> {
+  let asOf: string | undefined;
+  for (;;) {
+    const zarr = await fetchLatestMetrics(symbol, zarrKeys, "daily", asOf);
+    if (!zarr || isBehindDataDate(zarr.teo, dataAsOf)) return null;
+    if (required.every((k) => zarr.metrics[k] != null)) return zarr;
+    asOf = new Date(Date.parse(zarr.teo) - 86_400_000).toISOString().slice(0, 10);
+  }
+}
+
 /**
- * The newer Zarr figures for a symbol whose `security_history_latest` row is no longer refreshed (an ETF row can stop
- * while its Zarr series continues), or null to keep the row. The row stays when Zarr is not newer, or lacks a figure
- * that the row has: a security whose listing ended keeps its last figures.
+ * The newer Zarr figures for a symbol whose `security_history_latest` row is no longer refreshed, or null to keep the
+ * row: a security whose listing ended keeps its last figures.
  */
 async function newerThanStaleRow(
   symbol: string,
   row: { teo: string; metrics: Record<string, number | null> },
   zarrKeys: V3MetricKey[],
-  periodicity: V3Periodicity,
 ): Promise<Awaited<ReturnType<typeof fetchLatestMetrics>>> {
-  if (periodicity !== "daily" || zarrKeys.length === 0) return null;
-  const { data_as_of } = await getRiskMetadata();
-  const isStale = (teo: string) => !((Date.parse(data_as_of) - Date.parse(teo)) / 86_400_000 <= LATEST_ROW_STALE_AFTER_DAYS);
-  if (!isStale(row.teo)) return null;
   const known = zarrKeys.filter((k) => row.metrics[k] != null);
   if (known.length === 0) return null;
-  // A figure missing on the newest session is taken with the session before it, within the same few days.
-  let asOf: string | undefined;
-  for (;;) {
-    const zarr = await fetchLatestMetrics(symbol, zarrKeys, periodicity, asOf);
-    if (!zarr || zarr.teo <= row.teo || isStale(zarr.teo)) return null;
-    if (known.every((k) => zarr.metrics[k] != null)) return zarr;
-    asOf = new Date(Date.parse(zarr.teo) - 86_400_000).toISOString().slice(0, 10);
-  }
+  const { data_as_of } = await getRiskMetadata();
+  return isBehindDataDate(row.teo, data_as_of) ? newestSessionWith(symbol, known, zarrKeys, data_as_of) : null;
+}
+
+/** An ETF's latest figures, from the ETF store only. A session with no close gives way to the one before it. */
+async function latestEtfMetrics(symbol: string, zarrKeys: V3MetricKey[]): Promise<Awaited<ReturnType<typeof fetchLatestMetrics>>> {
+  if (zarrKeys.length === 0) return null;
+  const priced = zarrKeys.includes("price_close")
+    ? await newestSessionWith(symbol, ["price_close"], zarrKeys, (await getRiskMetadata()).data_as_of)
+    : null;
+  return priced ?? fetchLatestMetrics(symbol, zarrKeys, "daily");
 }
 
 export async function fetchLatestMetricsWithFallback(
@@ -1633,13 +1655,16 @@ export async function fetchLatestMetricsWithFallback(
   keys: V3MetricKey[],
   periodicity: V3Periodicity = "daily",
 ): Promise<{ teo: string; metrics: Record<string, number | null> } | null> {
-  const fromLatest = await fetchLatestSummary(symbol, periodicity);
   // Ask zarr only for keys it carries: one Supabase-only key (e.g. l2_sec_beta)
   // makes the whole zarr read return empty, which silently nulled every overlay
   // key requested beside it.
   const zarrKeys = keys.filter((k) => isZarrHistoryPath([k], periodicity));
 
-  const newer = fromLatest && (await newerThanStaleRow(symbol, fromLatest, zarrKeys, periodicity));
+  const daily = periodicity === "daily";
+  const isEtf = daily && (await isEtfStoreSymbol(symbol));
+  const fromLatest = isEtf ? null : await fetchLatestSummary(symbol, periodicity);
+  const newer = isEtf ? await latestEtfMetrics(symbol, zarrKeys) : daily && fromLatest ? await newerThanStaleRow(symbol, fromLatest, zarrKeys) : null;
+  if (isEtf && !newer) return null;
   if (newer) {
     // One date for every figure: nothing is carried over from the old row.
     return { teo: newer.teo, metrics: Object.fromEntries(keys.map((k) => [k, newer.metrics[k] ?? null])) };

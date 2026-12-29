@@ -9,6 +9,7 @@ import { getRiskMetadata } from "@/lib/dal/risk-metadata";
 import {
   fetchBatchHistory,
   fetchLatestMetricsWithFallback,
+  isBehindDataDate,
   resolveSymbolsByTickers,
   type V3MetricKey,
 } from "@/lib/dal/risk-engine-v3";
@@ -201,6 +202,7 @@ export async function resolveSnapshotPortfolioToWeights(
     };
   }
 
+  const { data_as_of: dataAsOf } = await getRiskMetadata();
   const notional: { ticker: string; weight: number }[] = [];
   const unpriced: { ticker: string; shares: number | undefined; reason: string; detail?: string }[] = [];
   for (const r of rows) {
@@ -218,6 +220,11 @@ export async function resolveSnapshotPortfolioToWeights(
     const px = latest?.metrics?.price_close;
     if (px == null || !Number.isFinite(px) || px <= 0) {
       unpriced.push({ ticker: r.ticker, shares: r.shares, reason: "price_unavailable" });
+    } else if (isBehindDataDate(latest!.teo, dataAsOf)) {
+      unpriced.push({
+        ticker: r.ticker, shares: r.shares, reason: "price_unavailable",
+        detail: `${r.ticker}'s last close is dated ${latest!.teo.slice(0, 10)} and the data date is ${dataAsOf.slice(0, 10)}, so it may no longer trade: leave it out, or send the portfolio as weights.`,
+      });
     } else {
       notional.push({ ticker: r.ticker, weight: r.shares! * px });
     }

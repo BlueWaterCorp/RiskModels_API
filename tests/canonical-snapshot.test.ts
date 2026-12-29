@@ -376,6 +376,21 @@ describe("buildCanonicalPortfolioSnapshot", () => {
     expect(fetchLatestMetricsWithFallback).not.toHaveBeenCalled();
   });
 
+  // TALK's last close and AAPL's are as served on 2026-12-29.
+  it("refuses to value a share count at a last close more than a week before the data date (TALK)", async () => {
+    vi.mocked(getRiskMetadata).mockResolvedValueOnce({ data_as_of: "2026-12-28" } as never);
+    const row = (ticker: string): SymbolRegistryRow => ({
+      symbol: ticker, ticker, name: ticker, asset_type: "stock", sector_etf: null, subsector_etf: null, is_adr: false,
+      is_modelled_class: true, modelled_ticker: ticker, share_class: null, modelled_share_class: null,
+    });
+    vi.mocked(resolveSymbolsByTickers).mockResolvedValue(new Map([["TALK", row("TALK")], ["AAPL", row("AAPL")]]));
+    vi.mocked(fetchLatestMetricsWithFallback).mockImplementation(async (symbol) =>
+      symbol === "TALK" ? { teo: "2026-09-14", metrics: { price_close: 13.5500001907349 } } : { teo: "2026-12-28", metrics: { price_close: 343.760009765625 } });
+    const r = await resolveSnapshotPortfolioToWeights([{ ticker: "TALK", shares: 10 }, { ticker: "AAPL", shares: 10 }]);
+    expect(r).toMatchObject({ ok: false, status: 400, error: expect.stringMatching(/TALK: TALK's last close is dated 2026-09-14.*data date is 2026-12-28/) });
+    if (!r.ok) expect(r.details).toEqual([expect.objectContaining({ ticker: "TALK", reason: "price_unavailable" })]);
+  });
+
   it("slices to lookback length", async () => {
     const teos = Array.from({ length: 20 }, (_, i) => `2026-01-${String(i + 1).padStart(2, "0")}`);
     const daily = teos.map(() => ({ g: 0, l1: 0, l2: 0, l3: 0, rr: 0, vol: 0.2 }));
