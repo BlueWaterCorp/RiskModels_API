@@ -4514,9 +4514,11 @@
         "type": "string",
         "enum": [
           "ticker_reassigned",
+          "not_covered",
           "not_common_class",
           "registry_label_wrong"
-        ]
+        ],
+        "description": "`ticker_reassigned`: the ticker moved to another company, which is not covered. `not_covered`: the ticker is a listed security that is not covered. `not_common_class`: the ticker is another class with no modelled series. `registry_label_wrong`: the ticker record points to the wrong security."
       },
       "TickerRefusal": {
         "type": "object",
@@ -13678,6 +13680,7 @@
                               "etf_without_covariance",
                               "window_target_not_found",
                               "ticker_reassigned",
+                              "not_covered",
                               "not_common_class",
                               "registry_label_wrong",
                               "resolution_degraded"
@@ -14313,6 +14316,7 @@
                                   "insufficient_history",
                                   "etf_no_return_history_in_window",
                                   "ticker_reassigned",
+                                  "not_covered",
                                   "not_common_class",
                                   "registry_label_wrong",
                                   "resolution_degraded",
@@ -20951,7 +20955,7 @@
     "/funds/{bw_fund_id}/portfolio": {
       "get": {
         "summary": "Per-fund portfolio time series",
-        "description": "Time series of portfolio-level return components and diagnostics from Slice 8's per-fund `ds_portfolio.zarr` on GCS. One row per teo (month-end). Optional inclusive `start_date` / `end_date` params trim the panel.\n\nSome months before 2020 are withheld for some funds while they are being rebuilt: their figures are null, the row has `withheld: true`, and `n_months_withheld` counts them. Such a fund's full-history variance shares and NAV correlation are null on the other fund endpoints. The same applies to some months, or all, of some long-short funds; when every month asked for is withheld the code is `long_short_unavailable`. Their filed holdings are served by `/funds/{bw_fund_id}/holdings`.\n\nBitemporal: `X-Data-As-Of` reflects the latest teo in the returned slice that is not withheld; `X-Data-Filing-Date` carries the registry's `latest_filing_date`.\n",
+        "description": "Time series of portfolio-level return components and diagnostics from Slice 8's per-fund `ds_portfolio.zarr` on GCS. One row per teo (month-end). Optional inclusive `start_date` / `end_date` params trim the panel.\n\nSome months before 2020 are withheld for some funds while they are being rebuilt: their figures are null, the row has `withheld: true`, and `n_months_withheld` counts them. Such a fund's full-history variance shares and NAV correlation are null on the other fund endpoints. The same applies to some months, or all, of some long-short funds; when that leaves no month with a return the answer is 404 `long_short_unavailable`. Their filed holdings are served by `/funds/{bw_fund_id}/holdings`.\n\nBitemporal: `X-Data-As-Of` reflects the latest teo in the returned slice that is not withheld; `X-Data-Filing-Date` carries the registry's `latest_filing_date`.\n",
         "operationId": "getFundPortfolioHistory",
         "tags": [
           "Funds"
@@ -21046,7 +21050,7 @@
             }
           },
           "404": {
-            "description": "Fund not found, zarr returned no rows for the date window, or every month in it is withheld (code `data_withheld` or `long_short_unavailable`).",
+            "description": "Fund not found, zarr returned no rows for the date window, or months in it are withheld and no other month has a return (code `data_withheld` or `long_short_unavailable`).",
             "content": {
               "application/json": {
                 "schema": {

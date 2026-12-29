@@ -26,7 +26,7 @@ export const WRONG_REGISTRY_LABELS: Readonly<Record<string, string>> = {
 type Holder = { symbol: string; name: string | null };
 
 export type TickerRefusal = {
-  code: "ticker_reassigned" | "not_common_class" | "registry_label_wrong";
+  code: "ticker_reassigned" | "not_covered" | "not_common_class" | "registry_label_wrong";
   message: string;
   current_holder?: Holder;
   former_holder?: Holder & { current_ticker: string | null; ended_on: string | null };
