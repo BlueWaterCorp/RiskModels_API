@@ -236,6 +236,8 @@ async function openZarrGroupUncached(
  * one resolved `prefix` to every open so the response never straddles a flip.
  */
 const GROUP_CACHE_TTL_MS = 30 * 60 * 1000;
+/** A failed open or read is tried again after this long. */
+const FAILED_READ_RETRY_MS = 30 * 1000;
 // Bounded: with release slots, every flip adds one key per store (the old ones age out).
 const GROUP_CACHE_MAX = 256;
 const zarrGroupCache = new Map<
@@ -252,7 +254,11 @@ async function openZarrGroup(
   const hit = zarrGroupCache.get(key);
   if (hit && Date.now() - hit.at < GROUP_CACHE_TTL_MS) return hit.promise;
   const promise = openZarrGroupUncached(objectPrefix, p);
-  zarrGroupCache.set(key, { at: Date.now(), promise });
+  const entry = { at: Date.now(), promise };
+  zarrGroupCache.set(key, entry);
+  void promise.then((grp) => {
+    if (!grp) entry.at = Date.now() - GROUP_CACHE_TTL_MS + FAILED_READ_RETRY_MS;
+  });
   if (zarrGroupCache.size > GROUP_CACHE_MAX) {
     const oldest = zarrGroupCache.keys().next().value;
     if (oldest !== undefined) zarrGroupCache.delete(oldest);
@@ -2801,7 +2807,7 @@ export async function isEtfStoreSymbol(symbol: string): Promise<boolean> {
     const entry = { read, expiresAt: Date.now() + ETF_SYMBOLS_TTL_MS };
     etfSymbols = entry;
     void read.then((m) => {
-      if (!m && etfSymbols === entry) etfSymbols = null; // a failed read is tried again
+      if (!m) entry.expiresAt = Date.now() + FAILED_READ_RETRY_MS;
     });
   }
   return (await etfSymbols.read)?.has(symbol) ?? false;

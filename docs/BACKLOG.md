@@ -1,6 +1,6 @@
 # RiskModels_API Backlog — OPEN items only
 
-**Id prefix:** `RMAPI` · **Next id:** `RMAPI-80`
+**Id prefix:** `RMAPI` · **Next id:** `RMAPI-81`
 
 **If it is in this file, it is open.** Closed work moves to `LEDGER.md` in the PR that closes it — the PR body says
 `Backlog: closes RMAPI-n` (or `Backlog: none`), and the same diff cuts the item and appends
@@ -363,7 +363,7 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
 2. The published risk-snapshot schema says `per_ticker` is an array; the response is an object keyed by ticker.
 3. The OpenAPI text says the snapshot PNG always returns 501; it returns 200 when rendering is enabled.
 
-## RMAPI-70 · Follow-up questions on the remaining MCP tools (2026-12-22)
+## RMAPI-80 · Follow-up questions on the remaining MCP tools (2026-12-22)
 
 **Impact:** IMPROVEMENT · an answer can point to the next useful question; today only the three stock risk answers do (`packages/riskmodels-sdk/src/follow-up-questions.ts`).
 **Needs:** nothing for steps 1 and 2; step 3 after usage of the first three is read

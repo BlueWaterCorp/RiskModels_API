@@ -98,6 +98,24 @@ describe("a symbol on the ETF store", () => {
     expect(createAdminClient).not.toHaveBeenCalled();
   });
 
+  it("gives way to the session before when the newest one has no price", async () => {
+    slice.mockImplementation((async (o: { endDate: string }) => ({
+      rows: [["2026-12-28", null], ["2026-12-24", 740.22998046875]]
+        .filter(([teo]) => (teo as string) <= o.endDate)
+        .map(([teo, metric_value]) => ({ symbol: SPY, teo, periodicity: "daily", metric_key: "price_close", metric_value })),
+      historyStarts: { [SPY]: "2000-01-03" },
+    })) as never);
+    expect(await fetchLatestMetricsWithFallback(SPY, ["price_close"], "daily")).toEqual({
+      teo: "2026-12-24",
+      metrics: { price_close: 740.22998046875 },
+    });
+  });
+
+  it("has no price when the store has none within a week (a fund that ended)", async () => {
+    zarr("2026-12-28", { price_close: null });
+    expect(await fetchLatestMetricsWithFallback(SPY, ["price_close"], "daily")).toEqual({ teo: "2026-12-28", metrics: { price_close: null } });
+  });
+
   it("has no latest metrics when the store carries none of the figures asked for", async () => {
     slice.mockResolvedValue({ rows: [], historyStarts: {} } as never);
     expect(await fetchLatestMetricsWithFallback(SPY, ["l3_mkt_er", "l3_mkt_hr"], "daily")).toBeNull();
