@@ -78,7 +78,7 @@ export async function getResolvedFundamentals(
         singleHolderEvidence,
       }).catch(() => null);
       const refusal = holderRefusals.get(dash);
-      if (refusal?.code === "ticker_reassigned") {
+      if (refusal?.code === "ticker_reassigned" || refusal?.code === "not_covered") {
         refusals?.set(dash, refusal);
         return null;
       }

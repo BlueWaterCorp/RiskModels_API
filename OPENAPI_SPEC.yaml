@@ -3598,7 +3598,12 @@ components:
           $ref: "#/components/schemas/EtfIdentifiers"
     TickerRefusalCode:
       type: string
-      enum: [ticker_reassigned, not_common_class, registry_label_wrong]
+      enum: [ticker_reassigned, not_covered, not_common_class, registry_label_wrong]
+      description: >-
+        `ticker_reassigned`: the ticker moved to another company, which is not covered.
+        `not_covered`: the ticker is a listed security that is not covered.
+        `not_common_class`: the ticker is another class with no modelled series.
+        `registry_label_wrong`: the ticker record points to the wrong security.
     TickerRefusal:
       type: object
       required: [code, message]
@@ -9605,7 +9610,7 @@ paths:
                         ticker: { type: string }
                         reason:
                           type: string
-                          enum: [symbol_not_found, no_data_in_range, etf_without_covariance, window_target_not_found, ticker_reassigned, not_common_class, registry_label_wrong, resolution_degraded]
+                          enum: [symbol_not_found, no_data_in_range, etf_without_covariance, window_target_not_found, ticker_reassigned, not_covered, not_common_class, registry_label_wrong, resolution_degraded]
                         refusal: { $ref: "#/components/schemas/TickerRefusal" }
                   history_available_from:
                     type: object
@@ -9993,7 +9998,7 @@ paths:
                           properties:
                             ticker: { type: string }
                             value_usd: { type: number }
-                            reason: { type: string, enum: [symbol_not_found, etf_outside_priced_universe, no_risk_metrics, not_at_snapshot_teo, no_data_at_as_of, insufficient_history, etf_no_return_history_in_window, ticker_reassigned, not_common_class, registry_label_wrong, resolution_degraded, held_identity_ambiguous, held_security_differs_from_current_holder, current_identity_unavailable, current_identity_ambiguous, current_security_not_valid_on_held_date, submitted_ticker_retired, cashed_out, cancelled] }
+                            reason: { type: string, enum: [symbol_not_found, etf_outside_priced_universe, no_risk_metrics, not_at_snapshot_teo, no_data_at_as_of, insufficient_history, etf_no_return_history_in_window, ticker_reassigned, not_covered, not_common_class, registry_label_wrong, resolution_degraded, held_identity_ambiguous, held_security_differs_from_current_holder, current_identity_unavailable, current_identity_ambiguous, current_security_not_valid_on_held_date, submitted_ticker_retired, cashed_out, cancelled] }
                             refusal: { $ref: "#/components/schemas/TickerRefusal" }
                             teo: { type: string, nullable: true, description: For not_at_snapshot_teo, the name's own model date. }
                             detail: { type: string, description: One plain-English sentence explaining the reason. }
@@ -14061,8 +14066,8 @@ paths:
         rebuilt: their figures are null, the row has `withheld: true`, and
         `n_months_withheld` counts them. Such a fund's full-history variance
         shares and NAV correlation are null on the other fund endpoints. The same
-        applies to some months, or all, of some long-short funds; when every
-        month asked for is withheld the code is `long_short_unavailable`. Their
+        applies to some months, or all, of some long-short funds; when that
+        leaves no month with a return the answer is 404 `long_short_unavailable`. Their
         filed holdings are served by `/funds/{bw_fund_id}/holdings`.
 
 
@@ -14121,7 +14126,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/InsufficientBalance"
         "404":
-          description: Fund not found, zarr returned no rows for the date window, or every month in it is withheld (code `data_withheld` or `long_short_unavailable`).
+          description: Fund not found, zarr returned no rows for the date window, or months in it are withheld and no other month has a return (code `data_withheld` or `long_short_unavailable`).
           content:
             application/json:
               schema:

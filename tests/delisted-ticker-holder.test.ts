@@ -793,6 +793,22 @@ describe("adversarial holder cases (Grok reviews, 2026-10-10)", () => {
     });
   });
 
+  it("says a ticker is not covered when we never answered it for another company", async () => {
+    SECURITY_MASTER.push(sm("BW-BBG000VD5B51", "THD", { name: "ISHARES INC" }));
+    const single = new Map<string, TickerRefusal>();
+    const batch = new Map<string, TickerRefusal>();
+    expect(await resolveSymbolByTicker("THD", { refusals: single })).toBeNull();
+    expect((await resolveSymbolsByTickers(["THD"], { refusals: batch })).has("THD")).toBe(false);
+    expect(single.get("THD")).toEqual({
+      code: "not_covered",
+      message: "We do not cover THD (listed under ISHARES INC).",
+      current_holder: { symbol: "BW-BBG000VD5B51", name: "ISHARES INC" },
+    });
+    expect(batch).toEqual(single);
+    // The fundamentals store is keyed by ticker: its rows are not served for an uncovered holder either.
+    expect(await getResolvedFundamentals("THD", {} as Parameters<typeof getResolvedFundamentals>[1])).toBeNull();
+  });
+
   it.each(["MCVT", "TOPW"])("%s refuses both resolver paths for separate companies", async (ticker) => {
     const former = `former-${ticker}`;
     const current = `current-${ticker}`;
