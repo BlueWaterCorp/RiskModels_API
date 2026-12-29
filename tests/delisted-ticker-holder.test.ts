@@ -806,7 +806,7 @@ describe("adversarial holder cases (Grok reviews, 2026-10-10)", () => {
     });
     expect(batch).toEqual(single);
     // The fundamentals store is keyed by ticker: its rows are not served for an uncovered holder either.
-    expect(await getResolvedFundamentals("THD", { statement: "all", limit: 8 } as Parameters<typeof getResolvedFundamentals>[1])).toBeNull();
+    expect(await getResolvedFundamentals("THD", {} as Parameters<typeof getResolvedFundamentals>[1])).toBeNull();
   });
 
   it.each(["MCVT", "TOPW"])("%s refuses both resolver paths for separate companies", async (ticker) => {
