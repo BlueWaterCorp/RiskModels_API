@@ -25,13 +25,15 @@ function storedRow(row: Record<string, unknown>) {
   vi.mocked(createAdminClient).mockReturnValue({ from: () => q } as never);
 }
 function zarr(teo: string, metrics: Record<string, number | null>) {
-  slice.mockResolvedValue({
-    rows: Object.entries(metrics).map(([metric_key, metric_value]) => ({ symbol: SPY, teo, periodicity: "daily", metric_key, metric_value })),
+  slice.mockImplementation((async (o: { endDate: string }) => ({
+    rows: teo > o.endDate ? [] : Object.entries(metrics).map(([metric_key, metric_value]) => ({ symbol: SPY, teo, periodicity: "daily", metric_key, metric_value })),
     historyStarts: { [SPY]: "2000-01-03" },
-  } as never);
+  })) as never);
 }
 
-beforeEach(() => slice.mockReset());
+beforeEach(() => {
+  slice.mockReset();
+});
 
 describe("a stored latest row that stopped", () => {
   it("gives way to the newer Zarr figures, all at one date", async () => {
@@ -49,6 +51,20 @@ describe("a stored latest row that stopped", () => {
     expect(await fetchLatestMetricsWithFallback(SPY, ["price_close"], "daily")).toEqual({
       teo: "2026-04-08",
       metrics: { price_close: 676.010009765625 },
+    });
+  });
+
+  it("gives way to the session before when the newest one has no price", async () => {
+    storedRow({ teo: "2026-04-08", price_close: 676.010009765625 });
+    slice.mockImplementation((async (o: { endDate: string }) => ({
+      rows: [["2026-12-28", null], ["2026-12-24", 740.22998046875]]
+        .filter(([teo]) => (teo as string) <= o.endDate)
+        .map(([teo, metric_value]) => ({ symbol: SPY, teo, periodicity: "daily", metric_key: "price_close", metric_value })),
+      historyStarts: { [SPY]: "2000-01-03" },
+    })) as never);
+    expect(await fetchLatestMetricsWithFallback(SPY, ["price_close"], "daily")).toEqual({
+      teo: "2026-12-24",
+      metrics: { price_close: 740.22998046875 },
     });
   });
 

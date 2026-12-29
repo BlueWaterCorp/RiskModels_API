@@ -1611,12 +1611,18 @@ async function newerThanStaleRow(
 ): Promise<Awaited<ReturnType<typeof fetchLatestMetrics>>> {
   if (periodicity !== "daily" || zarrKeys.length === 0) return null;
   const { data_as_of } = await getRiskMetadata();
-  const ageDays = (Date.parse(data_as_of) - Date.parse(row.teo)) / 86_400_000;
-  if (!(ageDays > LATEST_ROW_STALE_AFTER_DAYS)) return null;
-  const zarr = await fetchLatestMetrics(symbol, zarrKeys, periodicity);
-  if (!zarr || zarr.teo <= row.teo) return null;
+  const isStale = (teo: string) => !((Date.parse(data_as_of) - Date.parse(teo)) / 86_400_000 <= LATEST_ROW_STALE_AFTER_DAYS);
+  if (!isStale(row.teo)) return null;
   const known = zarrKeys.filter((k) => row.metrics[k] != null);
-  return known.length > 0 && known.every((k) => zarr.metrics[k] != null) ? zarr : null;
+  if (known.length === 0) return null;
+  // A figure missing on the newest session is taken with the session before it, within the same few days.
+  let asOf: string | undefined;
+  for (;;) {
+    const zarr = await fetchLatestMetrics(symbol, zarrKeys, periodicity, asOf);
+    if (!zarr || zarr.teo <= row.teo || isStale(zarr.teo)) return null;
+    if (known.every((k) => zarr.metrics[k] != null)) return zarr;
+    asOf = new Date(Date.parse(zarr.teo) - 86_400_000).toISOString().slice(0, 10);
+  }
 }
 
 export async function fetchLatestMetricsWithFallback(
