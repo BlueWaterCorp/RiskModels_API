@@ -2791,6 +2791,22 @@ export async function readEtfStoreIndex(): Promise<EtfStoreEntry[] | null> {
   }));
 }
 
+const ETF_SYMBOLS_TTL_MS = 10 * 60 * 1000;
+let etfSymbols: { read: Promise<Map<string, number> | null>; expiresAt: number } | null = null;
+
+/** The symbol is on the ETF return store. False when the store cannot be read. */
+export async function isEtfStoreSymbol(symbol: string): Promise<boolean> {
+  if (!etfSymbols || etfSymbols.expiresAt <= Date.now()) {
+    const read = openZarrGroup(zarrEtfBasename()).then((grp) => (grp ? readSymbolIndexMap(grp) : null)).catch(() => null);
+    const entry = { read, expiresAt: Date.now() + ETF_SYMBOLS_TTL_MS };
+    etfSymbols = entry;
+    void read.then((m) => {
+      if (!m && etfSymbols === entry) etfSymbols = null; // a failed read is tried again
+    });
+  }
+  return (await etfSymbols.read)?.has(symbol) ?? false;
+}
+
 /** ETFs the ERM3 cascade hedges with: the market ETF, sector and subsector ETFs. */
 export interface CascadeEtfSets {
   market: string | null;

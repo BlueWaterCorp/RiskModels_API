@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isEtfStoreSymbol } from "@/lib/dal/zarr-reader";
 import {
   isRestrictedSourceSymbol,
   rawEodhdPermitted,
@@ -49,7 +50,8 @@ export async function GET(
     return NextResponse.json({ error: "Internal error" }, { status: 500 });
   }
 
-  if (!data) {
+  // An ETF row here is a leftover that nothing refreshes.
+  if (!data || (await isEtfStoreSymbol(symbol))) {
     return NextResponse.json(
       { error: "No latest data found for symbol" },
       { status: 404 },
