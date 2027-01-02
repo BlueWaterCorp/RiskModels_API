@@ -7,7 +7,7 @@ API-side reconciliation + checklist for when the next Full Dagster run lands the
 `BWMACRO/docs/api_roadmap/v4_stock_specific_reset.md` (Tier-1 ER scalars, Tier-2 skill metrics,
 SDK shape, migration) + `BWMACRO/docs/api_roadmap/ff_block_architecture_decision.md` (response
 schema). This doc records only what **changed vs those plans** because of what actually shipped,
-plus the deep-panel + CUSIP work the v4 plan doesn't cover, plus the first-customer onboarding.
+plus the deep-panel + CUSIP work the v4 plan doesn't cover.
 
 > **Gating:** the new zarr levels / hedge vars / 2000 history only exist **after** the next Full
 > `full_supabase_gcs` run. Do the code/doc changes now (they're backward-safe with `IF NOT
@@ -139,40 +139,14 @@ the route; spot-check a delisted-name alias resolves to the right `bw_sym_id`.
   level — **differ from prior values for 2007-onward dates** (the GBM walk-forward snapshots span
   2007→2026; pre-2007 deep-panel dates safe-degrade to the threshold selector). Terminal change:
   per the config comment, flipping the selector moves only the lstar slice + Supabase lstar
-  columns — **not** betas/ER/HR-cascade/rankings/L3 decomposition. Customer-facing impact (e.g.
-  poesis.ai) is the lstar values, not the contract.
+  columns — **not** betas/ER/HR-cascade/rankings/L3 decomposition. Customer-facing impact
+  is the lstar values, not the contract.
 - "Smarter lstar" (separate from the selector flip) = the **`stock_specific_lstar`** residual built
   ON the lstar basis — the doubly-cleaned skill feature, surfaced via `stock_specific` (+ Tier-2
   `stock_specific_sharpe_36m`, `rank_percentile`), not a change to the lstar endpoint itself.
 - Tier-2 skill metrics are **not pass-through** (36m / cross-sectional) — they come from the ERM3
   rankings producer keyed on `stock_specific_lstar`, per v4 plan §3 (still to be drafted: cohort
   definition for `rank_percentile`).
-
----
-
-## 6. First customer — chris@poesis.ai
-
-Onboarding email template: `BWMACRO/docs/NEW_CLIENT_ONBOARDING_EMAIL.md` (fill `{{client_email}}`
-= chris@poesis.ai, `{{first_name}}`). Concrete prep:
-
-1. **Provision a key.** Options (`app/api/auth/provision*`):
-   - Self-serve (recommended, matches the email): point chris at `https://riskmodels.app/get-key`
-     ($20 starter credit, daily cap). The email's Step 0 covers this.
-   - Or operator-provision a paid key directly via `POST /api/auth/provision`
-     (`{agent_name, contact_email: chris@poesis.ai, initial_deposit_usd}`) and hand him the
-     one-time key.
-   - For a courtesy launch, set `profiles.complimentary_professional` (bypasses the balance gate)
-     or the `rate:300` premium scope if he'll batch.
-2. **What's new to highlight** (the reason this customer waited on the data flip): the
-   `stock_specific` skill residual + `style`/`stock_specific` explained-variance, and **history back
-   to ~2000** (two extra cycles for backtests). Point him at `/api/decompose`, `/api/lstar`,
-   `/api/returns-decomposition?include_lstar=true`, and the new skill metrics once Tier-2 lands.
-3. **Tier/limits:** default pay-as-you-go = 60 RPM (burst 100). If poesis batches universes, grant
-   the `rate:300` scope (300/min). Free tier (`/api/auth/provision-free`, 100 q/day) only if he
-   wants a no-card trial first.
-4. **Don't send until** the Full run lands + sync populates `style_er`/`stock_specific_er` and the
-   2000 history is live (else he sees empty stock_specific + a 2006 floor). Gate the send on §2/§3
-   verification passing.
 
 ---
 
@@ -183,7 +157,6 @@ Onboarding email template: `BWMACRO/docs/NEW_CLIENT_ONBOARDING_EMAIL.md` (fill `
 3. Run the §1–§4 verifications + the contract tests (`docs/API_HISTORY_SUPABASE_AND_ZARR.md`
    checklist: metric registry, zarr-reader, risk-engine-v3, cache, contract tests).
 4. Ship the decompose/lstar reshape §5 (v4 plan §4/§5) — can trail the data landing.
-5. Onboard chris@poesis.ai §6 once §2/§3 verify green.
 
 Cross-refs: `BWMACRO/docs/api_roadmap/{v4_stock_specific_reset,ff_block_architecture_decision,
 current_state}.md`, `BWMACRO/docs/ceo/HANDOFF_ERM3_GATES_FF_FRENCH_V4_20260620.md`,

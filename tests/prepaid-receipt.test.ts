@@ -54,8 +54,8 @@ describe("prepaid receipt data", () => {
   });
 
   it("prints a name only when it is a real name, never the email", () => {
-    expect(printableName("Lisa Borland")).toBe("Lisa Borland");
-    expect(printableName("lisa@example.com")).toBeUndefined();
+    expect(printableName("Jane Example")).toBe("Jane Example");
+    expect(printableName("jane@example.com")).toBeUndefined();
     expect(printableName("  ")).toBeUndefined();
     expect(printableName(null)).toBeUndefined();
   });
@@ -69,12 +69,12 @@ describe("prepaid receipt data", () => {
           }),
         }),
       }) as never;
-    const authUser = { user_metadata: { full_name: "Lisa Borland", email: "lisa@example.com" } } as never;
+    const authUser = { user_metadata: { full_name: "Jane Example", email: "jane@example.com" } } as never;
     expect(await resolveAccountName(adminWith("Profile Name"), "u1", authUser)).toBe("Profile Name");
-    expect(await resolveAccountName(adminWith(""), "u1", authUser)).toBe("Lisa Borland");
+    expect(await resolveAccountName(adminWith(""), "u1", authUser)).toBe("Jane Example");
     expect(await resolveAccountName(adminWith(null), "u1", null)).toBeUndefined();
     const broken = { from: () => { throw new Error("db down"); } } as never;
-    expect(await resolveAccountName(broken, "u1", authUser)).toBe("Lisa Borland");
+    expect(await resolveAccountName(broken, "u1", authUser)).toBe("Jane Example");
   });
 
   it("labels cards, Link and bank accounts; undefined when nothing usable", () => {
@@ -103,8 +103,8 @@ describe("prepaid receipt data", () => {
   it("builds template props with the app balance page as the balance link", () => {
     const data = buildPrepaidReceiptData({
       userId: "u1",
-      to: "lisa@example.com",
-      accountName: "Lisa Borland",
+      to: "jane@example.com",
+      accountName: "Jane Example",
       cardholderName: "Molly Messenger",
       statementDescriptor: "RISKMODELS",
       amountUsd: 100,
@@ -116,8 +116,8 @@ describe("prepaid receipt data", () => {
     expect(data).toEqual({
       receiptNumber: "RM-20260916-PLCDBA",
       paidAtFormatted: "September 16, 2026",
-      accountName: "Lisa Borland",
-      accountEmail: "lisa@example.com",
+      accountName: "Jane Example",
+      accountEmail: "jane@example.com",
       cardholderName: "Molly Messenger",
       statementDescriptor: "RISKMODELS",
       amountUsd: 100,
@@ -169,7 +169,7 @@ describe("sendPrepaidReceipt", () => {
     sendEmailMock.mockResolvedValue({ success: true, messageId: "msg_1" });
     const result = await sendPrepaidReceipt({
       userId: "u1",
-      to: "lisa@example.com",
+      to: "jane@example.com",
       amountUsd: 100,
       newBalanceUsd: 142.29,
       paymentIntentId: "pi_3UGNJ7IZr3LIUbdw0yplcdbA",
@@ -179,7 +179,7 @@ describe("sendPrepaidReceipt", () => {
     expect(sendEmailMock).toHaveBeenCalledTimes(1);
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, unknown>;
     expect(call.template).toBe("prepaid-receipt");
-    expect(call.to).toBe("lisa@example.com");
+    expect(call.to).toBe("jane@example.com");
     expect(call.userId).toBe("u1");
     expect(call.subject).toBe("Receipt RM-20260916-PLCDBA: $100.00 RiskModels API credit");
   });
@@ -216,8 +216,8 @@ describe("PrepaidReceiptEmail render", () => {
         PrepaidReceiptEmail({
           receiptNumber: "RM-20260916-PLCDBA",
           paidAtFormatted: "September 16, 2026",
-          accountName: "Lisa Borland",
-          accountEmail: "lisa@example.com",
+          accountName: "Jane Example",
+          accountEmail: "jane@example.com",
           cardholderName: "Molly Messenger",
           statementDescriptor: "RISKMODELS",
           amountUsd: 100,
@@ -231,8 +231,8 @@ describe("PrepaidReceiptEmail render", () => {
     expect(html).toContain("RM-20260916-PLCDBA");
     expect(html).toContain("Blue Water Macro Corp.");
     expect(html).toContain("A Delaware corporation");
-    expect(html).toContain("Lisa Borland");
-    expect(html).toContain("lisa@example.com");
+    expect(html).toContain("Jane Example");
+    expect(html).toContain("jane@example.com");
     expect(html).toContain("Cardholder");
     expect(html).toContain("Molly Messenger");
     expect(html).toContain("On your card statement as");
@@ -257,7 +257,7 @@ describe("PrepaidReceiptEmail render", () => {
         PrepaidReceiptEmail({
           receiptNumber: "RM-20260903-BTCY00",
           paidAtFormatted: "September 3, 2026",
-          accountEmail: "lisa@example.com",
+          accountEmail: "jane@example.com",
           amountUsd: 25,
           taxUsd: 0,
           newBalanceUsd: 45,
@@ -274,6 +274,6 @@ describe("PrepaidReceiptEmail render", () => {
     expect(html).not.toContain("Cardholder");
     expect(html).not.toContain("On your card statement as");
     expect(html).toContain("Billed to");
-    expect(html).toContain("lisa@example.com");
+    expect(html).toContain("jane@example.com");
   });
 });
