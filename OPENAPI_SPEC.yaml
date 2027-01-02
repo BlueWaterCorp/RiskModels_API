@@ -13329,7 +13329,8 @@ paths:
         Composed JSON snapshot for a single mutual fund. Bundles registry +
         latest metrics + top-25 holdings + L1/L2/L3 hedge + 12-month
         portfolio time series + cohort context (rank N of `cohort_size` on
-        every metric the rankings table covers).
+        every metric the rankings table covers). When the fund's hedge ratios are
+        not available, `hedge` is null and `data_quality_flags` has `hedge_withheld`.
 
 
         The matching server-rendered PDF is
