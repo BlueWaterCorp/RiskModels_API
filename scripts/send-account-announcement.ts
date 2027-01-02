@@ -41,6 +41,10 @@ const { values: args } = parseArgs({
     send: { type: "boolean", default: false },
     limit: { type: "string" },
     expect: { type: "string" },
+    /** Skip accounts created in [from, to), e.g. 2026-11-03,2026-11-22: a sign-up wave whose addresses bounce (RMAPI-56). */
+    "skip-created": { type: "string" },
+    /** Send only to accounts with at least one billing_events row (have used the API). On Dec 21 these bounced 3% vs 17% for the rest (RMAPI-56). */
+    "api-users-only": { type: "boolean", default: false },
   },
 });
 
@@ -118,13 +122,35 @@ async function main() {
     allRows<{ user_id: string }>("email_logs", "user_id", ["email_type", CAMPAIGN]),
     allRows<{ user_id: string; balance_usd: number | string | null }>("agent_accounts", "user_id,balance_usd"),
   ]);
-  const { recipients, skipped } = selectAnnouncementRecipients(
+  const [skipFrom, skipTo] = (args["skip-created"] ?? "").split(",");
+  if (args["skip-created"] && !(skipFrom && skipTo && skipFrom < skipTo)) throw new Error("--skip-created needs <from>,<to> dates.");
+  const wave = new Set(
+    skipFrom ? users.filter((u) => (u.created_at ?? "") >= skipFrom && (u.created_at ?? "") < skipTo!).map((u) => u.id) : [],
+  );
+  const selected = selectAnnouncementRecipients(
     users,
     new Map(engagement.map((e) => [e.user_id, e])),
     new Set(feed.filter((f) => f.unsubscribed_at).map((f) => f.email.toLowerCase())),
     new Set(logged.map((l) => l.user_id)),
     new Set(accounts.filter((a) => Number(a.balance_usd ?? 0) < MIN_BALANCE_USD).map((a) => a.user_id)),
+    wave,
   );
+  const { skipped } = selected;
+  let { recipients } = selected;
+  if (args["api-users-only"]) {
+    const used = new Set<string>();
+    for (let i = 0; i < recipients.length; i += 10) {
+      await Promise.all(
+        recipients.slice(i, i + 10).map(async (r) => {
+          const { data, error } = await admin.from("billing_events").select("id").eq("user_id", r.id).limit(1);
+          if (error) throw new Error(`billing_events: ${error.message}`);
+          if (data?.length) used.add(r.id);
+        }),
+      );
+    }
+    skipped.no_api_use = recipients.filter((r) => !used.has(r.id)).length;
+    recipients = recipients.filter((r) => used.has(r.id));
+  }
   console.log(JSON.stringify({ accounts: users.length, skipped, eligible: recipients.length }));
   if (!args.send) return;
 

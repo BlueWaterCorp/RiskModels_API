@@ -99,6 +99,7 @@ describe("selectAnnouncementRecipients", () => {
         user("banned", "g@firm.com", { banned_until: "2027-01-01T00:00:00Z" }),
         user("sent", "h@firm.com"),
         user("broke", "i@firm.com"),
+        user("wave", "j@firm.com"),
       ],
       new Map([
         ["excluded", { excluded: true, paused_at: null }],
@@ -107,9 +108,10 @@ describe("selectAnnouncementRecipients", () => {
       new Set(["f@firm.com"]),
       new Set(["sent"]),
       new Set(["broke"]),
+      new Set(["wave"]),
     );
     expect(recipients).toEqual([{ id: "ok-new", email: "b@firm.com" }, { id: "ok-old", email: "a@firm.com" }]);
-    expect(skipped).toEqual({ duplicate: 1, unconfirmed: 1, internal: 2, opted_out: 2, banned: 1, already_attempted: 1, out_of_credit: 1 });
+    expect(skipped).toEqual({ duplicate: 1, unconfirmed: 1, internal: 2, opted_out: 2, banned: 1, already_attempted: 1, out_of_credit: 1, signup_wave: 1 });
   });
 });
 
