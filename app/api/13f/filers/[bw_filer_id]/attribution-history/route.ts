@@ -3,6 +3,7 @@ import { normalizeFilerId } from "@/lib/13f/filer-portfolio-quality";
 import { withBilling, type BillingContext } from "@/lib/agent/billing-middleware";
 import { fetchFiler } from "@/lib/dal/filers-engine";
 import { readDailyReturnsCube } from "@/lib/dal/funds-zarr-reader";
+import { dataWithheldBody, filerWithheldError } from "@/lib/funds/history-holds";
 import { buildActualHistory, parseActualHistoryWindow, parseLagBasis } from "@/lib/portfolio/actual-history";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +19,8 @@ export const dynamic = "force-dynamic";
  * `first_reliable_date`, set by the coverage rule in `first_reliable_rule`;
  * sessions outside the rule after that date carry null legs. `coverage` is the
  * covered share of the book each session and `book_report_date` the report
- * date of the book in force.
+ * date of the book in force. Sessions being rebuilt are null and counted in
+ * `n_withheld_periods`.
  */
 export const GET = withBilling(
   async (request: NextRequest, _context: BillingContext) => {
@@ -37,6 +39,12 @@ export const GET = withBilling(
 
     const cube = await readDailyReturnsCube("filer", bwFilerId, basis.lagBasis);
     const history = cube ? buildActualHistory("filer", cube, parsed.window, basis.lagBasis) : null;
+    if (history?.n_withheld_periods && history.series.gross.every((x) => x == null)) {
+      return NextResponse.json(
+        dataWithheldBody(filerWithheldError(), { lag_basis: basis.lagBasis, bw_filer_id: bwFilerId }),
+        { status: 404 },
+      );
+    }
     if (!history) {
       return NextResponse.json(
         {

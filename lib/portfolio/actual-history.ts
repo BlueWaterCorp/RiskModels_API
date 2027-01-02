@@ -81,7 +81,7 @@ export interface DailyReturnsCube {
   holding_report_date: string[] | null;
   /** Store attributes; absent on cubes read before they were recorded. */
   model?: ActualHistoryModel | null;
-  /** Funds: sessions whose return is withheld while it is being rebuilt; their legs are already null. */
+  /** Sessions whose return is withheld while it is being rebuilt; their legs are already null. */
   withheld?: boolean[];
 }
 
@@ -119,7 +119,7 @@ export interface ActualHistory {
   n_periods: number;
   /** Sessions in the returned window that are outside the mask (null legs). */
   n_gap_periods: number;
-  /** Funds: how many of those sessions are null because they are withheld while being rebuilt. */
+  /** How many of those sessions are null because they are withheld while being rebuilt. */
   n_withheld_periods?: number;
   return_identity: string;
   model: ActualHistoryModel | null;
@@ -216,8 +216,10 @@ export function buildActualHistory(
     }
   }
   if (first < 0) return null;
-  // Withheld sessions at the end stay in the series as nulls, so the answer shows and counts them.
-  last = Math.max(last, cube.withheld?.lastIndexOf(true) ?? -1);
+  // Withheld sessions at the end stay in the series as nulls, so the answer shows and counts them. A filer's session
+  // outside the coverage rule is not served either way, so it does not count as withheld.
+  const withheld = (cube.withheld ?? []).map((w, i) => w && (subject === "fund" || member[i]!));
+  last = Math.max(last, withheld.lastIndexOf(true));
 
   let t0 = first;
   let t1 = last + 1;
@@ -281,7 +283,7 @@ export function buildActualHistory(
     end_date: series.teo[series.teo.length - 1]!,
     n_periods: series.teo.length,
     n_gap_periods: gaps,
-    ...(subject === "fund" ? { n_withheld_periods: (cube.withheld ?? []).slice(t0, t1).filter(Boolean).length } : {}),
+    n_withheld_periods: withheld.slice(t0, t1).filter(Boolean).length,
     return_identity: styleSplit
       ? "gross = market + sector + subsector + residual; residual = style + stock_specific"
       : "gross = market + sector + subsector + residual",
