@@ -2930,8 +2930,8 @@ export interface FilerVarianceSharesBlock {
 
 export interface FilerReturnsDecomposition {
   n_periods: number;
-  /** Last month of the store, whatever the window asked for; the recent variance shares end there. */
-  store_end: string;
+  /** First and last month behind the recent variance shares: the store's last 12 rows, whatever window was asked for. */
+  recent_window: [start: string, end: string];
   rows: FilerMonthlyReturnRow[];
   variance_shares_full: FilerVarianceSharesBlock | null;
   variance_shares_recent: FilerVarianceSharesBlock | null;
@@ -3025,8 +3025,8 @@ export async function readFilerReturnsDecomposition(
     start: options.startDate ?? "",
     end: options.endDate ?? "",
     // v2 (2026-10-06): ds_returns_monthly was republished after the 10-04 rebuild (Funds_DAG #210); entries cached
-    // from the 2026-09-13 copy must not be served. v3: store_end.
-    v: 3,
+    // from the 2026-09-13 copy must not be served. v4: recent_window.
+    v: 4,
   });
   const dec = await withZarrCache(
     ck,
@@ -3096,7 +3096,7 @@ async function computeFilerReturnsDecomposition(
 
   return {
     n_periods: rows.length,
-    store_end: teos[teos.length - 1]!,
+    recent_window: [teos[Math.max(0, teos.length - 12)]!, teos[teos.length - 1]!],
     rows,
     variance_shares_full: full,
     variance_shares_recent: recent,

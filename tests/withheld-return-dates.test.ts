@@ -88,12 +88,12 @@ describe("single withheld dates of a filer", () => {
   });
 
   it("nulls the month and the shares that rest on it", () => {
-    const dec = (rows: string[], store_end: string) =>
-      withholdFilerMonths(FILER, { rows: rows.map(month), store_end, variance_shares_full: {}, variance_shares_recent: {}, waterfall_latest_month: {} });
-    const near = dec(["2026-01-31", "2026-02-28"], "2026-11-30");
+    const dec = (rows: string[], recent_window: [string, string]) =>
+      withholdFilerMonths(FILER, { rows: rows.map(month), recent_window, variance_shares_full: {}, variance_shares_recent: {}, waterfall_latest_month: {} });
+    const near = dec(["2026-01-31", "2026-02-28"], ["2025-12-31", "2026-11-30"]);
     expect(near.rows.map((r) => r.portfolio_gross_return)).toEqual([0.01, null]);
     expect([near.variance_shares_full, near.variance_shares_recent, near.waterfall_latest_month]).toEqual([null, null, null]);
-    const later = dec(["2026-02-28", "2026-03-31"], "2027-02-28");
+    const later = dec(["2026-02-28", "2026-03-31"], ["2026-03-31", "2027-02-28"]);
     expect([later.variance_shares_full, later.variance_shares_recent, later.waterfall_latest_month]).toEqual([null, {}, {}]);
   });
 

@@ -327,7 +327,7 @@ export function withholdFilerLatest<T extends { bw_filer_id: string; report_date
 /** Null a filer's withheld months, and the variance shares and latest-month components that rest on them. */
 export function withholdFilerMonths<
   R extends { teo: string; portfolio_gross_return: number | null; withheld?: true },
-  T extends { rows: R[]; store_end: string; variance_shares_full: unknown; variance_shares_recent: unknown; waterfall_latest_month: unknown },
+  T extends { rows: R[]; recent_window: [string, string]; variance_shares_full: unknown; variance_shares_recent: unknown; waterfall_latest_month: unknown },
 >(filerId: string, dec: T): T {
   if (!returnDates(filerId)) return dec;
   const latest = dec.rows.filter((r) => r.portfolio_gross_return != null).at(-1);
@@ -337,8 +337,7 @@ export function withholdFilerMonths<
       isMonthHeld(filerId, r.teo) && hasFigures(r, RETURN_FIELDS) ? { ...blank(r, RETURN_FIELDS), withheld: true as const } : r,
     ),
     variance_shares_full: null,
-    // The recent shares cover the last 12 months of the store.
-    variance_shares_recent: isAnyReturnHeld(filerId, monthsBefore(dec.store_end, 11), dec.store_end) ? null : dec.variance_shares_recent,
+    variance_shares_recent: isAnyReturnHeld(filerId, ...dec.recent_window) ? null : dec.variance_shares_recent,
     waterfall_latest_month: latest && isMonthHeld(filerId, latest.teo) ? null : dec.waterfall_latest_month,
   };
 }
