@@ -4816,7 +4816,7 @@ components:
         end_date: { type: string, format: date }
         n_periods: { type: integer }
         n_gap_periods: { type: integer, description: Sessions in the window with null legs, whether outside the coverage rule or withheld. }
-        n_withheld_periods: { type: integer, description: "Funds only: how many of those sessions are withheld." }
+        n_withheld_periods: { type: integer, description: "How many of those sessions are withheld." }
         return_identity:
           type: string
           enum:
@@ -14069,7 +14069,10 @@ paths:
         shares and NAV correlation are null on the other fund endpoints. The same
         applies to some months, or all, of some long-short funds; when that
         leaves no month with a return the answer is 404 `long_short_unavailable`. Their
-        filed holdings are served by `/funds/{bw_fund_id}/holdings`.
+        filed holdings are served by `/funds/{bw_fund_id}/holdings`. For some other
+        funds single recent months are withheld in the same way while they are being
+        rebuilt: only their return fields are null. Variance shares, ranks, cumulative
+        charts and snapshots that cover such a month are withheld with it.
 
 
         Bitemporal: `X-Data-As-Of` reflects the latest teo in the
@@ -14155,8 +14158,8 @@ paths:
         has at least 50% of its weight covered; later sessions below 10%
         coverage carry null legs until coverage is back to 50%
         (`first_reliable_rule`). `coverage` is reported per session. Some sessions
-        before 2020 are withheld for some funds while they are being rebuilt, and
-        with `available_at` the most recent sessions are withheld for every fund: they
+        before 2020, and single recent sessions, are withheld for some funds while they
+        are being rebuilt, and with `available_at` the most recent sessions are withheld for every fund: they
         are null and counted in `n_withheld_periods`. A window with only withheld
         sessions returns 404 with code `data_withheld` and is not billed. Sessions of
         some long-short funds are withheld in the same way, with code `long_short_unavailable`.
@@ -14773,7 +14776,9 @@ paths:
         until the per-quarter data fill lands). `as_of` filters to rows
         known by that date (`filing_date <= as_of`, falling back to
         `teo <= as_of` on panels without filing dates; basis echoed as
-        `as_of_basis`).
+        `as_of_basis`). A row's returns run from its report date to the next
+        quarter-end; for some filers they are withheld while being rebuilt: the
+        return fields are null and the row has `withheld: true`.
       operationId: getFilerPortfolioHistory
       tags:
         - 13F Filers
@@ -14865,7 +14870,10 @@ paths:
         series starts at `first_reliable_date`, the first session whose book
         has at least 50% of its weight covered; later sessions below 10%
         coverage carry null legs until coverage is back to 50%
-        (`first_reliable_rule`). `coverage` is reported per session.
+        (`first_reliable_rule`). `coverage` is reported per session. Single
+        sessions are withheld for some filers while they are being rebuilt: their
+        legs are null and counted in `n_withheld_periods`. A window with only
+        withheld sessions returns 404 with code `data_withheld` and is not billed.
       operationId: getFilerAttributionHistory
       tags: [13F Filers]
       x-pricing:
@@ -15008,6 +15016,8 @@ paths:
         L1/L2/L3 ETF hedge from a rolling regression of its own returns on
         the ETFs (`basis: returns_regression`, `view: diversified`, with the
         regression's `fit`; RMAPI-17); null when the filer has no hedge store.
+        Months being rebuilt have null returns and `withheld: true`; variance
+        shares that cover such a month are null.
       operationId: getFilerSnapshot
       tags:
         - 13F Filers

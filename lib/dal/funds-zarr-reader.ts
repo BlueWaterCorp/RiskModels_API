@@ -80,6 +80,8 @@ import {
   isNetWeightHeld,
   isReturnHeld,
   isStyleYearHeld,
+  withholdFilerMonths,
+  withholdFilerRows,
   withholdFundRows,
   withholdStyleRows,
 } from "@/lib/funds/history-holds";
@@ -752,11 +754,14 @@ export async function readDailyReturnsCube(
 ): Promise<DailyReturnsCube | null> {
   const ck = generateCacheKey("funds_zarr", `daily_returns_cube_v2:${lagBasis}`, { subject, id });
   const cube = await withZarrCache(ck, () => computeDailyReturnsCube(subject, id, lagBasis), { emptyValue: null });
-  return cube && subject === "fund" ? withholdCube(id, cube, lagBasis) : cube;
+  return cube && withholdCube(subject, id, cube, lagBasis);
 }
 
-/** Null the legs and coverage of a fund's withheld sessions; `withheld` marks those that had a return. */
-function withholdCube(id: string, cube: DailyReturnsCube, lagBasis: ActualHistoryLagBasis): DailyReturnsCube {
+/**
+ * Null the legs of an entity's withheld sessions; `withheld` marks those that had a return. A fund's coverage goes with
+ * them; a filer's stays, because the coverage rule is applied to it.
+ */
+function withholdCube(subject: "fund" | "filer", id: string, cube: DailyReturnsCube, lagBasis: ActualHistoryLagBasis): DailyReturnsCube {
   const held = cube.teo.map((t) => isReturnHeld(id, t, lagBasis));
   if (!held.includes(true)) return cube;
   const mask = (v: (number | null)[]) => v.map((x, i) => (held[i] ? null : x));
@@ -768,7 +773,7 @@ function withholdCube(id: string, cube: DailyReturnsCube, lagBasis: ActualHistor
     l3_subsector: mask(cube.l3_subsector),
     l3_residual: mask(cube.l3_residual),
     style_return: cube.style_return && mask(cube.style_return),
-    weight_coverage: cube.weight_coverage && mask(cube.weight_coverage),
+    weight_coverage: subject === "fund" ? cube.weight_coverage && mask(cube.weight_coverage) : cube.weight_coverage,
     withheld: held.map((h, i) => h && cube.gross_return[i] != null),
   };
 }
@@ -2525,6 +2530,8 @@ async function computeFilerHoldingsTopN(
  */
 export interface FilerPortfolioRow {
   teo: string;
+  /** The row's returns are withheld (null) while they are being rebuilt. */
+  withheld?: true;
   /**
    * Knowledge-time stamp (D.8.39): EDGAR date_filed of the surviving
    * submission for this quarter. Null on pre-1.4-schema zarrs.
@@ -2594,9 +2601,10 @@ export async function readFilerPortfolioSeries(
     end: options.endDate ?? "",
     v: 2, // D.8.39 row shape (filing_date)
   });
-  return withZarrCache(ck, () => computeFilerPortfolioSeries(bwFilerId, options), {
+  const rows = await withZarrCache(ck, () => computeFilerPortfolioSeries(bwFilerId, options), {
     emptyValue: [],
   });
+  return withholdFilerRows(bwFilerId, rows);
 }
 
 async function computeFilerPortfolioSeries(
@@ -2899,6 +2907,8 @@ const FILER_RETURNS_VARS = [
 /** One monthly row from filer ``ds_returns_monthly.zarr`` (D.8.22, v4 cascade D.8.38). */
 export interface FilerMonthlyReturnRow {
   teo: string;
+  /** The month's returns are withheld (null) while they are being rebuilt. */
+  withheld?: true;
   portfolio_gross_return: number | null;
   portfolio_market_return: number | null;
   portfolio_sector_return: number | null;
@@ -2920,6 +2930,8 @@ export interface FilerVarianceSharesBlock {
 
 export interface FilerReturnsDecomposition {
   n_periods: number;
+  /** First and last month behind the recent variance shares: the store's last 12 rows, whatever window was asked for. */
+  recent_window: [start: string, end: string];
   rows: FilerMonthlyReturnRow[];
   variance_shares_full: FilerVarianceSharesBlock | null;
   variance_shares_recent: FilerVarianceSharesBlock | null;
@@ -3013,14 +3025,15 @@ export async function readFilerReturnsDecomposition(
     start: options.startDate ?? "",
     end: options.endDate ?? "",
     // v2 (2026-10-06): ds_returns_monthly was republished after the 10-04 rebuild (Funds_DAG #210); entries cached
-    // from the 2026-09-13 copy must not be served.
-    v: 2,
+    // from the 2026-09-13 copy must not be served. v4: recent_window.
+    v: 4,
   });
-  return withZarrCache(
+  const dec = await withZarrCache(
     ck,
     () => computeFilerReturnsDecomposition(bwFilerId, options),
     { emptyValue: null },
   );
+  return dec && withholdFilerMonths(bwFilerId, dec);
 }
 
 async function computeFilerReturnsDecomposition(
@@ -3083,6 +3096,7 @@ async function computeFilerReturnsDecomposition(
 
   return {
     n_periods: rows.length,
+    recent_window: [teos[Math.max(0, teos.length - 12)]!, teos[teos.length - 1]!],
     rows,
     variance_shares_full: full,
     variance_shares_recent: recent,

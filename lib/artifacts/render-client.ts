@@ -4,7 +4,7 @@
  */
 
 import { authorizationHeaderForCloudRun } from "@/lib/artifacts/gcp-id-token";
-import { fundWithheldError, hasHeldHistory, isAnyReturnHeld, isBookHeld, isNetWeightHeld } from "@/lib/funds/history-holds";
+import { filerWithheldError, fundWithheldError, hasHeldHistory, isAnyReturnHeld, isBookHeld, isFilerRenderHeld, isNetWeightHeld } from "@/lib/funds/history-holds";
 
 /**
  * ``figure`` returns a Plotly figure spec (``fig.to_json()``) for
@@ -952,6 +952,11 @@ export async function renderArtifact(
 
   if (subject_id.startsWith("BW-FUND-") && (await isFundRenderHeld(params.slug, subject_id, resolvedAsOf, as_of))) {
     const err = fundWithheldError(subject_id);
+    return { ok: false, status: 404, error: err.message, detail: { code: err.code } };
+  }
+
+  if (subject_id.startsWith("BW-FILER-") && isFilerRenderHeld(params.slug, subject_id, resolvedAsOf)) {
+    const err = filerWithheldError();
     return { ok: false, status: 404, error: err.message, detail: { code: err.code } };
   }
 

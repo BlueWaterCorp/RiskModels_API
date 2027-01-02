@@ -14,6 +14,7 @@
  * synthesizing values.
  */
 
+import { withholdFilerLatest } from "@/lib/funds/history-holds";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export interface FilerRow {
@@ -135,7 +136,7 @@ export async function fetchFilerLatest(
       );
       return null;
     }
-    return (data as FilerPortfolioLatestRow | null) ?? null;
+    return data ? withholdFilerLatest(data as FilerPortfolioLatestRow) : null;
   } catch (error) {
     console.error(
       `[Filers DAL] Error fetching filer_portfolios_latest ${bwFilerId}:`,
@@ -180,7 +181,7 @@ export async function resolveFilersByIds(
     const latestById = new Map<string, FilerPortfolioLatestRow>();
     if (!latestRes.error) {
       for (const row of (latestRes.data ?? []) as FilerPortfolioLatestRow[]) {
-        latestById.set(row.bw_filer_id, row);
+        latestById.set(row.bw_filer_id, withholdFilerLatest(row));
       }
     } else {
       console.error(

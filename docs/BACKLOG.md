@@ -1,6 +1,6 @@
 # RiskModels_API Backlog — OPEN items only
 
-**Id prefix:** `RMAPI` · **Next id:** `RMAPI-81`
+**Id prefix:** `RMAPI` · **Next id:** `RMAPI-82`
 
 **If it is in this file, it is open.** Closed work moves to `LEDGER.md` in the PR that closes it — the PR body says
 `Backlog: closes RMAPI-n` (or `Backlog: none`), and the same diff cuts the item and appends
@@ -389,6 +389,13 @@ Open with Funds_DAG: in the AGTHX daily store the 2022-02-28 book enters the ava
 
 `longShort` and `hedge` in the sealed list; filed holdings are served. After each fund data refresh, reseal with the
 new lists from Funds and check live. When both are empty, remove the sentences on `long_short_unavailable` from `OPENAPI_SPEC.yaml`.
+
+## RMAPI-81 · Serve single withheld return dates again (2027-01-01)
+
+**Impact:** MATERIAL · some funds and filers have no return for single dates, and no figure computed over them.
+**Needs:** the recalculated returns from Funds
+
+`returns` in the sealed list: a date, its month or quarter, and variance shares, ranks, cumulative charts and fund snapshots that cover it. Holdings and hedge ratios are served. When the recalculated returns are published and checked live, reseal the list without `returns` and remove the sentences on single sessions and months from `OPENAPI_SPEC.yaml`.
 
 ## RMAPI-76 · Serve recent fund sessions on the filing clock again (2026-12-26)
 
