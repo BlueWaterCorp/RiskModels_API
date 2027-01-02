@@ -142,7 +142,14 @@ async function loadServableFundSnapshot(
     cohortMetrics,
   ] = await Promise.all([
     readFundHoldingsTopN(bwFundId, HOLDINGS_TOP_N).then(enrichFundHoldingsWithL3),
-    readFundHedgeLatest(bwFundId),
+    readFundHedgeLatest(bwFundId).catch((err: unknown) => {
+      // Withheld hedge ratios leave out that section only; the rest of the snapshot does not use them.
+      if (err instanceof FundDataWithheldError) {
+        dataQualityFlags.push("hedge_withheld");
+        return null;
+      }
+      throw err;
+    }),
     readFundPortfolioSeries(bwFundId, {
       startDate,
       endDate: latest.report_date,
